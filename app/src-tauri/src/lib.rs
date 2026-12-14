@@ -1,7 +1,9 @@
+pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
 pub mod free_model;
 pub mod nim;
+pub mod prompts;
 pub mod provider_profiles;
 pub mod testing;
 pub mod workspace;
@@ -16,6 +18,7 @@ use nim::{
     NimKeyStatus, NimTestOutcome, UreqHttpTransport, clear_nim_key, run_nim_test_call,
     save_nim_key, unexpected_nim_failure,
 };
+use prompts::PromptOutcome;
 use provider_profiles::{
     FileSettingsStore, ProviderProfilesView, activate_provider_profile, provider_profiles_view,
     settings_path_in,
@@ -56,10 +59,22 @@ fn setup_environment(app: &tauri::AppHandle) -> Result<SetupEnvironment, String>
 }
 
 /// Thin Tauri adapter: startup Workspace/setup snapshot.
+/// Opening a completed Workspace regenerates its compatibility artifacts from
+/// the resolved prompt sources (best effort; conflicts are surfaced in the
+/// Prompt editor).
 #[tauri::command]
 fn get_setup_snapshot(app: tauri::AppHandle) -> Result<SetupSnapshot, String> {
     let env = setup_environment(&app)?;
-    Ok(workspace::load_setup_snapshot(&env))
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if snapshot.setup_complete {
+        if let Some(path) = snapshot.workspace_path.as_deref() {
+            let workspace = std::path::Path::new(path);
+            if workspace.is_dir() {
+                let _ = prompts::load_prompt_workspace(workspace);
+            }
+        }
+    }
+    Ok(snapshot)
 }
 
 /// Thin Tauri adapter: wizard step 1 (Workspace location + sync-root guard).
@@ -106,7 +121,65 @@ fn submit_setup_addresses(
 fn complete_workspace_setup(app: tauri::AppHandle) -> Result<SetupOutcome, String> {
     let env = setup_environment(&app)?;
     let now = workspace::utc_timestamp_now();
-    Ok(workspace::complete_setup(&env, &now))
+    let outcome = workspace::complete_setup(&env, &now);
+    if let SetupOutcome::Updated { snapshot } = &outcome {
+        if snapshot.setup_complete {
+            if let Some(path) = snapshot.workspace_path.as_deref() {
+                let workspace = std::path::Path::new(path);
+                if workspace.is_dir() {
+                    let _ = prompts::load_prompt_workspace(workspace);
+                }
+            }
+        }
+    }
+    Ok(outcome)
+}
+
+fn prompt_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before editing prompts.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before editing prompts.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(format!("Workspace folder not found: {path}"));
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Prompt editor read (also regenerates compatibility files).
+#[tauri::command]
+fn get_prompt_workspace(app: tauri::AppHandle) -> PromptOutcome {
+    match prompt_workspace_from_app(&app) {
+        Ok(workspace) => PromptOutcome::Updated {
+            view: prompts::load_prompt_workspace(&workspace),
+        },
+        Err(message) => PromptOutcome::Failed { message },
+    }
+}
+
+/// Thin Tauri adapter: save a per-Workspace prompt override and regenerate.
+#[tauri::command]
+fn save_prompt_override(app: tauri::AppHandle, key: String, template: String) -> PromptOutcome {
+    match prompt_workspace_from_app(&app) {
+        Ok(workspace) => prompts::save_prompt_override(&workspace, &key, &template),
+        Err(message) => PromptOutcome::Failed { message },
+    }
+}
+
+/// Thin Tauri adapter: reset a prompt override to the App default and regenerate.
+#[tauri::command]
+fn reset_prompt_override(app: tauri::AppHandle, key: String) -> PromptOutcome {
+    match prompt_workspace_from_app(&app) {
+        Ok(workspace) => prompts::reset_prompt_override(&workspace, &key),
+        Err(message) => PromptOutcome::Failed { message },
+    }
 }
 
 fn app_settings_store(app: &tauri::AppHandle) -> FileSettingsStore {
@@ -185,7 +258,10 @@ pub fn run() {
             submit_workspace_location,
             submit_setup_names,
             submit_setup_addresses,
-            complete_workspace_setup
+            complete_workspace_setup,
+            get_prompt_workspace,
+            save_prompt_override,
+            reset_prompt_override
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");
