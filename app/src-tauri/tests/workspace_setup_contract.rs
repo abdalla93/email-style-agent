@@ -750,6 +750,53 @@ fn wire_format_and_os_detection_are_explicit_for_the_frontend() {
 }
 
 #[test]
+fn app_settings_preserve_workspace_path_and_active_profile_side_by_side() {
+    use email_style_agent_lib::provider_profiles::{
+        AppSettings, FileSettingsStore, SettingsStore,
+    };
+
+    let h = Harness::new("shared-settings");
+    let store = FileSettingsStore::new(h.env.settings_path.clone());
+
+    // Provider selection saved first, then Workspace chosen.
+    store
+        .save(&AppSettings {
+            active_profile_id: "nvidia-nim".to_string(),
+        })
+        .expect("save provider profile");
+    updated(submit_workspace_location(
+        &h.env,
+        T0,
+        &h.workspace_str("SharedSettingsWorkspace"),
+        None,
+    ));
+    let raw: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&h.env.settings_path).unwrap()).unwrap();
+    assert_eq!(raw["activeProfileId"], "nvidia-nim");
+    assert_eq!(
+        PathBuf::from(raw["workspacePath"].as_str().unwrap()),
+        h.workspace("SharedSettingsWorkspace")
+    );
+
+    // Switching Provider later keeps the Workspace path and startup snapshot intact.
+    store
+        .save(&AppSettings {
+            active_profile_id: "opencode-free".to_string(),
+        })
+        .expect("switch provider profile");
+    let raw: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&h.env.settings_path).unwrap()).unwrap();
+    assert_eq!(raw["activeProfileId"], "opencode-free");
+    assert_eq!(
+        PathBuf::from(raw["workspacePath"].as_str().unwrap()),
+        h.workspace("SharedSettingsWorkspace")
+    );
+    let snap = h.snapshot();
+    assert!(snap.state.is_some());
+    assert_eq!(snap.state.unwrap().stage, SetupStage::Names);
+}
+
+#[test]
 fn generated_timestamps_are_rfc3339_utc_and_states_round_trip() {
     let now = utc_timestamp_now();
     assert_eq!(now.len(), 20, "timestamp should look like 2026-12-15T09:00:00Z: {now}");

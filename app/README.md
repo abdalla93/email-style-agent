@@ -1,10 +1,13 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Ticket 01: free-model pipe in the app shell. Settings shows the default free OpenCode
-profile and can run a real writer-only test through the OpenCode CLI.
-Ticket 02: first-run Workspace setup wizard (location + sync-root guard, Latin/Arabic display
-names, sending addresses, auto-detected OS, resumable `setup_state.json`, two-zone folder
-structure).
+Tickets 01, 02, 04: free-model pipe, NVIDIA NIM fallback profile, and first-run Workspace
+setup in the app shell. Settings shows the default free OpenCode profile and the NVIDIA NIM
+fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
+`nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
+Provider. The first-run wizard chooses a local Workspace folder (sync-root guard + typed
+override), collects Latin/Arabic display names and sending addresses, shows the auto-detected
+OS, persists resumable progress in `setup_state.json`, and creates the two-zone folder
+structure.
 
 ## Run
 
@@ -28,12 +31,14 @@ Build the frontend only: `npm run build` (TypeScript check + Vite build).
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (20 tests)
+npm test                    # frontend Vitest UI tests (32 tests: free profile, provider profiles/NIM, Workspace setup)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (7 unit + 24 contract)
-# PowerShell: set CARGO_TARGET_DIR=H:\work\email-target\ticket-02 to keep build artifacts off C:
+cargo test                  # headless core/workflow-contract tests (7 unit + 42 contract)
 ```
+
+Keep Rust build output off the tight C: drive if needed by setting
+`CARGO_TARGET_DIR` (for example `H:\work\email-target\ticket-02`).
 
 Rust tests need the MSVC linker (`link.exe`) and Windows SDK libs; if Rust is not on `PATH`
 for the shell, prepend `%USERPROFILE%\.cargo\bin`.
@@ -58,10 +63,36 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   `submit_setup_names`, `submit_setup_addresses`, `complete_workspace_setup`.
 - `src-tauri/tests/workspace_setup_contract.rs` — workflow-seam tests against temp dirs:
   fresh creation, resume at each saved step, sync-root block + override, folder structure,
-  existing-file preservation, wire format and OS detection (12 tests).
+  existing-file preservation, shared app settings, wire format and OS detection (13 tests).
 - `src/App.tsx`, `src/App.css` — Settings shell, free profile card, "Test free model" action,
-  reply/tokens/cost result, distinct error states with hints; gates first-run setup before
-  Settings and reopens into the remembered Workspace.
+  reply/tokens/cost result, distinct error states with hints, a one-click "Switch to NVIDIA
+  NIM fallback" button on the free-limit state, and a gate that shows first-run Workspace
+  setup before Settings and reopens into the remembered Workspace.
+- `src-tauri/src/credential_store.rs` — `CredentialStore` trait, `InMemoryCredentialStore`
+  test fake, and `WindowsCredentialStore` using the Windows Credential Manager API
+  (`CredWriteW` / `CredReadW` / `CredDeleteW`) with target
+  `email-style-agent/nvidia-nim-api-key`. The key is never written to settings or returned to
+  the frontend.
+- `src-tauri/src/nim.rs` — NIM workflow seam: validates `nvapi-` keys, builds the
+  OpenAI-compatible request from `ComposerInvocation::writer_only(prompt)` (same writer-only
+  prompt path as the free profile), sends it over HTTPS with `ureq` (rustls), parses reply
+  text + token usage, and maps 401/402/429/timeout/network/malformed responses to
+  user-readable failures with hints and scrubbed details. The API key travels only in the
+  `Authorization: Bearer` header; `scrub_secret` removes it from any surfaced detail.
+- `src-tauri/src/provider_profiles.rs` — the two Provider profiles (free OpenCode default,
+  NVIDIA NIM fallback), `FileSettingsStore` persisting only `activeProfileId` in the app
+  config directory (`settings.json`), explicit validated switching, and key-saved status.
+- `src-tauri/src/testing.rs` — also provides `FakeHttpTransport`, which records NIM requests
+  and replays queued responses/transport errors with no network access.
+- `src-tauri/tests/nim_fallback_contract.rs` — 17 NIM workflow-seam tests: success request
+  shape + usage, shared writer-only prompt path, 401/402/429/timeout/network/malformed/empty/
+  missing-key mappings, key non-disclosure across outcomes/errors/serialized JSON, key
+  validation, credential-store save/clear, settings persistence and key-free settings file,
+  profile listing, and an isolated real Windows Credential Manager round-trip test.
+- `src/ProviderProfiles.tsx`, `src/useProviderProfiles.ts`, `src/ProviderProfiles.test.tsx` —
+  Provider profile list/active state, explicit switching both ways, hidden-until-requested
+  password key entry, NIM test call result/error rendering, one-click switch to free on
+  402/429 and to NIM from the free-limit state, with Vitest UI coverage.
 - `src/WorkspaceSetup.tsx`, `src/WorkspaceSetup.test.tsx`, `src/workspace.css` — wizard UI
   (location / names / addresses / review / complete, sync-root blocked state, resume banner,
   creating state, OS chip, two-zone preview).
@@ -92,8 +123,9 @@ opencode run --format json --model opencode/deepseek-v4.1-flash-free
   --agent email-writer --archived -- "Reply with exactly: OK"
 ```
 
-No API key, credential entry, or direct provider HTTP exists on this path: there is no HTTP
-client dependency, no frontend `fetch`, and no credential fields.
+No API key, credential entry, or direct provider HTTP exists on this path: the free path makes
+no HTTP call, uses no frontend `fetch`, and has no credential fields (the ticket 04 fallback
+adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
 
 ### What was verified with OpenCode v2.5.1 (2026-12-15)
 
@@ -137,11 +169,43 @@ client dependency, no frontend `fetch`, and no credential fields.
   `feedback/`, `tests/`, `prompts/`. It does not read mail and does not generate
   `AGENTS.md`, `opencode.json`, or `.opencode/commands/` (ticket 05).
 - Folder selection uses a path input behind `workspaceApi.ts` (no native dialog plugin added).
+- App settings (`settings.json`) hold both `workspacePath` and `activeProfileId`; both writers
+  merge into the existing JSON object so switching Provider never forgets the Workspace path
+  and choosing a Workspace never forgets the active Provider.
+
+## NVIDIA NIM fallback profile (ticket 04)
+
+- **Switching:** Settings lists free OpenCode (default) and NVIDIA NIM fallback. Switching
+  uses explicit "Use …" buttons, is validated in Rust, and persists `activeProfileId` in
+  app settings (`%APPDATA%\com.emailstyleagent.app\settings.json` via Tauri's app config dir);
+  no key material ever goes there.
+- **Key handling:** The user pastes an `nvapi-` key into a password field (revealed only when
+  clicking "Add API key"/"Replace API key", so the default free view has no credential input).
+  The key is validated, trimmed, stored in Windows Credential Manager, and cleared from the
+  field after the attempt. The UI afterwards shows only "saved" status; the key is never
+  re-displayed, logged, returned by commands, or written to Workspace/settings files.
+- **Test call:** `test_nim_model` runs the blocking HTTPS request off the UI thread:
+  `POST https://integrate.api.nvidia.com/v1/chat/completions` with model
+  `deepseek-ai/deepseek-v4.1-flash`, a writer-only system message + the same
+  `FREE_MODEL_TEST_PROMPT` used by the free test, and `stream: false`. The UI shows reply text,
+  input/output token usage, the NIM cost note (free trial credits; no per-call dollar cost is
+  reported), model, and endpoint.
+- **Failure mapping:** 401 → auth failure with replace-key hint; 402 → credits exhausted with
+  one-click switch-to-free hint/button; 429 → rate limit with one-click switch-to-free
+  hint/button; timeout/network/malformed/empty/other HTTP status → distinct clear states.
+  Error details from response bodies or transport messages are scrubbed of the key before
+  display.
+- **Verification:** All NIM workflow tests use `FakeHttpTransport` (no real network asserted).
+  The real Windows Credential Manager save/load/delete round-trip test runs against an isolated
+  test target on this Windows machine. A live NIM HTTP call with a real `nvapi-` key was not
+  run (no key was available in this session); the HTTPS transport compiles and is covered by
+  request-shape contract tests only. The free profile's live OpenCode limits/results are
+  unchanged from ticket 01.
 
 ## Notes
 
 - Free tier is "for a limited time" and CLI-only (ADR 0002); the 429 state carries a
-  switch-to-NVIDIA-NIM-fallback hint. The NIM profile itself is ticket 04.
+  switch-to-NVIDIA-NIM-fallback hint and one-click switch button.
 - Not-signed-in detection keys on OpenCode's `provider.auth` error type, HTTP 401, and auth
   message patterns (`opencode auth login`, etc.); contract tests cover the fixtures. The real
   account was signed in, so that state was not reproduced by logging out.

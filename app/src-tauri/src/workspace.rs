@@ -244,7 +244,25 @@ fn write_settings(path: &Path, settings: &AppSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    let mut text = serde_json::to_string_pretty(settings).map_err(|err| err.to_string())?;
+    // App settings are shared with the Provider profile selection
+    // (`activeProfileId`). Merge into the existing JSON object so choosing a
+    // Workspace never drops unrelated settings.
+    let mut merged = match fs::read_to_string(path) {
+        Ok(text) if !text.trim().is_empty() => match serde_json::from_str::<serde_json::Value>(&text)
+        {
+            Ok(serde_json::Value::Object(map)) => map,
+            _ => serde_json::Map::new(),
+        },
+        _ => serde_json::Map::new(),
+    };
+    let serialized = serde_json::to_value(settings).map_err(|err| err.to_string())?;
+    if let serde_json::Value::Object(values) = serialized {
+        for (key, value) in values {
+            merged.insert(key, value);
+        }
+    }
+    let mut text = serde_json::to_string_pretty(&serde_json::Value::Object(merged))
+        .map_err(|err| err.to_string())?;
     text.push('\n');
     fs::write(path, text).map_err(|err| err.to_string())
 }
