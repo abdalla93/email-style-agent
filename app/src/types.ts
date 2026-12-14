@@ -47,3 +47,62 @@ export interface FreeModelFailure {
 }
 
 export type FreeModelTestOutcome = FreeModelSuccess | FreeModelFailure;
+
+export interface ProviderProfile {
+  id: string;
+  displayName: string;
+  provider: string;
+  model: string;
+  runtime: string;
+  priceNote: string;
+  contextNote: string;
+  summary: string;
+  isDefault: boolean;
+  isFallback: boolean;
+  requiresApiKey: boolean;
+}
+
+export interface ProviderProfilesView {
+  profiles: ProviderProfile[];
+  activeProfileId: string;
+  nimKeySaved: boolean;
+}
+
+export interface NimKeyStatus {
+  saved: boolean;
+  storage: string;
+}
+
+export type NimErrorCode =
+  | "missing_key"
+  | "auth_failed"
+  | "credits_exhausted"
+  | "rate_limited"
+  | "timeout"
+  | "network"
+  | "malformed_response"
+  | "empty_output"
+  | "credential_store_failed"
+  | "http_error"
+  | "invocation_failed";
+
+export interface NimSuccess {
+  status: "success";
+  replyText: string;
+  tokens: TokenUsage;
+  costNote: string;
+  model: string;
+  endpoint: string;
+}
+
+export interface NimFailure {
+  status: "failure";
+  code: NimErrorCode;
+  title: string;
+  message: string;
+  hint: string | null;
+  canSwitchToFree: boolean;
+  detail: string | null;
+}
+
+export type NimTestOutcome = NimSuccess | NimFailure;

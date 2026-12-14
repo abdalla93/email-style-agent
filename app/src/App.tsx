@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
+import ProviderProfilesPanel from "./ProviderProfiles";
+import { useProviderProfiles } from "./useProviderProfiles";
 import type { FreeModelProfile, FreeModelTestOutcome } from "./types";
 import "./App.css";
 
@@ -17,7 +19,15 @@ function formatCount(value: number): string {
   return value.toLocaleString("en-US");
 }
 
-function TestResult({ outcome }: { outcome: FreeModelTestOutcome }) {
+function TestResult({
+  outcome,
+  onSwitchToFallback,
+  switchingToFallback,
+}: {
+  outcome: FreeModelTestOutcome;
+  onSwitchToFallback?: () => void;
+  switchingToFallback?: boolean;
+}) {
   if (outcome.status === "success") {
     const { tokens } = outcome;
     return (
@@ -104,6 +114,16 @@ function TestResult({ outcome }: { outcome: FreeModelTestOutcome }) {
             {outcome.canSwitchToFallback ? "Switch to fallback" : "What to do next"}
           </p>
           <p>{outcome.hint}</p>
+          {outcome.canSwitchToFallback && onSwitchToFallback ? (
+            <button
+              type="button"
+              className="secondary-button hint-action"
+              onClick={() => void onSwitchToFallback()}
+              disabled={switchingToFallback}
+            >
+              {switchingToFallback ? "Switching…" : "Switch to NVIDIA NIM fallback"}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {outcome.detail ? (
@@ -122,6 +142,7 @@ function App() {
   const [testing, setTesting] = useState(false);
   const [outcome, setOutcome] = useState<FreeModelTestOutcome | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const providerProfiles = useProviderProfiles();
 
   useEffect(() => {
     let active = true;
@@ -282,7 +303,15 @@ function App() {
           ) : null}
         </section>
 
-        {outcome ? <TestResult outcome={outcome} /> : null}
+        <ProviderProfilesPanel state={providerProfiles} />
+
+        {outcome ? (
+          <TestResult
+            outcome={outcome}
+            onSwitchToFallback={() => providerProfiles.activate("nvidia-nim")}
+            switchingToFallback={providerProfiles.activatingId === "nvidia-nim"}
+          />
+        ) : null}
 
         {requestError ? (
           <section
