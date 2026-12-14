@@ -1,0 +1,20 @@
+# App build outputs
+node_modules/
+dist/
+target/
+*.log
+
+# Local workspaces and app data
+dev-workspace/
+data/
+drafts/
+feedback/
+profile/history/
+.venv/
+.env
+export/
+
+# Python
+__pycache__/
+*.pyc
+pipeline/vendor/
