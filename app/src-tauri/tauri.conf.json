@@ -27,6 +27,12 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../../pipeline/run_tests.py": "pipeline/run_tests.py",
+      "../../pipeline/scripts": "pipeline/scripts",
+      "../../pipeline/tests": "pipeline/tests",
+      "../../pipeline/vendor/python": "pipeline/vendor/python"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

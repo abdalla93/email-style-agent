@@ -1,0 +1,15 @@
+# Build-time vendored wheel requirements for the embedded Python pipeline.
+#
+# Installed into pipeline/vendor/python/Lib/site-packages on the build machine
+# by:  python pipeline/scripts/vendor_wheels.py
+# The App never runs pip or touches the network at runtime.
+#
+# Standard pip requirement syntax. Append `# import: <module>` to a
+# requirement line to declare the top-level import that the bundle must
+# provide; vendor_wheels.py verifies it with the bundled interpreter and writes
+# it into .vendor-manifest.json, which the Rust bundle check enforces.
+#
+# Later tickets add their wheels here, for example:
+#   libpff-python==20261030  # import: pypff
+#   numpy==2.3.4             # import: numpy
+#   fastembed==0.9.1         # import: fastembed

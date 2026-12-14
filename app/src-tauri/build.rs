@@ -1,3 +1,136 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn requirement_package_name(requirement: &str) -> String {
+    let name = requirement
+        .split(|ch: char| {
+            matches!(ch, '<' | '>' | '=' | '!' | '~' | '[' | ';') || ch.is_whitespace()
+        })
+        .next()
+        .unwrap_or(requirement);
+    name.trim().to_ascii_lowercase().replace('_', "-")
+}
+
+fn normalize_package_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase().replace('_', "-")
+}
+
+/// Build-time gate: fail compilation clearly when the embedded Python
+/// interpreter, site-packages `._pth` line, vendor manifest, or required
+/// wheels are missing from the gitignored pipeline/vendor/python bundle.
+fn check_pipeline_bundle(pipeline_root: &Path) {
+    let mut missing: Vec<String> = Vec::new();
+    let python_home = pipeline_root.join("vendor").join("python");
+    let pth_path = python_home.join("python313._pth");
+    let site_packages = python_home.join("Lib").join("site-packages");
+    let manifest_path = site_packages.join(".vendor-manifest.json");
+
+    for watched in [
+        python_home.join("python.exe"),
+        pth_path.clone(),
+        manifest_path.clone(),
+        pipeline_root.join("run_tests.py"),
+        pipeline_root.join("scripts").join("smoke.py"),
+    ] {
+        println!("cargo:rerun-if-changed={}", watched.display());
+    }
+
+    if !python_home.join("python.exe").is_file() {
+        missing.push("vendor/python/python.exe".to_string());
+    }
+
+    let mut pth_enabled = false;
+    if pth_path.is_file() {
+        if let Ok(content) = fs::read_to_string(&pth_path) {
+            let has_site_packages = content.lines().any(|line| {
+                line.trim()
+                    .replace('/', "\\")
+                    .eq_ignore_ascii_case("lib\\site-packages")
+            });
+            let has_import_site = content
+                .lines()
+                .any(|line| line.trim().eq_ignore_ascii_case("import site"));
+            pth_enabled = has_site_packages && has_import_site;
+        }
+    }
+    if !pth_enabled {
+        missing.push("vendor/python/python313._pth (site-packages not enabled)".to_string());
+    }
+
+    if !site_packages.is_dir() {
+        missing.push("vendor/python/Lib/site-packages".to_string());
+    }
+
+    if !manifest_path.is_file() {
+        missing.push("vendor/python/Lib/site-packages/.vendor-manifest.json".to_string());
+    } else {
+        match fs::read_to_string(&manifest_path)
+            .map_err(|_| ())
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).map_err(|_| ()))
+        {
+            Ok(manifest) => {
+                let verified: Vec<&str> = manifest
+                    .get("verifiedImports")
+                    .and_then(|value| value.as_array())
+                    .map(|items| items.iter().filter_map(|item| item.as_str()).collect())
+                    .unwrap_or_default();
+                let installed: Vec<String> = manifest
+                    .get("installed")
+                    .and_then(|value| value.as_array())
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| item.get("name").and_then(|name| name.as_str()))
+                            .map(normalize_package_name)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if let Some(required) = manifest.get("requiredImports").and_then(|v| v.as_array()) {
+                    for entry in required {
+                        let requirement = entry
+                            .get("requirement")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or("");
+                        let module = entry
+                            .get("module")
+                            .and_then(|value| value.as_str())
+                            .unwrap_or("");
+                        let import_ok = verified.contains(&module);
+                        let installed_ok =
+                            installed.contains(&requirement_package_name(requirement));
+                        if !import_ok || !installed_ok {
+                            missing.push(format!("wheel {requirement} (import {module})"));
+                        }
+                    }
+                }
+            }
+            Err(()) => missing.push(
+                "vendor/python/Lib/site-packages/.vendor-manifest.json (unreadable)".to_string(),
+            ),
+        }
+    }
+
+    for relative in ["run_tests.py", "scripts/smoke.py"] {
+        if !pipeline_root.join(relative).is_file() {
+            missing.push(relative.to_string());
+        }
+    }
+    if !pipeline_root.join("tests").is_dir() {
+        missing.push("tests".to_string());
+    }
+
+    if !missing.is_empty() {
+        panic!(
+            "Bundled Python pipeline is incomplete: {}.\nRun from the repository root:\n  python pipeline/scripts/vendor_python.py\n  python pipeline/scripts/vendor_wheels.py",
+            missing.join(", ")
+        );
+    }
+}
+
 fn main() {
-    tauri_build::build()
+    tauri_build::build();
+    let manifest_dir =
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let pipeline_root = manifest_dir.join("..").join("..").join("pipeline");
+    check_pipeline_bundle(&pipeline_root);
 }

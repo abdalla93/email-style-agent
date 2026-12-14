@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
+import Diagnostics from "./Diagnostics";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
 import { useProviderProfiles } from "./useProviderProfiles";
@@ -10,7 +11,7 @@ import { WorkspaceStatus } from "./WorkspaceStatus";
 import { tauriWorkspaceApi } from "./workspaceApi";
 import "./App.css";
 
-const UPCOMING_SECTIONS = ["Draft", "Reply", "Dashboard", "Diagnostics"];
+const UPCOMING_SECTIONS = ["Draft", "Reply", "Dashboard"];
 
 function formatCost(costUsd: number): string {
   if (costUsd === 0) {
@@ -150,6 +151,7 @@ function App() {
   const [workspace, setWorkspace] = useState<SetupSnapshot | null>(null);
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
+  const [section, setSection] = useState<"settings" | "diagnostics">("settings");
 
   useEffect(() => {
     let active = true;
@@ -234,14 +236,33 @@ function App() {
           <p className="nav-label">Workspace</p>
           <ul>
             <li>
-              <span className="nav-item nav-item-current" aria-current="page">
+              <button
+                type="button"
+                className={`nav-item nav-button${
+                  section === "settings" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "settings" ? "page" : undefined}
+                onClick={() => setSection("settings")}
+              >
                 Settings
-              </span>
+              </button>
             </li>
-            {UPCOMING_SECTIONS.map((section) => (
-              <li key={section}>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
+                  section === "diagnostics" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "diagnostics" ? "page" : undefined}
+                onClick={() => setSection("diagnostics")}
+              >
+                Diagnostics
+              </button>
+            </li>
+            {UPCOMING_SECTIONS.map((item) => (
+              <li key={item}>
                 <span className="nav-item nav-item-upcoming" aria-disabled="true">
-                  {section}
+                  {item}
                   <span className="nav-soon">Soon</span>
                 </span>
               </li>
@@ -257,6 +278,10 @@ function App() {
       </aside>
 
       <main className="content">
+        {section === "diagnostics" ? (
+          <Diagnostics />
+        ) : (
+          <>
         {workspaceLoadError ? (
           <p className="workspace-unavailable" role="status" data-testid="workspace-unavailable">
             Workspace setup could not load. Settings are still available.
@@ -373,7 +398,10 @@ function App() {
           </section>
         ) : null}
 
+
         {workspace?.setupComplete ? <PromptEditor /> : null}
+          </>
+        )}
       </main>
     </div>
   );

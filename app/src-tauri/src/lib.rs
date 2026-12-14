@@ -3,10 +3,13 @@ pub mod composer;
 pub mod credential_store;
 pub mod free_model;
 pub mod nim;
+pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
 pub mod testing;
 pub mod workspace;
+
+use std::path::Path;
 
 use composer::OpenCodeComposer;
 use credential_store::WindowsCredentialStore;
@@ -243,6 +246,66 @@ async fn test_nim_model() -> NimTestOutcome {
     }
 }
 
+fn pipeline_paths(app: &tauri::AppHandle) -> pipeline::PipelinePaths {
+    let resource_dir = app.path().resource_dir().ok();
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mode = if cfg!(debug_assertions) {
+        pipeline::PipelineMode::Dev
+    } else {
+        pipeline::PipelineMode::Packaged
+    };
+    pipeline::PipelinePaths::new(pipeline::resolve_pipeline_root(
+        mode,
+        resource_dir.as_deref(),
+        manifest_dir,
+    ))
+}
+
+/// Thin Tauri adapter: Diagnostics bundle status (interpreter, wheels, scripts).
+#[tauri::command]
+fn get_pipeline_bundle(app: tauri::AppHandle) -> pipeline::PipelineBundleView {
+    pipeline::bundle_view(&pipeline_paths(&app))
+}
+
+/// Thin Tauri adapter: Diagnostics → run the pipeline test suite and smoke roundtrip.
+#[tauri::command]
+async fn run_pipeline_diagnostics(app: tauri::AppHandle) -> pipeline::PipelineDiagnosticsOutcome {
+    let paths = pipeline_paths(&app);
+    let workspace_path = setup_environment(&app).ok().and_then(|env| {
+        let snapshot = workspace::load_setup_snapshot(&env);
+        if snapshot.setup_complete && snapshot.workspace_exists {
+            snapshot.workspace_path
+        } else {
+            None
+        }
+    });
+    let Some(workspace_path) = workspace_path else {
+        return pipeline::PipelineDiagnosticsOutcome::Failure {
+            code: pipeline::PipelineFailureCode::WorkspaceMissing,
+            title: "Workspace not ready".to_string(),
+            message: "Finish Workspace setup before running pipeline diagnostics.".to_string(),
+            hint: "Complete the Workspace setup steps, then run diagnostics again.".to_string(),
+            missing: Vec::new(),
+        };
+    };
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        pipeline::run_diagnostics(&paths, Path::new(&workspace_path))
+    })
+    .await;
+
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => pipeline::PipelineDiagnosticsOutcome::Failure {
+            code: pipeline::PipelineFailureCode::InvocationFailed,
+            title: "Pipeline could not start".to_string(),
+            message: "The diagnostics task did not complete.".to_string(),
+            hint: pipeline::VENDOR_HINT.to_string(),
+            missing: Vec::new(),
+        },
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -259,6 +322,8 @@ pub fn run() {
             submit_setup_names,
             submit_setup_addresses,
             complete_workspace_setup,
+            get_pipeline_bundle,
+            run_pipeline_diagnostics,
             get_prompt_workspace,
             save_prompt_override,
             reset_prompt_override
