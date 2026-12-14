@@ -47,3 +47,50 @@ export interface FreeModelFailure {
 }
 
 export type FreeModelTestOutcome = FreeModelSuccess | FreeModelFailure;
+
+export interface DetectedOs {
+  id: string;
+  label: string;
+}
+
+export interface DisplayNames {
+  latin: string;
+  arabic: string;
+}
+
+export type SetupStage = "location" | "names" | "addresses" | "review" | "complete";
+
+export type SetupStatus = "in_progress" | "completed";
+
+export interface SetupState {
+  stage: SetupStage;
+  status: SetupStatus;
+  timestamp: string;
+  workspacePath: string;
+  displayNames: DisplayNames;
+  addresses: string[];
+  syncOverride: boolean;
+  syncRoot: string | null;
+}
+
+export interface SetupSnapshot {
+  os: DetectedOs;
+  workspacePath: string | null;
+  workspaceExists: boolean;
+  state: SetupState | null;
+  setupComplete: boolean;
+  problem: string | null;
+}
+
+export type SetupOutcome =
+  | { kind: "updated"; snapshot: SetupSnapshot }
+  | {
+      kind: "blocked_sync_root";
+      path: string;
+      root: string;
+      message: string;
+      overridePhrase: string;
+      overrideRejected: boolean;
+    }
+  | { kind: "invalid"; field: string; message: string }
+  | { kind: "failed"; message: string };
