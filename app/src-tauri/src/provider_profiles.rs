@@ -144,7 +144,26 @@ impl SettingsStore for FileSettingsStore {
                 ))
             })?;
         }
-        let json = serde_json::to_string_pretty(settings)
+        // App settings are shared with Workspace setup (`workspacePath`). Merge
+        // into the existing JSON object so switching Provider never drops
+        // unrelated settings.
+        let mut merged = match fs::read_to_string(&self.path) {
+            Ok(text) if !text.trim().is_empty() => {
+                match serde_json::from_str::<serde_json::Value>(&text) {
+                    Ok(serde_json::Value::Object(map)) => map,
+                    _ => serde_json::Map::new(),
+                }
+            }
+            _ => serde_json::Map::new(),
+        };
+        let serialized = serde_json::to_value(settings)
+            .map_err(|err| SettingsError(format!("Could not serialize app settings: {err}")))?;
+        if let serde_json::Value::Object(values) = serialized {
+            for (key, value) in values {
+                merged.insert(key, value);
+            }
+        }
+        let json = serde_json::to_string_pretty(&serde_json::Value::Object(merged))
             .map_err(|err| SettingsError(format!("Could not serialize app settings: {err}")))?;
         fs::write(&self.path, json).map_err(|err| {
             SettingsError(format!(

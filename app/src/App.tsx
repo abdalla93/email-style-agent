@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import ProviderProfilesPanel from "./ProviderProfiles";
 import { useProviderProfiles } from "./useProviderProfiles";
-import type { FreeModelProfile, FreeModelTestOutcome } from "./types";
+import type { FreeModelProfile, FreeModelTestOutcome, SetupSnapshot } from "./types";
+import WorkspaceSetup from "./WorkspaceSetup";
+import { WorkspaceStatus } from "./WorkspaceStatus";
+import { tauriWorkspaceApi } from "./workspaceApi";
 import "./App.css";
 
 const UPCOMING_SECTIONS = ["Draft", "Reply", "Dashboard", "Diagnostics"];
@@ -143,6 +146,9 @@ function App() {
   const [outcome, setOutcome] = useState<FreeModelTestOutcome | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const providerProfiles = useProviderProfiles();
+  const [workspace, setWorkspace] = useState<SetupSnapshot | null>(null);
+  const [workspaceResolved, setWorkspaceResolved] = useState(false);
+  const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -162,6 +168,27 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    tauriWorkspaceApi
+      .getSnapshot()
+      .then((loaded) => {
+        if (active) {
+          setWorkspace(loaded);
+          setWorkspaceResolved(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setWorkspaceLoadError(true);
+          setWorkspaceResolved(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   async function handleTestFreeModel() {
     setTesting(true);
     setOutcome(null);
@@ -174,6 +201,19 @@ function App() {
     } finally {
       setTesting(false);
     }
+  }
+
+  if (!workspaceResolved) {
+    return (
+      <div className="setup-loading" role="status" data-testid="workspace-loading">
+        <span className="spinner" aria-hidden="true" />
+        <p>Loading Workspace…</p>
+      </div>
+    );
+  }
+
+  if (workspace && !workspace.setupComplete) {
+    return <WorkspaceSetup initialSnapshot={workspace} onOpenWorkspace={setWorkspace} />;
   }
 
   return (
@@ -208,12 +248,19 @@ function App() {
           </ul>
         </nav>
 
+        {workspace?.setupComplete ? <WorkspaceStatus snapshot={workspace} /> : null}
+
         <p className="sidebar-foot">
           Built on OpenCode (MIT) · not affiliated with the OpenCode team
         </p>
       </aside>
 
       <main className="content">
+        {workspaceLoadError ? (
+          <p className="workspace-unavailable" role="status" data-testid="workspace-unavailable">
+            Workspace setup could not load. Settings are still available.
+          </p>
+        ) : null}
         <header className="page-header">
           <p className="eyebrow">Settings</p>
           <h1>Model provider</h1>

@@ -1,9 +1,13 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01 + 04: free-model pipe and NVIDIA NIM fallback profile in the app shell. Settings
-shows the default free OpenCode profile and the NVIDIA NIM fallback profile, lets the user
-switch between them explicitly (persisted), stores the NIM `nvapi-` key in Windows Credential
-Manager, and runs a writer-only test call through either Provider.
+Tickets 01, 02, 04: free-model pipe, NVIDIA NIM fallback profile, and first-run Workspace
+setup in the app shell. Settings shows the default free OpenCode profile and the NVIDIA NIM
+fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
+`nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
+Provider. The first-run wizard chooses a local Workspace folder (sync-root guard + typed
+override), collects Latin/Arabic display names and sending addresses, shows the auto-detected
+OS, persists resumable progress in `setup_state.json`, and creates the two-zone folder
+structure.
 
 ## Run
 
@@ -27,14 +31,14 @@ Build the frontend only: `npm run build` (TypeScript check + Vite build).
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (20 tests: 8 free-profile + 12 provider profiles/NIM)
+npm test                    # frontend Vitest UI tests (32 tests: free profile, provider profiles/NIM, Workspace setup)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (4 unit + 12 free + 17 NIM contract)
+cargo test                  # headless core/workflow-contract tests (7 unit + 42 contract)
 ```
 
 Keep Rust build output off the tight C: drive if needed by setting
-`CARGO_TARGET_DIR` (for example `H:\work\email-target\ticket-04`).
+`CARGO_TARGET_DIR` (for example `H:\work\email-target\ticket-02`).
 
 Rust tests need the MSVC linker (`link.exe`) and Windows SDK libs; if Rust is not on `PATH`
 for the shell, prepend `%USERPROFILE%\.cargo\bin`.
@@ -51,10 +55,19 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   invocation (including model and writer-agent spec) and replays queued raw outputs.
 - `src-tauri/tests/free_model_contract.rs` — workflow-seam contract tests: success, multiple
   text events, every error mapping, deny-all agent on every invocation, config/args shape.
-- `src-tauri/src/lib.rs` — thin Tauri commands `get_free_model_profile` and `test_free_model`.
+- `src-tauri/src/workspace.rs` — Workspace setup workflow seam: sync-root guard + typed
+  override, validation for names/addresses, folder creation, `setup_state.json` persistence,
+  app-level settings store for the chosen Workspace path, OS detection, UTC timestamps.
+- `src-tauri/src/lib.rs` — thin Tauri commands `get_free_model_profile` and `test_free_model`,
+  plus Workspace setup commands `get_setup_snapshot`, `submit_workspace_location`,
+  `submit_setup_names`, `submit_setup_addresses`, `complete_workspace_setup`.
+- `src-tauri/tests/workspace_setup_contract.rs` — workflow-seam tests against temp dirs:
+  fresh creation, resume at each saved step, sync-root block + override, folder structure,
+  existing-file preservation, shared app settings, wire format and OS detection (13 tests).
 - `src/App.tsx`, `src/App.css` — Settings shell, free profile card, "Test free model" action,
-  reply/tokens/cost result, distinct error states with hints, and a one-click "Switch to
-  NVIDIA NIM fallback" button on the free-limit state.
+  reply/tokens/cost result, distinct error states with hints, a one-click "Switch to NVIDIA
+  NIM fallback" button on the free-limit state, and a gate that shows first-run Workspace
+  setup before Settings and reopens into the remembered Workspace.
 - `src-tauri/src/credential_store.rs` — `CredentialStore` trait, `InMemoryCredentialStore`
   test fake, and `WindowsCredentialStore` using the Windows Credential Manager API
   (`CredWriteW` / `CredReadW` / `CredDeleteW`) with target
@@ -80,6 +93,12 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   Provider profile list/active state, explicit switching both ways, hidden-until-requested
   password key entry, NIM test call result/error rendering, one-click switch to free on
   402/429 and to NIM from the free-limit state, with Vitest UI coverage.
+- `src/WorkspaceSetup.tsx`, `src/WorkspaceSetup.test.tsx`, `src/workspace.css` — wizard UI
+  (location / names / addresses / review / complete, sync-root blocked state, resume banner,
+  creating state, OS chip, two-zone preview).
+- `src/WorkspaceStatus.tsx` — sidebar indicator for the active Workspace.
+- `src/workspaceApi.ts` — small adapter around the Tauri setup commands; the UI takes a path
+  input so headless tests inject paths.
 
 ## Free-model pipe and writer-only agent
 
@@ -134,6 +153,26 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   `deny`; contract tests assert the generated config and command args on every invocation, and
   the event parser only surfaces text/usage (tool events are never consumed).
 
+## Workspace setup (ticket 02)
+
+- The App saves the chosen Workspace path in its app-level config folder
+  (`app_config_dir()/settings.json`). On startup `get_setup_snapshot` reads that file and
+  `profile/setup_state.json`; incomplete setup resumes at the saved stage, completed setup
+  opens Settings with the active Workspace shown in the sidebar.
+- Sync-root guard blocks paths inside OneDrive, Dropbox, Google Drive (folder names or
+  environment roots) and UNC/network paths (`\\server\share`, `//server/share`,
+  `\\?\UNC\...`) before creating anything. The only override is typing `USE SYNC FOLDER`
+  (trimmed, case-insensitive); the override is recorded in `setup_state.json` and survives
+  resume. Mapped network drive letters are not detected by the lexical guard.
+- Completing setup creates `data/private/{raw,eml,maps,inbox,restored,review,edits}`,
+  `data/private/facts.json` (only if absent), `data/safe/`, `profile/`, `drafts/`,
+  `feedback/`, `tests/`, `prompts/`. It does not read mail and does not generate
+  `AGENTS.md`, `opencode.json`, or `.opencode/commands/` (ticket 05).
+- Folder selection uses a path input behind `workspaceApi.ts` (no native dialog plugin added).
+- App settings (`settings.json`) hold both `workspacePath` and `activeProfileId`; both writers
+  merge into the existing JSON object so switching Provider never forgets the Workspace path
+  and choosing a Workspace never forgets the active Provider.
+
 ## NVIDIA NIM fallback profile (ticket 04)
 
 - **Switching:** Settings lists free OpenCode (default) and NVIDIA NIM fallback. Switching
@@ -170,3 +209,6 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
 - Not-signed-in detection keys on OpenCode's `provider.auth` error type, HTTP 401, and auth
   message patterns (`opencode auth login`, etc.); contract tests cover the fixtures. The real
   account was signed in, so that state was not reproduced by logging out.
+- The Workspace setup wizard was verified through Rust workflow-seam tests, Vitest UI tests,
+  TypeScript/Vite build, and cargo test; a live desktop window run-through of ticket 02 was not
+  performed in this session.
