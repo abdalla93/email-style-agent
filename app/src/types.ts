@@ -153,3 +153,63 @@ export interface NimFailure {
 }
 
 export type NimTestOutcome = NimSuccess | NimFailure;
+
+export interface PipelineBundleInfo {
+  pipelineRoot: string;
+  pythonExe: string;
+  pythonVersion: string;
+  requiredImports: string[];
+  installedPackages: string[];
+}
+
+export type PipelineBundleView =
+  | { status: "ready"; bundle: PipelineBundleInfo }
+  | { status: "missing"; missing: string[]; message: string; hint: string };
+
+export type PipelineTestStatus = "passed" | "failed";
+
+export interface PipelineTestReport {
+  status: PipelineTestStatus;
+  passed: number;
+  failed: number;
+  skipped: number;
+  total: number;
+  exitCode: number | null;
+  failedIds: string[];
+}
+
+export type PipelineSmokeStatus = "passed" | "failed";
+
+export interface PipelineSmokeReport {
+  status: PipelineSmokeStatus;
+  pythonVersion: string | null;
+  sqliteVersion: string | null;
+  fts5: boolean;
+  workspaceRoundtrip: boolean;
+  nonceVerified: boolean;
+  exitCode: number | null;
+  error: string | null;
+}
+
+export type PipelineFailureCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "invocation_failed"
+  | "timeout"
+  | "malformed_output";
+
+export type PipelineDiagnosticsOutcome =
+  | {
+      status: "ran";
+      bundle: PipelineBundleInfo;
+      tests: PipelineTestReport;
+      smoke: PipelineSmokeReport;
+    }
+  | {
+      status: "failure";
+      code: PipelineFailureCode;
+      title: string;
+      message: string;
+      hint: string;
+      missing: string[];
+    };

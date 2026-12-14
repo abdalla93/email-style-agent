@@ -1,7 +1,7 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 04: free-model pipe, NVIDIA NIM fallback profile, and first-run Workspace
-setup in the app shell. Settings shows the default free OpenCode profile and the NVIDIA NIM
+Tickets 01, 02, 03, 04: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+setup, and the bundled Python pipeline + Diagnostics screen in the app shell. Settings shows the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
 Provider. The first-run wizard chooses a local Workspace folder (sync-root guard + typed
@@ -29,12 +29,21 @@ Build the frontend only: `npm run build` (TypeScript check + Vite build).
 
 ## Test
 
+First vendor the embedded Python bundle on the build machine (once per checkout; `pipeline/vendor/` is gitignored):
+
+```powershell
+python pipeline/scripts/vendor_python.py
+python pipeline/scripts/vendor_wheels.py
+```
+
+Then:
+
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (32 tests: free profile, provider profiles/NIM, Workspace setup)
+npm test                    # frontend Vitest UI tests (39 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (7 unit + 42 contract)
+cargo test                  # headless core/workflow-contract tests (7 unit + 51 contract, incl. the real embedded interpreter)
 ```
 
 Keep Rust build output off the tight C: drive if needed by setting
@@ -201,6 +210,49 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   run (no key was available in this session); the HTTPS transport compiles and is covered by
   request-shape contract tests only. The free profile's live OpenCode limits/results are
   unchanged from ticket 01.
+
+## Bundled Python pipeline + Diagnostics (ticket 03)
+
+- **Vendor setup (build time only):** from the repo root run
+  `python pipeline/scripts/vendor_python.py` then `python pipeline/scripts/vendor_wheels.py`
+  (see `pipeline/README.md`). The first script downloads the official CPython 3.13.17 Windows
+  embeddable x64 zip from python.org into the gitignored `pipeline/vendor/python/`, verifies its
+  SHA-256, enables `Lib/site-packages` + `import site` in `python313._pth`, and creates the
+  site-packages folder. The second installs active `pipeline/requirements.txt` wheels into the
+  vendored site-packages with build-machine `pip --target`, verifies each `# import: <module>`
+  annotation with the bundled interpreter, and writes `.vendor-manifest.json` (currently no
+  third-party wheels are required; later tickets add `libpff-python`, `numpy`, `fastembed`).
+  The App never runs pip or requires network access at runtime.
+- **Verified bundle:** CPython 3.13.17 runs with SQLite 3.50.4 and FTS5 working; `_pth`
+  includes the vendored site-packages; ~21.6 MiB extracted interpreter (plus ~11.4 MiB cached
+  zip under `pipeline/vendor/.cache`). The wheel-install path was exercised with a temporary
+  `packaging==25.0` requirement and then reset to the empty default manifest.
+- **Python pipeline:** `pipeline/scripts/safe_print.py` provides `safe_print`, `format_failure`
+  and `run_safely(main)` — failures print only `<ErrorClass> at <file>:<line>` to stderr and
+  never exception messages or private data. `pipeline/scripts/smoke.py` checks sqlite3/FTS5 with
+  an in-memory insert + MATCH, writes/reads/removes a probe file in the Workspace's
+  `data/safe/`, and echoes an stdin nonce. `pipeline/run_tests.py` is the stdlib runner with
+  safe output and a `PIPELINE_RESULT {...}` summary line (20 starter tests covering safe_print
+  no-leak behavior, smoke roundtrips, runner counts, and vendor parsing/import verification).
+- **Rust workflow seam:** `src-tauri/src/pipeline.rs` resolves the pipeline root (dev repo
+  `pipeline/` vs packaged `<resource dir>/pipeline`), verifies interpreter/`_pth`/manifest/
+  required wheels/scripts before running, then invokes `run_tests.py` and `smoke.py` by
+  absolute path via `std::process::Command` (no shell, piped stdio, timeouts, UTF-8/isolated
+  env) and parses their output. `src-tauri/build.rs` fails compilation clearly if the vendored
+  bundle or a declared required wheel is missing; `src-tauri/tauri.conf.json` bundles
+  `pipeline/` scripts/tests/vendor as resources for packaged builds.
+- **Tauri commands / UI:** `get_pipeline_bundle` and `run_pipeline_diagnostics` are thin
+  commands. `src/Diagnostics.tsx` (with `usePipelineDiagnostics.ts`, `pipelineApi.ts`,
+  `diagnostics.css`) is reachable from the sidebar Diagnostics nav item and shows bundle
+  ready/missing, test passed/failed/skipped counts, exit status, failed test ids, and the smoke
+  roundtrip (Python/SQLite versions, FTS5, Workspace/nonce roundtrips).
+- **Tests:** `src-tauri/tests/pipeline_diagnostics_contract.rs` (9 tests) runs the real bundled
+  interpreter against a temporary Workspace, covers MissingBundle/pth/required-wheel rejection,
+  dev/packaged path resolution, fail-count parsing, and safe smoke error lines.
+  `src/Diagnostics.test.tsx` (7 Vitest tests) covers pass counts, fail counts/ids, running
+  state, missing bundle, command failure, smoke failure, and sidebar navigation. A live
+  packaged (`tauri build`) run-through and packaged resource path were not exercised here;
+  resource bundling is configured and the path resolver is unit-tested.
 
 ## Notes
 

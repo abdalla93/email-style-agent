@@ -1,0 +1,873 @@
+//! Embedded Python pipeline runner workflow seam.
+//!
+//! The App ships a build-time-vendored CPython 3.13.17 embeddable runtime in
+//! `pipeline/vendor/python` (dev) or `<resource dir>/pipeline` (packaged). All
+//! pipeline scripts are invoked by absolute path with `std::process::Command`
+//! (never through a shell), with stdout/stderr piped and parsed into safe,
+//! structured results. Missing interpreter files or required wheels are
+//! detected before any script starts and reported clearly.
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+pub const EXPECTED_PYTHON_VERSION: &str = "3.13.17";
+pub const PYTHON_EXE_REL: &str = "vendor/python/python.exe";
+pub const PTH_REL: &str = "vendor/python/python313._pth";
+pub const SITE_PACKAGES_REL: &str = "vendor/python/Lib/site-packages";
+pub const VENDOR_MANIFEST_REL: &str = "vendor/python/Lib/site-packages/.vendor-manifest.json";
+pub const RUN_TESTS_REL: &str = "run_tests.py";
+pub const SMOKE_SCRIPT_REL: &str = "scripts/smoke.py";
+pub const TESTS_DIR_REL: &str = "tests";
+pub const TEST_TIMEOUT: Duration = Duration::from_secs(120);
+pub const SMOKE_TIMEOUT: Duration = Duration::from_secs(30);
+pub const VENDOR_HINT: &str = "On the build machine run `python pipeline/scripts/vendor_python.py` and `python pipeline/scripts/vendor_wheels.py`, then rebuild the App.";
+
+const PIPELINE_RESULT_PREFIX: &str = "PIPELINE_RESULT ";
+
+/// Where the app is running: dev tree or packaged resource directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PipelineMode {
+    Dev,
+    Packaged,
+}
+
+/// Resolve the pipeline root without touching the filesystem's contents.
+///
+/// Dev: `app/src-tauri` -> repository root -> `pipeline/`.
+/// Packaged: `<resource dir>/pipeline` (Tauri bundles `pipeline/` via
+/// `tauri.conf.json` resources).
+pub fn resolve_pipeline_root(
+    mode: PipelineMode,
+    resource_dir: Option<&Path>,
+    manifest_dir: &Path,
+) -> PathBuf {
+    match mode {
+        PipelineMode::Dev => manifest_dir
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or(manifest_dir)
+            .join("pipeline"),
+        PipelineMode::Packaged => match resource_dir {
+            Some(dir) => dir.join("pipeline"),
+            None => manifest_dir
+                .parent()
+                .and_then(Path::parent)
+                .unwrap_or(manifest_dir)
+                .join("pipeline"),
+        },
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PipelinePaths {
+    pipeline_root: PathBuf,
+}
+
+impl PipelinePaths {
+    pub fn new(pipeline_root: PathBuf) -> Self {
+        Self { pipeline_root }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.pipeline_root
+    }
+
+    pub fn python_home(&self) -> PathBuf {
+        self.pipeline_root.join("vendor").join("python")
+    }
+
+    pub fn python_exe(&self) -> PathBuf {
+        self.pipeline_root
+            .join("vendor")
+            .join("python")
+            .join("python.exe")
+    }
+
+    pub fn pth_file(&self) -> PathBuf {
+        self.python_home().join("python313._pth")
+    }
+
+    pub fn site_packages_dir(&self) -> PathBuf {
+        self.python_home().join("Lib").join("site-packages")
+    }
+
+    pub fn vendor_manifest_file(&self) -> PathBuf {
+        self.site_packages_dir().join(".vendor-manifest.json")
+    }
+
+    pub fn run_tests_script(&self) -> PathBuf {
+        self.pipeline_root.join("run_tests.py")
+    }
+
+    pub fn smoke_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("smoke.py")
+    }
+
+    pub fn tests_dir(&self) -> PathBuf {
+        self.pipeline_root.join("tests")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BundleInfo {
+    pub pipeline_root: String,
+    pub python_exe: String,
+    pub python_version: String,
+    pub required_imports: Vec<String>,
+    pub installed_packages: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingBundle {
+    pub missing: Vec<String>,
+    pub message: String,
+    pub hint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum PipelineBundleView {
+    Ready {
+        bundle: BundleInfo,
+    },
+    Missing {
+        missing: Vec<String>,
+        message: String,
+        hint: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestStatus {
+    Passed,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineTestReport {
+    pub status: TestStatus,
+    pub passed: u32,
+    pub failed: u32,
+    pub skipped: u32,
+    pub total: u32,
+    pub exit_code: Option<i32>,
+    pub failed_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmokeStatus {
+    Passed,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineSmokeReport {
+    pub status: SmokeStatus,
+    pub python_version: Option<String>,
+    pub sqlite_version: Option<String>,
+    pub fts5: bool,
+    pub workspace_roundtrip: bool,
+    pub nonce_verified: bool,
+    pub exit_code: Option<i32>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PipelineFailureCode {
+    MissingBundle,
+    WorkspaceMissing,
+    InvocationFailed,
+    Timeout,
+    MalformedOutput,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum PipelineDiagnosticsOutcome {
+    Ran {
+        bundle: BundleInfo,
+        tests: PipelineTestReport,
+        smoke: PipelineSmokeReport,
+    },
+    Failure {
+        code: PipelineFailureCode,
+        title: String,
+        message: String,
+        hint: String,
+        #[serde(default)]
+        missing: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunError {
+    Invocation(String),
+    Timeout { seconds: u64 },
+    Malformed(String),
+}
+
+impl RunError {
+    fn into_failure(self) -> PipelineDiagnosticsOutcome {
+        match self {
+            RunError::Invocation(message) => PipelineDiagnosticsOutcome::Failure {
+                code: PipelineFailureCode::InvocationFailed,
+                title: "Pipeline could not start".to_string(),
+                message,
+                hint: VENDOR_HINT.to_string(),
+                missing: Vec::new(),
+            },
+            RunError::Timeout { seconds } => PipelineDiagnosticsOutcome::Failure {
+                code: PipelineFailureCode::Timeout,
+                title: "Pipeline timed out".to_string(),
+                message: format!("The pipeline script did not finish within {seconds} seconds."),
+                hint: "Try again. If it keeps timing out, check the pipeline scripts on the build machine."
+                    .to_string(),
+                missing: Vec::new(),
+            },
+            RunError::Malformed(message) => PipelineDiagnosticsOutcome::Failure {
+                code: PipelineFailureCode::MalformedOutput,
+                title: "Unexpected pipeline output".to_string(),
+                message,
+                hint: "Re-run the pipeline tests from the build machine and check the pipeline scripts."
+                    .to_string(),
+                missing: Vec::new(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct VendorManifest {
+    #[serde(default)]
+    schema: u32,
+    #[serde(default)]
+    python_version: Option<String>,
+    #[serde(default)]
+    requirements: Vec<String>,
+    #[serde(default)]
+    required_imports: Vec<RequiredImportEntry>,
+    #[serde(default)]
+    verified_imports: Vec<String>,
+    #[serde(default)]
+    installed: Vec<InstalledPackage>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+struct RequiredImportEntry {
+    requirement: String,
+    module: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+struct InstalledPackage {
+    name: String,
+    version: String,
+}
+
+fn normalize_package_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase().replace('_', "-")
+}
+
+fn requirement_package_name(requirement: &str) -> String {
+    let name = requirement
+        .split(|ch: char| {
+            matches!(ch, '<' | '>' | '=' | '!' | '~' | '[' | ';') || ch.is_whitespace()
+        })
+        .next()
+        .unwrap_or(requirement);
+    normalize_package_name(name)
+}
+
+fn missing_bundle(missing: Vec<String>) -> MissingBundle {
+    MissingBundle {
+        message: format!(
+            "The bundled Python pipeline is incomplete: {}.",
+            missing.join(", ")
+        ),
+        missing,
+        hint: VENDOR_HINT.to_string(),
+    }
+}
+
+/// Verify the bundled interpreter, `._pth` site-packages enablement, vendor
+/// manifest, required wheels, and pipeline scripts are all present.
+pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle> {
+    let mut missing: Vec<String> = Vec::new();
+
+    if !paths.python_exe().is_file() {
+        missing.push(PYTHON_EXE_REL.to_string());
+    }
+
+    let mut pth_ok = false;
+    if paths.pth_file().is_file() {
+        if let Ok(content) = fs::read_to_string(paths.pth_file()) {
+            let has_site_packages = content.lines().any(|line| {
+                line.trim()
+                    .replace('/', "\\")
+                    .eq_ignore_ascii_case("lib\\site-packages")
+            });
+            let has_import_site = content
+                .lines()
+                .any(|line| line.trim().eq_ignore_ascii_case("import site"));
+            pth_ok = has_site_packages && has_import_site;
+        }
+    }
+    if !pth_ok {
+        missing.push(PTH_REL.to_string());
+    }
+
+    if !paths.site_packages_dir().is_dir() {
+        missing.push(SITE_PACKAGES_REL.to_string());
+    }
+
+    let mut manifest: Option<VendorManifest> = None;
+    let manifest_path = paths.vendor_manifest_file();
+    if !manifest_path.is_file() {
+        missing.push(VENDOR_MANIFEST_REL.to_string());
+    } else {
+        match fs::read_to_string(&manifest_path)
+            .map_err(|_| ())
+            .and_then(|text| serde_json::from_str::<VendorManifest>(&text).map_err(|_| ()))
+        {
+            Ok(parsed) => manifest = Some(parsed),
+            Err(()) => missing.push(format!("{VENDOR_MANIFEST_REL} (unreadable)")),
+        }
+    }
+
+    if let Some(manifest) = &manifest {
+        if manifest.schema != 1 {
+            missing.push(format!("{VENDOR_MANIFEST_REL} (unsupported schema)"));
+        }
+        let verified: BTreeSet<&str> = manifest
+            .verified_imports
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let installed_names: BTreeSet<String> = manifest
+            .installed
+            .iter()
+            .map(|package| normalize_package_name(&package.name))
+            .collect();
+        for entry in &manifest.required_imports {
+            let import_ok = verified.contains(entry.module.as_str());
+            let installed_ok =
+                installed_names.contains(&requirement_package_name(&entry.requirement));
+            if !import_ok || !installed_ok {
+                missing.push(format!(
+                    "wheel {} (import {})",
+                    entry.requirement, entry.module
+                ));
+            }
+        }
+    }
+
+    for relative in [RUN_TESTS_REL, SMOKE_SCRIPT_REL] {
+        if !paths.root().join(relative).is_file() {
+            missing.push(relative.to_string());
+        }
+    }
+    if !paths.tests_dir().is_dir() {
+        missing.push(TESTS_DIR_REL.to_string());
+    }
+
+    if !missing.is_empty() {
+        return Err(missing_bundle(missing));
+    }
+
+    let manifest = manifest.unwrap_or_default();
+    Ok(BundleInfo {
+        pipeline_root: paths.root().to_string_lossy().into_owned(),
+        python_exe: paths.python_exe().to_string_lossy().into_owned(),
+        python_version: manifest
+            .python_version
+            .unwrap_or_else(|| EXPECTED_PYTHON_VERSION.to_string()),
+        required_imports: manifest
+            .required_imports
+            .iter()
+            .map(|entry| entry.module.clone())
+            .collect(),
+        installed_packages: manifest
+            .installed
+            .iter()
+            .map(|package| format!("{} {}", package.name, package.version))
+            .collect(),
+    })
+}
+
+pub fn bundle_view(paths: &PipelinePaths) -> PipelineBundleView {
+    match verify_bundle(paths) {
+        Ok(bundle) => PipelineBundleView::Ready { bundle },
+        Err(missing) => PipelineBundleView::Missing {
+            missing: missing.missing,
+            message: missing.message,
+            hint: missing.hint,
+        },
+    }
+}
+
+struct ProcessOutput {
+    status_code: Option<i32>,
+    stdout: String,
+    stderr: String,
+    timed_out: bool,
+}
+
+fn working_directory(paths: &PipelinePaths, workspace: &Path) -> PathBuf {
+    if workspace.is_dir() {
+        workspace.to_path_buf()
+    } else {
+        paths.root().to_path_buf()
+    }
+}
+
+fn run_python_script(
+    paths: &PipelinePaths,
+    script: &Path,
+    args: &[OsString],
+    stdin_data: Option<&str>,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<ProcessOutput, RunError> {
+    let python = paths.python_exe();
+    if !python.is_absolute() || !script.is_absolute() {
+        return Err(RunError::Invocation(
+            "Pipeline entry points must be invoked by absolute path.".to_string(),
+        ));
+    }
+
+    let mut command = Command::new(&python);
+    command.arg(script);
+    for arg in args {
+        command.arg(arg);
+    }
+    command.current_dir(working_directory(paths, workspace));
+    command
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONSTARTUP")
+        .env_remove("PYTHONUSERBASE")
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .stdin(if stdin_data.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = command.spawn().map_err(|err| {
+        RunError::Invocation(format!(
+            "The bundled Python interpreter could not be started ({:?}).",
+            err.kind()
+        ))
+    })?;
+
+    if let Some(data) = stdin_data {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(data.as_bytes());
+            let _ = stdin.flush();
+        }
+    } else {
+        let _ = child.stdin.take();
+    }
+
+    let stdout_handle = child.stdout.take().map(|mut pipe| {
+        thread::spawn(move || {
+            let mut buffer = Vec::new();
+            let _ = pipe.read_to_end(&mut buffer);
+            buffer
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut pipe| {
+        thread::spawn(move || {
+            let mut buffer = Vec::new();
+            let _ = pipe.read_to_end(&mut buffer);
+            buffer
+        })
+    });
+
+    let deadline = Instant::now() + timeout;
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+
+    let stdout = stdout_handle
+        .and_then(|handle| handle.join().ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+    let stderr = stderr_handle
+        .and_then(|handle| handle.join().ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+
+    Ok(ProcessOutput {
+        status_code: status.and_then(|exit| exit.code()),
+        stdout,
+        stderr,
+        timed_out,
+    })
+}
+
+fn is_safe_failure_line(line: &str) -> bool {
+    if line.is_empty() || line.len() > 240 {
+        return false;
+    }
+    let Some((class, rest)) = line.split_once(" at ") else {
+        return false;
+    };
+    if class.is_empty()
+        || !class
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        return false;
+    }
+    let Some((file, line_number)) = rest.rsplit_once(':') else {
+        return false;
+    };
+    if file.is_empty() || !line_number.chars().all(|ch| ch.is_ascii_digit()) {
+        return false;
+    }
+    file.chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '<' | '>'))
+}
+
+fn extract_safe_failure_line(stderr: &str) -> Option<String> {
+    stderr
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| is_safe_failure_line(line))
+        .map(str::to_string)
+}
+
+#[derive(Deserialize)]
+struct RawRunnerResult {
+    passed: u32,
+    failed: u32,
+    #[serde(default)]
+    skipped: u32,
+    total: u32,
+    #[serde(default)]
+    tests: Vec<RawRunnerTest>,
+}
+
+#[derive(Deserialize)]
+struct RawRunnerTest {
+    id: String,
+    status: String,
+}
+
+/// Parse the runner's `PIPELINE_RESULT {...}` line plus the process exit code.
+pub fn parse_test_runner_output(
+    stdout: &str,
+    exit_code: Option<i32>,
+) -> Result<PipelineTestReport, RunError> {
+    let Some(payload) = stdout
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix(PIPELINE_RESULT_PREFIX))
+    else {
+        return Err(RunError::Malformed(
+            "The pipeline test runner did not report a result.".to_string(),
+        ));
+    };
+    let raw: RawRunnerResult = serde_json::from_str(payload).map_err(|_| {
+        RunError::Malformed("The pipeline test runner result could not be parsed.".to_string())
+    })?;
+    if raw
+        .passed
+        .saturating_add(raw.failed)
+        .saturating_add(raw.skipped)
+        != raw.total
+    {
+        return Err(RunError::Malformed(
+            "The pipeline test runner reported inconsistent counts.".to_string(),
+        ));
+    }
+    let failed_ids: Vec<String> = raw
+        .tests
+        .iter()
+        .filter(|test| test.status == "failed")
+        .map(|test| test.id.clone())
+        .collect();
+    let status = if raw.failed == 0 && raw.total > 0 && exit_code == Some(0) {
+        TestStatus::Passed
+    } else {
+        TestStatus::Failed
+    };
+    Ok(PipelineTestReport {
+        status,
+        passed: raw.passed,
+        failed: raw.failed,
+        skipped: raw.skipped,
+        total: raw.total,
+        exit_code,
+        failed_ids,
+    })
+}
+
+pub fn run_pipeline_tests(
+    paths: &PipelinePaths,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<PipelineTestReport, RunError> {
+    let args = vec![
+        OsString::from("--workspace"),
+        workspace.as_os_str().to_os_string(),
+    ];
+    let output = run_python_script(
+        paths,
+        &paths.run_tests_script(),
+        &args,
+        None,
+        workspace,
+        timeout,
+    )?;
+    if output.timed_out {
+        return Err(RunError::Timeout {
+            seconds: timeout.as_secs(),
+        });
+    }
+    let exit_code = output.status_code;
+    parse_test_runner_output(&output.stdout, exit_code).map_err(|err| match err {
+        RunError::Malformed(message) => {
+            let detail = extract_safe_failure_line(&output.stderr);
+            RunError::Malformed(match detail {
+                Some(line) => format!("{message} ({line})"),
+                None => message,
+            })
+        }
+        other => other,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawSmokeResult {
+    status: String,
+    nonce: String,
+    python_version: String,
+    sqlite_version: String,
+    fts5: bool,
+    workspace_roundtrip: bool,
+}
+
+fn failed_smoke_report(exit_code: Option<i32>, error: String) -> PipelineSmokeReport {
+    PipelineSmokeReport {
+        status: SmokeStatus::Failed,
+        python_version: None,
+        sqlite_version: None,
+        fts5: false,
+        workspace_roundtrip: false,
+        nonce_verified: false,
+        exit_code,
+        error: Some(error),
+    }
+}
+
+pub fn run_pipeline_smoke(
+    paths: &PipelinePaths,
+    workspace: &Path,
+    nonce: &str,
+    timeout: Duration,
+) -> Result<PipelineSmokeReport, RunError> {
+    let args = vec![
+        OsString::from("--workspace"),
+        workspace.as_os_str().to_os_string(),
+    ];
+    let request = serde_json::json!({ "nonce": nonce }).to_string();
+    let output = run_python_script(
+        paths,
+        &paths.smoke_script(),
+        &args,
+        Some(&request),
+        workspace,
+        timeout,
+    )?;
+    if output.timed_out {
+        return Err(RunError::Timeout {
+            seconds: timeout.as_secs(),
+        });
+    }
+    let exit_code = output.status_code;
+    let safe_failure = extract_safe_failure_line(&output.stderr);
+    if exit_code != Some(0) {
+        let error = safe_failure.unwrap_or_else(|| {
+            format!(
+                "The smoke script exited with code {}.",
+                exit_code
+                    .map(|code| code.to_string())
+                    .unwrap_or_else(|| "unknown".to_string())
+            )
+        });
+        return Ok(failed_smoke_report(exit_code, error));
+    }
+
+    let Some(payload) = output
+        .stdout
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+    else {
+        return Ok(failed_smoke_report(
+            exit_code,
+            safe_failure.unwrap_or_else(|| "The smoke script returned no output.".to_string()),
+        ));
+    };
+    let raw: RawSmokeResult = match serde_json::from_str(payload) {
+        Ok(parsed) => parsed,
+        Err(_) => {
+            return Ok(failed_smoke_report(
+                exit_code,
+                safe_failure
+                    .unwrap_or_else(|| "The smoke script returned invalid output.".to_string()),
+            ));
+        }
+    };
+
+    let nonce_verified = raw.nonce == nonce;
+    let mut problems: Vec<String> = Vec::new();
+    if raw.status != "ok" {
+        problems.push("The smoke script did not report ok.".to_string());
+    }
+    if !nonce_verified {
+        problems.push("The smoke roundtrip did not echo the request nonce.".to_string());
+    }
+    if !raw.fts5 {
+        problems.push("The FTS5 roundtrip failed.".to_string());
+    }
+    if !raw.workspace_roundtrip {
+        problems.push("The Workspace file roundtrip failed.".to_string());
+    }
+    let passed = problems.is_empty();
+
+    Ok(PipelineSmokeReport {
+        status: if passed {
+            SmokeStatus::Passed
+        } else {
+            SmokeStatus::Failed
+        },
+        python_version: Some(raw.python_version),
+        sqlite_version: Some(raw.sqlite_version),
+        fts5: raw.fts5,
+        workspace_roundtrip: raw.workspace_roundtrip,
+        nonce_verified,
+        exit_code,
+        error: if passed {
+            None
+        } else {
+            Some(problems.join(" "))
+        },
+    })
+}
+
+fn generate_nonce() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    format!("{:x}-{:x}", std::process::id(), nanos)
+}
+
+fn failure_outcome(
+    code: PipelineFailureCode,
+    title: &str,
+    message: String,
+    hint: String,
+) -> PipelineDiagnosticsOutcome {
+    PipelineDiagnosticsOutcome::Failure {
+        code,
+        title: title.to_string(),
+        message,
+        hint,
+        missing: Vec::new(),
+    }
+}
+
+/// Run bundle verification, the pipeline test suite, and the smoke roundtrip
+/// against an existing Workspace.
+pub fn run_diagnostics(paths: &PipelinePaths, workspace: &Path) -> PipelineDiagnosticsOutcome {
+    let bundle = match verify_bundle(paths) {
+        Ok(bundle) => bundle,
+        Err(missing) => {
+            return PipelineDiagnosticsOutcome::Failure {
+                code: PipelineFailureCode::MissingBundle,
+                title: "Bundled Python pipeline is missing".to_string(),
+                message: missing.message,
+                hint: missing.hint,
+                missing: missing.missing,
+            };
+        }
+    };
+
+    if !workspace.is_dir() {
+        return failure_outcome(
+            PipelineFailureCode::WorkspaceMissing,
+            "Workspace not found",
+            format!(
+                "The Workspace folder was not found: {}",
+                workspace.display()
+            ),
+            "Open or finish Workspace setup, then run diagnostics again.".to_string(),
+        );
+    }
+
+    let tests = match run_pipeline_tests(paths, workspace, TEST_TIMEOUT) {
+        Ok(report) => report,
+        Err(err) => return err.into_failure(),
+    };
+    let smoke = match run_pipeline_smoke(paths, workspace, &generate_nonce(), SMOKE_TIMEOUT) {
+        Ok(report) => report,
+        Err(err) => return err.into_failure(),
+    };
+
+    PipelineDiagnosticsOutcome::Ran {
+        bundle,
+        tests,
+        smoke,
+    }
+}
