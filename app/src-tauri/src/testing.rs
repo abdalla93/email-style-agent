@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use crate::composer::{Composer, ComposerFailure, ComposerInvocation, RawComposerOutput};
+use crate::nim::{HttpRequest, HttpResponse, HttpTransport, TransportError};
 
 pub type FakeResponse = Result<RawComposerOutput, ComposerFailure>;
 
@@ -60,6 +61,53 @@ impl Composer for FakeComposer {
         self.responses.borrow_mut().pop_front().unwrap_or_else(|| {
             Err(ComposerFailure::SpawnFailed(
                 "FakeComposer has no queued response".to_string(),
+            ))
+        })
+    }
+}
+
+pub type FakeHttpResult = Result<HttpResponse, TransportError>;
+
+/// Mock HTTP transport for headless NIM fallback workflow tests: records every
+/// request (URL, headers, body, timeout) and replays queued responses. No
+/// socket is ever opened.
+#[derive(Default)]
+pub struct FakeHttpTransport {
+    responses: RefCell<VecDeque<FakeHttpResult>>,
+    requests: RefCell<Vec<HttpRequest>>,
+}
+
+impl FakeHttpTransport {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_responses(responses: impl IntoIterator<Item = FakeHttpResult>) -> Self {
+        Self {
+            responses: RefCell::new(responses.into_iter().collect()),
+            requests: RefCell::new(Vec::new()),
+        }
+    }
+
+    pub fn push_response(&self, response: FakeHttpResult) {
+        self.responses.borrow_mut().push_back(response);
+    }
+
+    pub fn requests(&self) -> Vec<HttpRequest> {
+        self.requests.borrow().clone()
+    }
+
+    pub fn call_count(&self) -> usize {
+        self.requests.borrow().len()
+    }
+}
+
+impl HttpTransport for FakeHttpTransport {
+    fn post_json(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        self.requests.borrow_mut().push(request.clone());
+        self.responses.borrow_mut().pop_front().unwrap_or_else(|| {
+            Err(TransportError::Network(
+                "FakeHttpTransport has no queued response".to_string(),
             ))
         })
     }
