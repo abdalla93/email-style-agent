@@ -1,0 +1,303 @@
+import { useEffect, useState } from "react";
+
+import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
+import type { FreeModelProfile, FreeModelTestOutcome } from "./types";
+import "./App.css";
+
+const UPCOMING_SECTIONS = ["Draft", "Reply", "Dashboard", "Diagnostics"];
+
+function formatCost(costUsd: number): string {
+  if (costUsd === 0) {
+    return "$0.00";
+  }
+  return `$${costUsd.toFixed(4)}`;
+}
+
+function formatCount(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
+function TestResult({ outcome }: { outcome: FreeModelTestOutcome }) {
+  if (outcome.status === "success") {
+    const { tokens } = outcome;
+    return (
+      <section
+        className="card result-card result-success"
+        aria-labelledby="result-title"
+        data-testid="test-result"
+      >
+        <div className="result-heading">
+          <span className="status-mark status-mark-success" aria-hidden="true" />
+          <div>
+            <p className="eyebrow">Connection check</p>
+            <h2 id="result-title">Free model is working</h2>
+          </div>
+        </div>
+
+        <div className="reply-block">
+          <p className="field-label">Reply from the model</p>
+          <p className="reply-text" dir="auto" data-testid="reply-text">
+            {outcome.replyText}
+          </p>
+        </div>
+
+        <dl className="metrics-grid">
+          <div className="metric metric-cost">
+            <dt>Cost</dt>
+            <dd data-testid="cost">{formatCost(outcome.costUsd)}</dd>
+          </div>
+          <div className="metric">
+            <dt>Input tokens</dt>
+            <dd data-testid="tokens-input">{formatCount(tokens.input)}</dd>
+          </div>
+          <div className="metric">
+            <dt>Output tokens</dt>
+            <dd data-testid="tokens-output">{formatCount(tokens.output)}</dd>
+          </div>
+          <div className="metric">
+            <dt>Reasoning tokens</dt>
+            <dd data-testid="tokens-reasoning">{formatCount(tokens.reasoning)}</dd>
+          </div>
+          <div className="metric">
+            <dt>Cache read</dt>
+            <dd data-testid="tokens-cache-read">{formatCount(tokens.cacheRead)}</dd>
+          </div>
+          <div className="metric">
+            <dt>Cache write</dt>
+            <dd data-testid="tokens-cache-write">{formatCount(tokens.cacheWrite)}</dd>
+          </div>
+        </dl>
+
+        <p className="result-meta">
+          Model <code>{outcome.model}</code>
+          <span aria-hidden="true"> · </span>
+          Agent <code>{outcome.agent}</code>
+          <span aria-hidden="true"> · </span>
+          Writer-only
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className="card result-card result-failure"
+      role="alert"
+      aria-labelledby="result-title"
+      data-testid="test-result"
+      data-error-code={outcome.code}
+    >
+      <div className="result-heading">
+        <span className="status-mark status-mark-failure" aria-hidden="true" />
+        <div>
+          <p className="eyebrow">Free model test failed</p>
+          <h2 id="result-title">{outcome.title}</h2>
+        </div>
+      </div>
+      <p className="failure-message">{outcome.message}</p>
+      {outcome.hint ? (
+        <div
+          className={`hint-box${outcome.canSwitchToFallback ? " hint-box-fallback" : ""}`}
+          data-testid="failure-hint"
+        >
+          <p className="field-label">
+            {outcome.canSwitchToFallback ? "Switch to fallback" : "What to do next"}
+          </p>
+          <p>{outcome.hint}</p>
+        </div>
+      ) : null}
+      {outcome.detail ? (
+        <details className="failure-detail">
+          <summary>Technical detail</summary>
+          <pre dir="ltr">{outcome.detail}</pre>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+function App() {
+  const [profile, setProfile] = useState<FreeModelProfile | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [outcome, setOutcome] = useState<FreeModelTestOutcome | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getFreeModelProfile()
+      .then((loaded) => {
+        if (active) {
+          setProfile(loaded);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setProfileError(error instanceof Error ? error.message : String(error));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleTestFreeModel() {
+    setTesting(true);
+    setOutcome(null);
+    setRequestError(null);
+    try {
+      const result = await testFreeModel();
+      setOutcome(result);
+    } catch (error: unknown) {
+      setRequestError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            E
+          </div>
+          <div>
+            <p className="brand-name">Email Style Agent</p>
+            <p className="brand-tagline">Your voice, on draft</p>
+          </div>
+        </div>
+
+        <nav className="side-nav" aria-label="Sections">
+          <p className="nav-label">Workspace</p>
+          <ul>
+            <li>
+              <span className="nav-item nav-item-current" aria-current="page">
+                Settings
+              </span>
+            </li>
+            {UPCOMING_SECTIONS.map((section) => (
+              <li key={section}>
+                <span className="nav-item nav-item-upcoming" aria-disabled="true">
+                  {section}
+                  <span className="nav-soon">Soon</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <p className="sidebar-foot">
+          Built on OpenCode (MIT) · not affiliated with the OpenCode team
+        </p>
+      </aside>
+
+      <main className="content">
+        <header className="page-header">
+          <p className="eyebrow">Settings</p>
+          <h1>Model provider</h1>
+          <p className="page-lede">
+            The free model writes plain text only. Email Style Agent builds every prompt, runs the
+            deterministic pipeline, and never hands the model a tool.
+          </p>
+        </header>
+
+        {profileError ? (
+          <section className="card result-card result-failure" role="alert">
+            <h2>Could not load the provider profile</h2>
+            <p className="failure-message">{profileError}</p>
+          </section>
+        ) : null}
+
+        <section className="card profile-card" aria-labelledby="provider-profile-title">
+          <div className="profile-heading">
+            <div>
+              <div className="title-row">
+                <h2 id="provider-profile-title">
+                  {profile ? profile.displayName : "Loading provider profile…"}
+                </h2>
+                {profile?.isDefault ? <span className="badge badge-default">Default</span> : null}
+                <span className="badge badge-free">Free</span>
+              </div>
+              {profile ? <p className="profile-summary">{profile.summary}</p> : null}
+            </div>
+          </div>
+
+          {profile ? (
+            <>
+              <dl className="profile-facts">
+                <div>
+                  <dt>Provider</dt>
+                  <dd>{profile.provider}</dd>
+                </div>
+                <div>
+                  <dt>Model</dt>
+                  <dd>
+                    <code>{profile.model}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Runtime</dt>
+                  <dd>{profile.runtime}</dd>
+                </div>
+                <div>
+                  <dt>Agent</dt>
+                  <dd>
+                    <code>{profile.agent}</code> · deny-all tools
+                  </dd>
+                </div>
+                <div>
+                  <dt>Price</dt>
+                  <dd>{profile.priceNote}</dd>
+                </div>
+                <div>
+                  <dt>Context</dt>
+                  <dd>{profile.contextNote}</dd>
+                </div>
+              </dl>
+
+              <div className="profile-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={handleTestFreeModel}
+                  disabled={testing}
+                  aria-busy={testing}
+                >
+                  {testing ? (
+                    <>
+                      <span className="spinner" aria-hidden="true" />
+                      Testing free model…
+                    </>
+                  ) : (
+                    "Test free model"
+                  )}
+                </button>
+                <p className="action-note">
+                  Runs the OpenCode CLI with the writer-only agent and sends one prompt:{" "}
+                  <code>{FREE_MODEL_TEST_PROMPT}</code>
+                </p>
+              </div>
+            </>
+          ) : null}
+        </section>
+
+        {outcome ? <TestResult outcome={outcome} /> : null}
+
+        {requestError ? (
+          <section
+            className="card result-card result-failure"
+            role="alert"
+            data-testid="test-result"
+            data-error-code="invocation_failed"
+          >
+            <h2>Free model test could not run</h2>
+            <p className="failure-message">{requestError}</p>
+          </section>
+        ) : null}
+      </main>
+    </div>
+  );
+}
+
+export default App;
