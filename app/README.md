@@ -1,13 +1,17 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
-setup, and the bundled Python pipeline + Diagnostics screen in the app shell. Settings shows the default free OpenCode profile and the NVIDIA NIM
+Tickets 01, 02, 03, 04, 05: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+setup, the bundled Python pipeline + Diagnostics screen, and App-owned prompt templates with
+per-Workspace overrides plus generated compatibility artifacts in the app shell. Settings shows
+the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
 Provider. The first-run wizard chooses a local Workspace folder (sync-root guard + typed
 override), collects Latin/Arabic display names and sending addresses, shows the auto-detected
 OS, persists resumable progress in `setup_state.json`, and creates the two-zone folder
-structure.
+structure. Settings also edits the four prompt templates (Setup, Analysis, Draft, Reply) with
+optional Workspace overrides and regenerates `AGENTS.md`, `opencode.json`, and
+`.opencode/commands/*.md` from the same resolved sources.
 
 ## Run
 
@@ -40,10 +44,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (39 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics)
+npm test                    # frontend Vitest UI tests (47 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (7 unit + 51 contract, incl. the real embedded interpreter)
+cargo test                  # headless core/workflow-contract tests (7 unit + 60 contract, incl. the real embedded interpreter)
 ```
 
 Keep Rust build output off the tight C: drive if needed by setting
@@ -69,7 +73,28 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   app-level settings store for the chosen Workspace path, OS detection, UTC timestamps.
 - `src-tauri/src/lib.rs` — thin Tauri commands `get_free_model_profile` and `test_free_model`,
   plus Workspace setup commands `get_setup_snapshot`, `submit_workspace_location`,
-  `submit_setup_names`, `submit_setup_addresses`, `complete_workspace_setup`.
+  `submit_setup_names`, `submit_setup_addresses`, `complete_workspace_setup`, and Prompt
+  editor commands `get_prompt_workspace`, `save_prompt_override`, `reset_prompt_override`.
+  Completing or opening a Workspace regenerates its compatibility artifacts from the resolved
+  prompt sources.
+- `src-tauri/src/prompts.rs` — App-owned prompt defaults for Setup/Analysis/Draft/Reply,
+  `{{variable}}` parsing/rendering, Workspace override persistence in
+  `prompts/overrides.json`, strict key/template validation, default-vs-override resolution,
+  reset, and `build_composer_invocation` (writer-only Composer invocation from the resolved
+  template plus caller-supplied Safe Zone/request variables only).
+- `src-tauri/src/compat_artifacts.rs` — generates `AGENTS.md`, OpenCode V2 `opencode.json`
+  lockdown permissions, and the eight `.opencode/commands/*.md` stubs from the resolved prompt
+  sources, with a manifest (`prompts/.generated-artifacts.json`) that preserves unrelated or
+  user-modified files and reports conflicts.
+- `src-tauri/tests/prompts_compat_contract.rs` — 9 workflow-seam tests: substantive structured
+  defaults, resolution/persistence/reset, unknown/unsafe key and template rejection, artifact
+  generation/regeneration, escape-hatch/unaffiliated/AGENTS content, lock-down rule
+  evaluation with last-match-wins, user-file preservation, and Composer prompt capture with
+  Private Zone sentinel files proving no private paths/values leak.
+- `src/PromptEditor.tsx`, `src/PromptEditor.test.tsx`, `src/promptApi.ts`, `src/prompts.css` —
+  prompt editor cards (App default vs Workspace override provenance, variables, editable
+  template, save override, reset to App default, load/save/reset error states, problem and
+  conflict notices, generated files summary) with Vitest UI tests.
 - `src-tauri/tests/workspace_setup_contract.rs` — workflow-seam tests against temp dirs:
   fresh creation, resume at each saved step, sync-root block + override, folder structure,
   existing-file preservation, shared app settings, wire format and OS detection (13 tests).
@@ -175,8 +200,10 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   resume. Mapped network drive letters are not detected by the lexical guard.
 - Completing setup creates `data/private/{raw,eml,maps,inbox,restored,review,edits}`,
   `data/private/facts.json` (only if absent), `data/safe/`, `profile/`, `drafts/`,
-  `feedback/`, `tests/`, `prompts/`. It does not read mail and does not generate
-  `AGENTS.md`, `opencode.json`, or `.opencode/commands/` (ticket 05).
+  `feedback/`, `tests/`, `prompts/`. It does not read mail. The `workspace::complete_setup`
+  seam stays file-layout only; the Tauri `complete_workspace_setup` / `get_setup_snapshot`
+  adapters call the Prompt workflow to generate/regenerate `AGENTS.md`, `opencode.json`, and
+  `.opencode/commands/` (ticket 05).
 - Folder selection uses a path input behind `workspaceApi.ts` (no native dialog plugin added).
 - App settings (`settings.json`) hold both `workspacePath` and `activeProfileId`; both writers
   merge into the existing JSON object so switching Provider never forgets the Workspace path
@@ -253,6 +280,58 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   state, missing bundle, command failure, smoke failure, and sidebar navigation. A live
   packaged (`tauri build`) run-through and packaged resource path were not exercised here;
   resource bundling is configured and the path resolver is unit-tested.
+
+## Prompts and compatibility artifacts (ticket 05)
+
+- **Prompt sources:** Four App-owned defaults (`setup`, `analysis`, `draft`, `reply`) live in
+  `src-tauri/src/prompts.rs`, each with Role/Inputs/Rules/Output format sections and
+  `{{variable}}` placeholders. There are no placeholder-only defaults. Resolution picks a
+  Workspace override from `prompts/overrides.json` or the App default; the resolved template
+  and provenance (`app_default` / `workspace_override`) are what the Prompt editor displays
+  and what `build_composer_invocation` feeds to the Composer. `render_template` errors on
+  missing variables; variables come from the caller (Safe Zone context/request text only),
+  and `prompts.rs` never reads Private Zone files or injects Workspace files.
+- **Override validation:** Only the four known prompt keys are accepted. Unknown keys
+  (`friday`, `Draft`, `suggest`) and unsafe/path-like keys (`../AGENTS.md`,
+  `data/private/facts`, `draft/sub`, surrounding whitespace, empty) are rejected before any
+  write. Empty/whitespace templates, NUL characters, and templates over 50,000 characters
+  are rejected. A hand-edited overrides file with an unknown/unsafe key is rejected on read;
+  the editor reports the problem, falls back to App defaults in the view, and never
+  overwrites the broken file. Saving merges with other existing overrides; reset removes only
+  that key and restores the App default.
+- **Generated files:** `load_prompt_workspace`, `save_prompt_override`, and
+  `reset_prompt_override` regenerate:
+  - `AGENTS.md` — lean (<150 lines) generated guide with folder map, two-zone/no-leak rules,
+    command list, prompt source provenance/digests, provider/feedback notes, the
+    "Built on OpenCode (MIT); unaffiliated with the OpenCode team." note, and the explicit
+    statement that the TUI entry is a compatibility escape hatch, not a supported parity
+    path.
+  - `opencode.json` — OpenCode V2 `permissions` array (ordered last-match-wins): `read`
+    allows Safe Zone/profile but denies `data/private/**`, `*.env`, `*.env.*`, and
+    `scripts/restore.py`, `scripts/suggest_local.py`, `scripts/export_eml.py`; `edit` asks by
+    default (scripts, `opencode.json`, `AGENTS.md` stay on ask) and allows
+    `profile/**`, `feedback/**`, `drafts/**`; `shell` asks by default, allows
+    `python scripts/*`, and denies the three private-only helper scripts plus `curl`/`wget`/
+    `ssh`/`scp`/`nc`/`rm -rf`/`git push`; `webfetch`/`websearch` ask;
+    `external_directory` denies; `question` allows. The generated config shape was parsed by
+    the installed OpenCode v2.5.1 (`opencode debug agents` merged the generated permission
+    rules); the App's own Composer still uses its separate temp-dir deny-all writer agent.
+  - `.opencode/commands/{setup,draft,reply,suggest,refresh,unlearn,profile,export}.md` —
+    compatibility stubs with `description` frontmatter, the escape-hatch statement, prompt
+    source provenance/digests, and embedded resolved templates for setup/draft/reply.
+    `reply.md` uses a fixed shell block that runs `python scripts/redact_incoming.py`, with
+    `$ARGUMENTS` only outside the block; no command puts `$ARGUMENTS` inside a shell block.
+- **User-file safety:** `prompts/.generated-artifacts.json` records content hashes of files
+  the App wrote. Regeneration updates/leaves unchanged those files, but preserves and reports
+  as conflicts any pre-existing unrelated file or user-modified generated file (including
+  `AGENTS.md`/`opencode.json`); unrelated files elsewhere in `.opencode/commands/` and
+  `prompts/` are never touched.
+- **Verification:** Rust workflow-seam tests (9 contract tests) and Vitest UI tests (8 tests)
+  pass, plus TypeScript/Vite build. Prompt capture uses `FakeComposer` with Private Zone
+  sentinel files present to confirm only the resolved template plus supplied Safe Zone/request
+  text reach the Composer. A live desktop run-through of the Prompt editor was not performed
+  in this session; the Tauri commands are thin wrappers over the tested workflow functions.
+  TUI parity is explicitly out of scope (compatibility escape hatch only).
 
 ## Notes
 

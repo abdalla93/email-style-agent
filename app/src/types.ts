@@ -213,3 +213,46 @@ export type PipelineDiagnosticsOutcome =
       hint: string;
       missing: string[];
     };
+
+export type PromptKey = "setup" | "analysis" | "draft" | "reply";
+
+export type PromptProvenance = "app_default" | "workspace_override";
+
+export interface PromptTemplateView {
+  key: PromptKey;
+  title: string;
+  flow: string;
+  description: string;
+  defaultSource: string;
+  defaultTemplate: string;
+  resolvedTemplate: string;
+  overrideTemplate: string | null;
+  provenance: PromptProvenance;
+  variables: string[];
+}
+
+export type ArtifactWriteStatus = "written" | "unchanged" | "conflict";
+
+export interface ArtifactFileStatus {
+  path: string;
+  status: ArtifactWriteStatus;
+  message: string | null;
+}
+
+export interface CompatArtifactsView {
+  files: ArtifactFileStatus[];
+  conflicts: string[];
+}
+
+export interface PromptWorkspaceView {
+  workspacePath: string;
+  overridesPath: string;
+  prompts: PromptTemplateView[];
+  artifacts: CompatArtifactsView;
+  problem: string | null;
+}
+
+export type PromptOutcome =
+  | { kind: "updated"; view: PromptWorkspaceView }
+  | { kind: "invalid"; field: string; message: string }
+  | { kind: "failed"; message: string };

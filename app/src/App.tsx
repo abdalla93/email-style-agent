@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
+import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
 import { useProviderProfiles } from "./useProviderProfiles";
 import type { FreeModelProfile, FreeModelTestOutcome, SetupSnapshot } from "./types";
@@ -396,6 +397,9 @@ function App() {
             <p className="failure-message">{requestError}</p>
           </section>
         ) : null}
+
+
+        {workspace?.setupComplete ? <PromptEditor /> : null}
           </>
         )}
       </main>
