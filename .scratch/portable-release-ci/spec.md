@@ -1,6 +1,8 @@
 # Portable download, CI release refresh, and product README
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-15)
+
+**Final proof:** Implemented on `feat/portable-release-ci` and merged to `main` at `d3f5cd6`; workflow run [49599120438](https://github.com/abdalla93/email-style-agent/actions/runs/49599120438) green in 28m17s; rolling release [latest](https://github.com/abdalla93/email-style-agent/releases/tag/latest) non-prerelease with asset `email-style-agent-portable-win-x64.zip` (zip SHA-256 `df5fe70ac097a3474632cc3fff57964df11e92a37a48d3a9e0e52e7d305437c6`); stable URL downloaded HTTP 200, extracted layout/BUILD-INFO/hashes verified, and Diagnostics passed on Windows via the extracted embedded Python (197 passed / 0 failed; smoke Python 3.13.17, SQLite 3.50.4, FTS5/Workspace/nonce OK). Evidence: `H:\work\email-target\release-verify-05\` (`release-latest.json`, `out-diagnostics-release05.json`). Tickets 01–05 done.
 
 **Date:** 2026-12-15
 
@@ -149,5 +151,5 @@ The zip stays the whole self-contained portable folder (exe + `pipeline\` + laun
 
 - This spec deliberately reopens two earlier framing decisions: design-review Q4 ("target user: me only for v1") and the consequence in ADR 0002 ("wrapping the CLI in a shared app may need a terms re-check; v1 is self-use only"). Public distribution is now in scope without adding an installer or signing; the free-tier terms and LGPL position are handled as explicit README/notice disclaimers and remain flagged open items rather than verified legal positions. ADR 0003 (two zones) and ADR 0004 (Adapters) are unchanged; the zip carries no Workspace, mail, settings, keys, or model weights.
 - The README stable download URL will return 404 until the workflow first runs successfully on `main`; the release is created by the first green run after these changes land. Verification of the real workflow/release therefore happens on `main`, not on the feature branch.
-- Planned child tickets for the `to-tickets` pass (not created here): (1) licensing, notices, portable guide update, and zip packaging in the portable build script; (2) release workflow with green-gated rolling publish to the `latest` release; (3) product README rewrite, development guide move, and README screenshots; (4) offline repository contract check wired into the verification gate; (5) final integration ticket: merge to `main`, confirm the first green workflow run and rolling release, download via the stable URL, verify hashes/BUILD-INFO, extract, and run the App Diagnostics on Windows.
-- Suggested dependency order: licensing/packaging and product README/development guide can proceed in parallel; the release workflow depends on the packaging work; the repository contract check depends on the README/guide and workflow identities; the final integration ticket depends on all of the above.
+- Published child tickets (all done, 2026-12-15): `issues/01-licensing-notices-portable-zip.md`, `issues/02-product-readme-development-guide.md`, `issues/03-green-gated-release-workflow.md`, `issues/04-offline-release-docs-contract-check.md`, `issues/05-final-integration-verify-release.md`.
+- Dependency order used: 01 licensing/packaging first; 02 product README/development guide and 03 release workflow in parallel after 01; 04 offline contract check after 01–03; 05 final integration/release verification last. A two-axis code review ran before 05 and its findings were fixed in `3b21c66`; a CI timeout fix followed in `d3f5cd6`.
