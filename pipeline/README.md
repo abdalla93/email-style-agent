@@ -41,6 +41,7 @@ pipeline/
 │   ├── reply_coverage.py     # Stage 7: deterministic every-question coverage verification for reply Options
 │   ├── redact_field.py       # Stage 6: typed Draft Request context local redaction + audit
 │   ├── suggestion_answers.py # Stage 6: custom Suggestion answer redaction + LOW/MASKED/NEVER STORE classification
+│   ├── learning.py           # Stage 8: Pick/Edit/Final learning loop (choices/edits/finals, weights, avoid, approved_draft promotion, snapshots, CHANGELOG)
 │   ├── voice_check.py        # Stage 6: deterministic Voice Check for Draft Options
 │   ├── fact_check.py         # Stage 6: deterministic Fact Check + untraced-fact placeholders
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
@@ -69,6 +70,7 @@ pipeline/
 │   ├── test_redact_field.py       # Stage 6 typed context redaction, Private Zone mapping, audit/no-leak
 │   ├── test_suggestion_picker.py  # Stage 6 undetermined-only suggestions + custom answer classification/no-leak
 
+│   ├── test_learning.py           # Stage 8 Pick/Edit/Final weights/floor, category preference, two-zone raw-vs-redacted split, avoid phrases, approved_draft promotion/cap, snapshots/CHANGELOG
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
 └── vendor/                   # gitignored build output
@@ -957,6 +959,62 @@ pipeline\vendor\python\python.exe pipeline\scripts\answer_bank.py `
   reply draft open/restore, missed-question indicators/unresolved line,
   loading/empty/invalid/failure/request/suggestion error states, and snapshot
   load-error retry.
+
+## Stage 8 Pick / Edit / Final learning loop (ticket 19)
+
+`scripts/learning.py` (wrapped in `safe_print.run_safely`) runs one deterministic
+learning action per call with a Private Zone JSON payload (`--action pick|edit|final
+--input-file <private json> --now <ISO>`) and prints one safe JSON line
+(`status: ok`, `result: {...}` or safe `status: error, code`):
+
+- **Snapshot + CHANGELOG:** every action snapshots the profile learning state
+  (`profile/**`, excluding `profile/history/`) plus the current Safe Zone index
+  into `profile/history/<timestamp>/` BEFORE changing anything, then appends a
+  one-line entry to `profile/CHANGELOG.md`.
+- **Pick (`pick`):** logs the choice to `feedback/choices.jsonl` (timestamp,
+  mode, type, language, recipient category/alias, redacted context summary,
+  redacted options shown, chosen Option/variation, accepted suggestions,
+  exemplar ids, snapshot, summary). `profile/weights.json` is updated with a
+  Laplace-smoothed posterior over `picks` plus the observed-share prior
+  (`raw_i = (picks_i + prior_i) / (sum_picks + 1)`) and a water-filling
+  `defaults.minShare` floor (never below ~10% share; weights sum to 1).
+  Category pick counts/streaks are tracked under the type/language bucket's
+  additive `categoryPicks` map; after 3 consecutive picks of the same Variation
+  for one Recipient Category, category-specific weights are written to each
+  Variation's `recipientCategories[category]` (consumed by Draft/Reply ordering)
+  and returned as `categoryPreference`. Optional `critique` phrases feed
+  `profile/avoid_phrases.txt`.
+- **Edit (`edit`):** applies the user's edited subject/body, computes a
+  deterministic diff (token-based word counts + `SequenceMatcher` removed/added
+  phrases, greeting/sign-off before/after via shared parse helpers, subject
+  changed flag) on the redacted pair, writes the RAW pair + critique only to
+  `data/private/edits/<edit_id>.json`, and appends only a redacted copy + diff
+  (`feedback/edits.jsonl`). Criticized/quoted/cued phrases from the critique,
+  source n-grams repeated in the critique, removed diff phrases, and seeded
+  avoid phrases present in criticized source text feed `profile/avoid_phrases.txt`
+  (and `profile/email_types_state.json` `avoidPhrases` when present); phrases
+  still present in the final text are not added. Voice Check reads the file and
+  flags `avoid_phrase`.
+- **Final (`final`):** redacts the final subject/body locally through the shared
+  Stage 2 redactor (stable Private Zone placeholder map, zero-hit audit), writes
+  the raw final only to `data/private/finals/<final_id>.json`, appends the
+  redacted Final to `feedback/finals.jsonl` and `data/safe/approved_drafts.jsonl`,
+  and inserts a `source=approved_draft` row (FTS-indexed, no embedding) into
+  `data/safe/index.sqlite` (creating a keyword-only index if absent) while
+  updating index metadata counts. `build_index.py` reads
+  `data/safe/approved_drafts.jsonl` as Safe Zone learning rows so rebuilds keep
+  promotions. Retrieval enforces the existing 40% approved-draft cap.
+- **Summaries/privacy:** every result includes a single-line `summary`; Safe
+  Zone/feedback/profile outputs contain only redacted text (zero sentinel
+  leakage), while raw sentinels appear only in `data/private/edits/` and
+  `data/private/finals/`.
+- **Tests:** `tests/test_learning.py` adds 13 synthetic tests (184 pipeline
+  tests total) covering choices fields, exact Laplace weight math and min-share
+  floor over repeated picks, lowering other Variations, 3-pick category
+  preference, critique/removed-phrase avoid updates + Voice Check `avoid_phrase`,
+  edit diff (length/phrases/greeting/sign-off), raw-vs-redacted split across all
+  actions, final redaction + approved_draft promotion + rebuild survival +
+  40% retrieval cap, snapshots/CHANGELOG, one-line summaries, and safe errors.
 
 ## No-leak contract
 

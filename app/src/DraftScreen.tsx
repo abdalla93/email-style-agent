@@ -3,6 +3,9 @@ import type { FormEvent, ReactNode } from "react";
 
 import { tauriDraftApi } from "./draftApi";
 import type { DraftApi } from "./draftApi";
+import LearningPanel from "./LearningPanel";
+import { tauriLearningApi } from "./learningApi";
+import type { LearningApi } from "./learningApi";
 import RestoreDialog from "./RestoreDialog";
 import { tauriRestoreApi } from "./restoreApi";
 import type { RestoreApi } from "./restoreApi";
@@ -357,12 +360,15 @@ export interface DraftScreenProps {
   renderSuggestions?: (seam: DraftSuggestionSeam) => ReactNode;
   /** Restore dialog adapter (injectable for Vitest headless tests). */
   restoreApi?: RestoreApi;
+  /** Stage 8 learning adapter (Pick / Edit / Final; injectable for tests). */
+  learningApi?: LearningApi;
 }
 
 export default function DraftScreen({
   api = tauriDraftApi,
   renderSuggestions,
   restoreApi = tauriRestoreApi,
+  learningApi = tauriLearningApi,
 }: DraftScreenProps) {
   const [snapshot, setSnapshot] = useState<DraftSnapshot | null>(null);
   const [initializing, setInitializing] = useState(true);
@@ -743,7 +749,10 @@ export default function DraftScreen({
           ) : null}
 
           {activeDraft && !generating ? (
-            <DraftDetail draft={activeDraft} onRestore={setRestoreOptionIndex} />
+            <>
+              <DraftDetail draft={activeDraft} onRestore={setRestoreOptionIndex} />
+              <LearningPanel key={activeDraft.id} draft={activeDraft} api={learningApi} />
+            </>
           ) : null}
         </div>
       </div>
