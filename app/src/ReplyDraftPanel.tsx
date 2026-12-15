@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+import LearningPanel from "./LearningPanel";
+import { tauriLearningApi } from "./learningApi";
+import type { LearningApi } from "./learningApi";
 import ReplyDraftView from "./ReplyDraftView";
 import ReplyQuestionSuggestions from "./ReplyQuestionSuggestions";
 import RestoreDialog from "./RestoreDialog";
@@ -49,6 +52,7 @@ export interface ReplyDraftPanelProps {
   api: ReplyApi;
   suggestionApi?: SuggestionApi;
   restoreApi?: RestoreApi;
+  learningApi?: LearningApi;
 }
 
 export default function ReplyDraftPanel({
@@ -56,6 +60,7 @@ export default function ReplyDraftPanel({
   api,
   suggestionApi = tauriSuggestionApi,
   restoreApi = tauriRestoreApi,
+  learningApi = tauriLearningApi,
 }: ReplyDraftPanelProps) {
   const [initializing, setInitializing] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -396,11 +401,14 @@ export default function ReplyDraftPanel({
           ) : null}
 
           {activeDraft && !generating ? (
-            <ReplyDraftView
-              draft={activeDraft}
-              intake={intake}
-              onRestore={setRestoreOptionIndex}
-            />
+            <>
+              <ReplyDraftView
+                draft={activeDraft}
+                intake={intake}
+                onRestore={setRestoreOptionIndex}
+              />
+              <LearningPanel key={activeDraft.id} draft={activeDraft} api={learningApi} />
+            </>
           ) : null}
         </div>
       </div>

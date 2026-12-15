@@ -7,6 +7,7 @@ import {
 } from "./incomingFile";
 import type { IncomingFileAdapter } from "./incomingFile";
 import ReplyDraftPanel from "./ReplyDraftPanel";
+import type { LearningApi } from "./learningApi";
 import { tauriReplyApi } from "./replyApi";
 import type { ReplyApi } from "./replyApi";
 import { tauriRestoreApi } from "./restoreApi";
@@ -278,6 +279,7 @@ export interface ReplyScreenProps {
   fileAdapter?: IncomingFileAdapter;
   suggestionApi?: SuggestionApi;
   restoreApi?: RestoreApi;
+  learningApi?: LearningApi;
 }
 
 export default function ReplyScreen({
@@ -285,6 +287,7 @@ export default function ReplyScreen({
   fileAdapter = browserIncomingFileAdapter,
   suggestionApi = tauriSuggestionApi,
   restoreApi = tauriRestoreApi,
+  learningApi,
 }: ReplyScreenProps) {
   const [initializing, setInitializing] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -541,6 +544,7 @@ export default function ReplyScreen({
           api={api}
           suggestionApi={suggestionApi}
           restoreApi={restoreApi}
+          learningApi={learningApi}
         />
       ) : null}
     </div>

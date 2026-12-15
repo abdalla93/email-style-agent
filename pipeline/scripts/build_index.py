@@ -51,6 +51,7 @@ from hybrid_common import (  # noqa: E402,F401 - re-exported for tests/tools
 INDEX_REL = "data/safe/index.sqlite"
 META_REL = "data/safe/stats/index_meta.json"
 LEARNING_REL = "data/safe/emails_redacted.jsonl"
+APPROVED_DRAFTS_REL = "data/safe/approved_drafts.jsonl"
 HOLDOUT_REL = "data/safe/holdout_redacted.jsonl"
 RECIPIENTS_STATE_REL = "profile/recipients_state.json"
 EMAIL_TYPES_STATE_REL = "profile/email_types_state.json"
@@ -131,6 +132,9 @@ def _load_safe_rows(workspace: Path) -> tuple[list[tuple[dict[str, Any], int]], 
     """Load Safe Zone redacted rows only; never reads the Private Zone."""
     source_files = [
         (workspace / LEARNING_REL, 0),
+        # Approved Drafts promoted by the Stage 8 Final action are Safe Zone
+        # learning rows with source="approved_draft"; rebuilds preserve them.
+        (workspace / APPROVED_DRAFTS_REL, 0),
         (workspace / HOLDOUT_REL, 1),
     ]
     seen: set[str] = set()

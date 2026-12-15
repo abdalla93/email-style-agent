@@ -51,6 +51,7 @@ pub const FACT_CHECK_SCRIPT_REL: &str = "scripts/fact_check.py";
 pub const REDACT_FIELD_SCRIPT_REL: &str = "scripts/redact_field.py";
 pub const SUGGESTION_ANSWERS_SCRIPT_REL: &str = "scripts/suggestion_answers.py";
 pub const REPLY_COVERAGE_SCRIPT_REL: &str = "scripts/reply_coverage.py";
+pub const LEARNING_SCRIPT_REL: &str = "scripts/learning.py";
 pub const EMBEDDING_SMOKE_SCRIPT_REL: &str = "scripts/embedding_smoke.py";
 pub const EMBEDDING_CATALOG_REL: &str = "embedding_models.json";
 pub const TESTS_DIR_REL: &str = "tests";
@@ -233,6 +234,10 @@ impl PipelinePaths {
 
     pub fn reply_coverage_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("reply_coverage.py")
+    }
+
+    pub fn learning_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("learning.py")
     }
 
     pub fn embedding_smoke_script(&self) -> PathBuf {
@@ -546,6 +551,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         REDACT_FIELD_SCRIPT_REL,
         SUGGESTION_ANSWERS_SCRIPT_REL,
         REPLY_COVERAGE_SCRIPT_REL,
+        LEARNING_SCRIPT_REL,
         EMBEDDING_SMOKE_SCRIPT_REL,
         EMBEDDING_CATALOG_REL,
     ] {

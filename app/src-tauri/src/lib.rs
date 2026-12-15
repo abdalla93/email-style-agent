@@ -8,6 +8,7 @@ pub mod draft_suggestions;
 pub mod email_types;
 pub mod free_model;
 pub mod index;
+pub mod learning;
 pub mod nim;
 pub mod pilot;
 pub mod pipeline;
@@ -1549,6 +1550,111 @@ async fn generate_reply_draft(
     }
 }
 
+fn learning_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before using learning actions.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before using learning actions.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Pick 1/2/3 learning action on a saved Draft or Reply
+/// Draft. No Composer call; raw edits/finals never leave the Private Zone.
+#[tauri::command]
+async fn pick_draft_option(
+    app: tauri::AppHandle,
+    input: learning::PickInput,
+) -> learning::LearningOutcome {
+    let workspace = match learning_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return learning::failure_with_message(
+                learning::LearningErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        learning::pick_option(&paths, &workspace, &input, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => learning::unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: Edit learning action (diff, Private Zone raw pair,
+/// redacted feedback log, avoid phrases, snapshot + CHANGELOG).
+#[tauri::command]
+async fn apply_draft_edit(
+    app: tauri::AppHandle,
+    input: learning::EditInput,
+) -> learning::LearningOutcome {
+    let workspace = match learning_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return learning::failure_with_message(
+                learning::LearningErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        learning::apply_edit(&paths, &workspace, &input, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => learning::unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: Final approval action (local redaction first,
+/// approved_draft index promotion with the retrieval 40% cap, snapshot +
+/// CHANGELOG).
+#[tauri::command]
+async fn finalize_draft(
+    app: tauri::AppHandle,
+    input: learning::FinalInput,
+) -> learning::LearningOutcome {
+    let workspace = match learning_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return learning::failure_with_message(
+                learning::LearningErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        learning::finalize_draft(&paths, &workspace, &input, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => learning::unexpected_failure(),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1608,7 +1714,10 @@ pub fn run() {
             get_reply_intake,
             submit_reply,
             preview_reply_question_suggestions,
-            generate_reply_draft
+            generate_reply_draft,
+            pick_draft_option,
+            apply_draft_edit,
+            finalize_draft
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

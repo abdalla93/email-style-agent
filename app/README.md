@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -1120,6 +1120,71 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   load-error retry. `npm run build`, full `npm test`, full `cargo test`, and
   pipeline tests pass; a live desktop click-through and live Composer call were
   not performed in this session.
+
+## Pick / Edit / Final learning loop (ticket 19)
+
+- **Pipeline script:** `pipeline/scripts/learning.py` (with shared Stage 2
+  redaction helpers and Stage 4 type/avoid rules) executes deterministic
+  `--action pick|edit|final` learning steps against a Private Zone JSON payload
+  and prints one safe JSON line via `safe_print.run_safely`. See
+  `pipeline/README.md` for the exact payload/result schema and math.
+  - **Pick:** logs `feedback/choices.jsonl` (timestamp, mode, type, language,
+    recipient category/alias, redacted context summary, redacted options shown,
+    chosen Option/Variation, accepted suggestions, exemplar ids, snapshot), raises
+    the chosen Variation weight with a Laplace-smoothed posterior
+    `(picks + prior) / (sumPicks + 1)` and a water-filling `defaults.minShare`
+    floor (never below 10%), lowers the others, and writes category-specific
+    weights to `recipientCategories[category]` after 3 consecutive picks for one
+    Recipient Category (`categoryPicks` tracking + `categoryPreference`).
+  - **Edit:** applies edited subject/body, computes a deterministic diff
+    (original/final word counts, removed/added phrases via `SequenceMatcher`,
+    greeting/sign-off before/after and changed flags, subject changed) on the
+    redacted pair, saves the RAW pair/critique only to
+    `data/private/edits/<edit_id>.json`, and appends only a redacted copy + diff
+    to `feedback/edits.jsonl`. Optional critique/removed phrases feed
+    `profile/avoid_phrases.txt` (and `email_types_state.json`), and Voice Check
+    flags them as `avoid_phrase`.
+  - **Final:** redacts the final subject/body locally first (stable Private Zone
+    placeholder map, zero-hit audit), saves raw only in
+    `data/private/finals/<final_id>.json`, appends redacted copies to
+    `feedback/finals.jsonl` and `data/safe/approved_drafts.jsonl`, and inserts a
+    `source=approved_draft` row into `data/safe/index.sqlite` (FTS-indexed);
+    `build_index.py` includes `approved_drafts.jsonl` on rebuilds and retrieval
+    enforces the 40% approved-draft cap.
+  - **Snapshots/CHANGELOG/summary:** every action snapshots `profile/**` plus the
+    current index into `profile/history/<timestamp>/` before changing anything,
+    appends to `profile/CHANGELOG.md`, and returns a single-line `summary`.
+- **Rust workflow seam (`src-tauri/src/learning.rs`):** `pick_option`,
+  `apply_edit`, and `finalize_draft` load the saved Draft from `drafts/` (Draft
+  or Reply Draft), validate inputs, prepare a Private Zone payload, run
+  `learning.py` through the embedded interpreter, remove the temporary payload,
+  and parse the safe result. No Composer call is made for Pick/Edit/Final.
+  Thin Tauri commands `pick_draft_option`, `apply_draft_edit`, and
+  `finalize_draft` in `lib.rs` wrap these; `pipeline::verify_bundle`/`build.rs`
+  also require `scripts/learning.py`.
+- **UI:** new `src/LearningPanel.tsx` (with `src/learningApi.ts`,
+  `src/learning.css`) is rendered in `DraftScreen` and `ReplyDraftPanel`
+  (through `ReplyScreen`) for saved Draft and Reply Drafts: Pick 1/2/3 controls,
+  an Edit form (Option selector, subject/body prefilled, optional critique),
+  Apply edit showing the redacted new version + diff (length, removed/added
+  phrases, greeting/sign-off changes), avoid-phrase additions, Final approval
+  action, one-line learning summary, weights/category-preference details,
+  snapshot/changelog paths, busy/disabled states, and clear failure/invalid/
+  request-error states.
+- **Tests:** pipeline `test_learning.py` adds 13 tests (184 total); Rust
+  `src-tauri/tests/learning_contract.rs` adds 2 workflow-seam tests using a temp
+  Workspace, the real embedded interpreter, FakeComposer to generate a Draft and
+  a Reply Draft, fake embedder retrieval, and Private Zone sentinels covering
+  choices/edits/finals logs, weight math/floor, category preference, raw-only
+  Private Zone edits/finals vs redacted feedback/Safe Zone/index, avoid list
+  updates, approved_draft promotion + 40% cap, snapshots/CHANGELOG, one-line
+  summaries, and no Composer calls for learning actions. Vitest
+  `src/Learning.test.tsx` adds 6 UI tests (154 total) covering DraftScreen and
+  ReplyScreen integration, Pick controls/summary/weights, Edit diff + critique +
+  avoid additions, Final using edited/picked text, approved_draft promotion
+  display, and busy/failure/invalid/request-error states. `npm run build`, full
+  `cargo test`, and pipeline tests pass; a live desktop click-through and live
+  Composer call were not performed in this session.
 
 ## Notes
 

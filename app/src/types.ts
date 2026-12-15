@@ -1997,3 +1997,143 @@ export type SuggestionAnswersOutcome =
       message: string;
       hint: string;
     };
+
+export interface LearningPickInput {
+  draftId: string;
+  optionIndex: number;
+  critique?: string | null;
+}
+
+export interface LearningEditInput {
+  draftId: string;
+  optionIndex: number;
+  subject: string;
+  body: string;
+  critique?: string | null;
+}
+
+export interface LearningFinalInput {
+  draftId: string;
+  optionIndex: number;
+  subject: string;
+  body: string;
+}
+
+export interface LearningTextPairView {
+  subject: string;
+  body: string;
+}
+
+export interface LearningDiffView {
+  originalWords: number;
+  finalWords: number;
+  wordDelta: number;
+  removedPhrases: string[];
+  addedPhrases: string[];
+  greetingBefore: string;
+  greetingAfter: string;
+  greetingChanged: boolean;
+  signoffBefore: string;
+  signoffAfter: string;
+  signoffChanged: boolean;
+  subjectChanged: boolean;
+}
+
+export interface LearningWeightChangeView {
+  variationId: string;
+  label: string;
+  before: number;
+  after: number;
+  picks: number;
+}
+
+export interface LearningCategoryPreferenceView {
+  category: string;
+  variationId: string;
+  label: string;
+  streak: number;
+  weights: Record<string, number>;
+}
+
+export interface LearningWeightsView {
+  updated: boolean;
+  minShare: number;
+  changes: LearningWeightChangeView[];
+  categoryPreference: LearningCategoryPreferenceView | null;
+}
+
+export interface LearningEditResultView {
+  editId: string;
+  privatePath: string;
+  feedbackPath: string;
+  original: LearningTextPairView;
+  final: LearningTextPairView;
+  diff: LearningDiffView;
+  critiqueProvided: boolean;
+  critique: string | null;
+}
+
+export interface LearningFinalResultView {
+  finalId: string;
+  indexId: string;
+  privatePath: string;
+  feedbackPath: string;
+  approvedDraftsPath: string;
+  indexPath: string;
+  promoted: boolean;
+  source: string;
+  subject: string;
+  body: string;
+  greeting: string;
+  signoff: string;
+  capFraction: number;
+}
+
+export interface LearningResultView {
+  action: string;
+  summary: string;
+  draftId: string;
+  mode: string;
+  type: string;
+  language: string;
+  recipientCategory: string;
+  chosenOption: number;
+  chosenVariationId: string | null;
+  chosenVariationLabel: string;
+  snapshotPath: string;
+  changelogPath: string;
+  choicesPath: string | null;
+  editsPath: string | null;
+  finalsPath: string | null;
+  avoidedPhrasesAdded: string[];
+  weights: LearningWeightsView;
+  edit: LearningEditResultView | null;
+  final: LearningFinalResultView | null;
+}
+
+export type LearningErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "invalid_request"
+  | "draft_not_found"
+  | "draft_invalid"
+  | "weights_missing"
+  | "weights_invalid"
+  | "audit_hits"
+  | "index_invalid"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface LearningFailureView {
+  code: LearningErrorCode | string;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type LearningOutcome =
+  | { status: "completed"; result: LearningResultView }
+  | { status: "invalid"; field: string; message: string }
+  | ({ status: "failure" } & LearningFailureView);
