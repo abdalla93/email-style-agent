@@ -409,7 +409,7 @@ export default function LearningPanel({
             </p>
             {lastResult.lesson.rule ? (
               <p className="learning-lesson-rule" data-testid="learning-lesson-rule">
-                Rule: <strong>{lastResult.lesson.rule.text}</strong> · provenance: edit{" "}
+                Lesson: <strong>{lastResult.lesson.rule.text}</strong> · provenance: edit{" "}
                 <code>{lastResult.lesson.rule.provenance.editId}</code> (
                 {lastResult.lesson.rule.provenance.mode}) ·{" "}
                 {lastResult.lesson.rule.provenance.reason}
@@ -417,8 +417,8 @@ export default function LearningPanel({
             ) : null}
             {lastResult.lesson.conflict && lastResult.lesson.conflict.superseded.length > 0 ? (
               <p className="learning-lesson-conflict" data-testid="learning-lesson-conflict">
-                Newer rule wins over {lastResult.lesson.conflict.superseded.length} older
-                conflicting rule(s); noted in profile/CHANGELOG.md.
+                Newer Lesson wins over {lastResult.lesson.conflict.superseded.length} older
+                conflicting Lesson(s); noted in profile/CHANGELOG.md.
               </p>
             ) : null}
             {lastResult.lesson.pendingQuestion ? (

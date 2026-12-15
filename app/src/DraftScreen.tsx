@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode } from "react";
 import { tauriDraftApi } from "./draftApi";
 import type { DraftApi } from "./draftApi";
 import LearningPanel from "./LearningPanel";
+import ProviderSwitchButton from "./ProviderSwitchButton";
 import { tauriLearningApi } from "./learningApi";
 import type { LearningApi } from "./learningApi";
 import RestoreDialog from "./RestoreDialog";
@@ -88,7 +89,14 @@ export function highlightPlaceholders(text: string): ReactNode[] {
   return nodes;
 }
 
-function FailureCard({ failure }: { failure: DraftFailure }) {
+function FailureCard({
+  failure,
+  onSwitched,
+}: {
+  failure: DraftFailure;
+  onSwitched: () => void;
+}) {
+  const canSwitch = Boolean(failure.canSwitchToFallback || failure.canSwitchToFree);
   return (
     <section
       className="card result-card result-failure"
@@ -104,9 +112,18 @@ function FailureCard({ failure }: { failure: DraftFailure }) {
         </div>
       </div>
       <p className="failure-message">{failure.message}</p>
-      <div className="hint-box" data-testid="draft-error-hint">
-        <p className="field-label">What to do next</p>
+      <div
+        className={`hint-box${canSwitch ? " hint-box-fallback" : ""}`}
+        data-testid="draft-error-hint"
+      >
+        <p className="field-label">{canSwitch ? "Switch profile" : "What to do next"}</p>
         <p>{failure.hint}</p>
+        {failure.canSwitchToFallback ? (
+          <ProviderSwitchButton target="nvidia-nim" onSwitched={onSwitched} />
+        ) : null}
+        {failure.canSwitchToFree ? (
+          <ProviderSwitchButton target="opencode-free" onSwitched={onSwitched} />
+        ) : null}
       </div>
     </section>
   );
@@ -469,6 +486,8 @@ export default function DraftScreen({
           title: outcome.title,
           message: outcome.message,
           hint: outcome.hint,
+          canSwitchToFallback: outcome.canSwitchToFallback,
+          canSwitchToFree: outcome.canSwitchToFree,
         });
       }
     } catch (error: unknown) {
@@ -735,7 +754,9 @@ export default function DraftScreen({
             </section>
           ) : null}
 
-          {failure ? <FailureCard failure={failure} /> : null}
+          {failure ? (
+            <FailureCard failure={failure} onSwitched={() => setFailure(null)} />
+          ) : null}
 
           {!initializing && !generating && !activeDraft && !failure ? (
             <section className="card draft-empty" data-testid="draft-empty">

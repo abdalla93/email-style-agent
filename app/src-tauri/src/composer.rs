@@ -97,12 +97,40 @@ pub struct RawComposerOutput {
     pub stderr: String,
 }
 
+/// Structured Provider failure returned by direct-HTTP fallback Composer calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderErrorCode {
+    MissingKey,
+    AuthFailed,
+    CreditsExhausted,
+    RateLimited,
+    Timeout,
+    Network,
+    MalformedResponse,
+    EmptyOutput,
+    CredentialStoreFailed,
+    HttpError,
+    InvocationFailed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderFailure {
+    pub code: ProviderErrorCode,
+    pub title: String,
+    pub message: String,
+    pub hint: Option<String>,
+    pub detail: Option<String>,
+    pub can_switch_to_free: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ComposerFailure {
     /// The OpenCode CLI could not be found (missing from PATH or spawn NotFound).
     OpenCodeMissing,
     /// Any other failure to prepare or spawn the CLI process.
     SpawnFailed(String),
+    /// A direct-HTTP fallback Provider failure (already scrubbed of secrets).
+    Provider(ProviderFailure),
 }
 
 pub trait Composer {

@@ -12,12 +12,18 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::composer::RawComposerOutput;
+use email_style_agent_lib::credential_store::InMemoryCredentialStore;
 use email_style_agent_lib::draft::{AcceptedSuggestion, Draft, get_draft_snapshot};
 use email_style_agent_lib::draft_suggestions::{
     CustomSuggestionAnswer, SuggestionAnswersInput, SuggestionAnswersOutcome, apply_suggestion_answers,
 };
 use email_style_agent_lib::index::{BuildIndexOutcome, EmbedderMode, build_index};
+use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID};
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
+use email_style_agent_lib::provider_profiles::{
+    FREE_PROFILE_ID, InMemorySettingsStore, NIM_PROFILE_ID, activate_provider_profile,
+};
+use email_style_agent_lib::provider_routing::RoutedComposer;
 use email_style_agent_lib::reply::{ReplyOutcome, submit_reply};
 use email_style_agent_lib::reply_draft;
 use email_style_agent_lib::reply_draft::{
@@ -28,7 +34,7 @@ use email_style_agent_lib::restore::{
     RestoreCopyOutcome, RestorePreviewOutcome, RestoreSaveOutcome, RestoreSelection,
     RestoreSnapshotOutcome, copy_restore, get_restore_snapshot, preview_restore, save_restore,
 };
-use email_style_agent_lib::testing::{FakeClipboard, FakeComposer, FakeResponse};
+use email_style_agent_lib::testing::{FakeClipboard, FakeComposer, FakeHttpTransport, FakeResponse};
 use serde_json::{Value, json};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -547,12 +553,21 @@ fn analyze_incoming(
     workspace: &Path,
     analysis: &str,
 ) -> email_style_agent_lib::reply::ReplyIntakeResult {
+    analyze_custom_incoming(paths, workspace, RAW_EMAIL, analysis)
+}
+
+fn analyze_custom_incoming(
+    paths: &PipelinePaths,
+    workspace: &Path,
+    raw: &str,
+    analysis: &str,
+) -> email_style_agent_lib::reply::ReplyIntakeResult {
     let composer = FakeComposer::with_responses([composer_text(analysis)]);
     match submit_reply(
         paths,
         workspace,
         &composer,
-        RAW_EMAIL,
+        raw,
         EmbedderMode::Fake,
         None,
         NOW,
@@ -1069,11 +1084,12 @@ fn per_question_suggestions_preview_apply_sensitivity_and_feeding_all_options() 
     let harness = Harness::new("reply-suggestions");
     let workspace = standard_workspace(&harness);
     let paths = repo_pipeline_paths();
-    analyze_incoming(&paths, &workspace, ANALYSIS_EN);
+    let intake = analyze_incoming(&paths, &workspace, ANALYSIS_EN);
 
     let view = suggested(preview_reply_question_suggestions(&paths, &workspace, None, NOW));
     assert_eq!(view.language, "en");
-    assert_eq!(view.recipient, "client");
+    assert_eq!(intake.recipient_alias.as_deref(), Some("rcpt_t7nzl5zfrd"));
+    assert_eq!(view.recipient, "rcpt_t7nzl5zfrd");
     assert_eq!(view.questions.len(), 2);
     assert_eq!(view.questions[0].index, 1);
     assert!(view.questions[0].needs_fact);
@@ -1320,6 +1336,209 @@ fn restore_works_on_reply_drafts_without_composer_or_safe_zone_writes() {
 }
 
 #[test]
+fn reply_uses_sender_alias_for_suggestions_history_draft_and_restore_scoping() {
+    let harness = Harness::new("reply-sender-alias");
+    let workspace = standard_workspace(&harness);
+    let paths = repo_pipeline_paths();
+    let raw_alpha = "From: Alpha Sender <alpha-sender-sentinel@example.org>\nTo: Mira Hanna <mira@example.com>\nSubject: Alpha invoice\n\nplease confirm the invoice payment for 5,000 EGP is approved by 12 March 2026.\n\nThanks,\nAlpha Sender\n";
+    let raw_beta = "From: Beta Sender <beta-sender-sentinel@example.net>\nTo: Mira Hanna <mira@example.com>\nSubject: Beta invoice\n\nplease confirm the invoice payment for 9,000 EGP is approved by 21 April 2027.\n\nThanks,\nBeta Sender\n";
+    let alpha_analysis = "Sender category: client\nLanguage: en\nTone: urgent\nQuestions/requests:\n- confirm the invoice payment is approved\nDeadlines:\n- <DATE_1>\nClarifying question: NONE";
+    let beta_analysis = "Sender category: client\nLanguage: en\nTone: urgent\nQuestions/requests:\n- confirm the invoice payment is approved\nDeadlines:\n- <DATE_2>\nClarifying question: NONE";
+
+    let alpha_intake = analyze_custom_incoming(&paths, &workspace, raw_alpha, alpha_analysis);
+    let beta_intake = analyze_custom_incoming(&paths, &workspace, raw_beta, beta_analysis);
+    let alias_alpha = alpha_intake.recipient_alias.clone().expect("alpha alias");
+    let alias_beta = beta_intake.recipient_alias.clone().expect("beta alias");
+    assert_ne!(alias_alpha, alias_beta);
+    assert_ne!(alias_alpha, "client");
+    // Re-submit Alpha so the intake state used by Reply is Alpha's.
+    let alpha_intake = analyze_custom_incoming(&paths, &workspace, raw_alpha, alpha_analysis);
+    assert_eq!(alpha_intake.recipient_alias.as_deref(), Some(alias_alpha.as_str()));
+
+    // Two-alias Answer Bank + Private Zone facts with sentinels.
+    let entries = vec![
+        json!({
+            "id": "ans_alpha_quote",
+            "topic": "payment_terms",
+            "lang": "en",
+            "answer_pattern": "Invoice payment ALPHA-HISTORY-TOKEN is approved.",
+            "values_seen": [{
+                "value": "<AMOUNT_1>",
+                "count": 1,
+                "first_used": "2026-11-20T09:00:00Z",
+                "last_used": "2026-11-20T09:00:00Z",
+                "recipient_aliases": [alias_alpha],
+                "recipient_categories": ["client"],
+                "source_ids": ["src_outlook_0001"]
+            }],
+            "last_used": "2026-11-20T09:00:00Z",
+            "first_used": "2026-11-20T09:00:00Z",
+            "recipient_categories": ["client"],
+            "recipient_aliases": [alias_alpha],
+            "source_ids": ["src_outlook_0001"],
+            "sensitivity": "MASKED",
+            "count": 1,
+            "occurrences": [{
+                "email_id": "em_alpha_history",
+                "date": "2026-11-20T09:00:00Z",
+                "recipient_alias": alias_alpha,
+                "recipient_category": "client",
+                "source_id": "src_outlook_0001",
+                "value": "<AMOUNT_1>"
+            }],
+            "classSource": "script",
+            "sensitivityHistory": []
+        }),
+        json!({
+            "id": "ans_beta_quote",
+            "topic": "payment_terms",
+            "lang": "en",
+            "answer_pattern": "Invoice payment BETA-HISTORY-TOKEN is approved.",
+            "values_seen": [{
+                "value": "<AMOUNT_2>",
+                "count": 1,
+                "first_used": "2026-11-21T09:00:00Z",
+                "last_used": "2026-11-21T09:00:00Z",
+                "recipient_aliases": [alias_beta],
+                "recipient_categories": ["client"],
+                "source_ids": ["src_outlook_0001"]
+            }],
+            "last_used": "2026-11-21T09:00:00Z",
+            "first_used": "2026-11-21T09:00:00Z",
+            "recipient_categories": ["client"],
+            "recipient_aliases": [alias_beta],
+            "source_ids": ["src_outlook_0001"],
+            "sensitivity": "MASKED",
+            "count": 1,
+            "occurrences": [{
+                "email_id": "em_beta_history",
+                "date": "2026-11-21T09:00:00Z",
+                "recipient_alias": alias_beta,
+                "recipient_category": "client",
+                "source_id": "src_outlook_0001",
+                "value": "<AMOUNT_2>"
+            }],
+            "classSource": "script",
+            "sensitivityHistory": []
+        }),
+    ];
+    write_jsonl(&workspace.join("profile/answer_bank.jsonl"), &entries);
+    write_json(
+        &workspace.join("data/private/facts.json"),
+        &json!({
+            "schema": 1,
+            "answerBank": {
+                "ans_alpha_quote": {
+                    (alias_alpha.clone()): {
+                        "<AMOUNT_1>": {
+                            "value": "ALPHA-FACT-SENTINEL",
+                            "kind": "amount",
+                            "count": 1,
+                            "firstUsed": "2026-11-20T09:00:00Z",
+                            "lastUsed": "2026-11-20T09:00:00Z"
+                        }
+                    }
+                },
+                "ans_beta_quote": {
+                    (alias_beta.clone()): {
+                        "<AMOUNT_1>": {
+                            "value": "BETA-FACT-SENTINEL",
+                            "kind": "amount",
+                            "count": 1,
+                            "firstUsed": "2026-11-21T09:00:00Z",
+                            "lastUsed": "2026-11-21T09:00:00Z"
+                        }
+                    }
+                }
+            }
+        }),
+    );
+
+    // Per-question suggestions use the sender alias: same-alias MASKED value
+    // and history line only, never the other alias.
+    let view = suggested(preview_reply_question_suggestions(&paths, &workspace, None, NOW));
+    assert_eq!(view.recipient, alias_alpha);
+    let first = &view.questions[0];
+    assert!(first
+        .suggestions
+        .iter()
+        .any(|item| item.entry_id == "ans_alpha_quote"
+            && item.values.iter().any(|value| value.value == "<AMOUNT_1>")));
+    assert!(!first.suggestions.iter().any(|item| item.entry_id == "ans_beta_quote"));
+    let view_text = serde_json::to_string(&view).expect("view json");
+    assert!(!view_text.contains("BETA-HISTORY-TOKEN"));
+    assert!(!view_text.contains("<AMOUNT_2>"));
+    let history = first.history_line.as_deref().unwrap_or_default();
+    assert!(history.starts_with("Previous with this recipient:"), "{history}");
+    assert!(history.contains("ALPHA-HISTORY-TOKEN"), "{history}");
+    assert!(!history.contains("BETA-HISTORY-TOKEN"), "{history}");
+
+    // Reply Draft uses the sender alias and remains Restore-compatible.
+    let bodies = [
+        "Hi <PERSON_1>,\n\nApproved: invoice payment <AMOUNT_1> is confirmed. The unrelated beta code <AMOUNT_2> stays unresolved. Sent the signed copy to <EMAIL_1>. Delivery takes within 3 weeks.\n\nBest,",
+        "Hi <PERSON_1>,\n\nConfirmed, the invoice payment for <AMOUNT_1> is approved. I attached the signed copy for <EMAIL_1>; handover takes within 3 weeks. Reference <AMOUNT_2> is unrelated.\n\nBest,",
+        "Hi <PERSON_1>,\n\nYes, invoice payment <AMOUNT_1> is approved. The signed copy goes to <EMAIL_1>, and the report is ready within 3 weeks. Ignore <AMOUNT_2>.\n\nBest,",
+    ];
+    let reply_text = compose_reply(&bodies);
+    let composer = FakeComposer::with_responses([
+        composer_text(&reply_text),
+        composer_text(&reply_text),
+        composer_text(&reply_text),
+    ]);
+    let draft = generated(generate_reply_draft(
+        &composer,
+        &paths,
+        &workspace,
+        &ReplyDraftInput {
+            language: None,
+            accepted_suggestions: vec![AcceptedSuggestion {
+                entry_id: "ans_alpha_quote".to_string(),
+                topic: "payment_terms".to_string(),
+                value: "<AMOUNT_1>".to_string(),
+                source: Some("same_recipient".to_string()),
+                sensitivity: Some("MASKED".to_string()),
+            }],
+        },
+        EmbedderMode::Fake,
+        Some(&harness.cache()),
+        NOW,
+    ));
+    assert!(draft.checks.all_passed, "{:?}", draft.checks);
+    assert_eq!(
+        draft.request.recipient_alias.as_deref(),
+        Some(alias_alpha.as_str())
+    );
+    assert_eq!(draft.request.recipient, alias_alpha);
+    let snapshot = match get_restore_snapshot(&workspace, &draft.id) {
+        RestoreSnapshotOutcome::Snapshot { snapshot } => snapshot,
+        other => panic!("expected Restore snapshot, got: {other:?}"),
+    };
+    assert_eq!(snapshot.recipient_alias.as_deref(), Some(alias_alpha.as_str()));
+    let all_candidates: Vec<String> = snapshot
+        .options
+        .iter()
+        .flat_map(|option| option.placeholders.iter())
+        .flat_map(|placeholder| placeholder.candidates.iter())
+        .map(|candidate| candidate.value.clone())
+        .collect();
+    assert!(
+        all_candidates.iter().any(|value| value == "ALPHA-FACT-SENTINEL"),
+        "{all_candidates:?}"
+    );
+    assert!(
+        !all_candidates.iter().any(|value| value == "BETA-FACT-SENTINEL"),
+        "{all_candidates:?}"
+    );
+    assert!(
+        !all_candidates.iter().any(|value| value == "9,000 EGP"),
+        "{all_candidates:?}"
+    );
+    let snapshot_text = serde_json::to_string(&snapshot).expect("snapshot json");
+    assert!(!snapshot_text.contains("BETA-FACT-SENTINEL"));
+    assert!(!snapshot_text.contains("beta-sender-sentinel"));
+}
+
+#[test]
 fn workspace_reply_prompt_override_is_used_with_safe_zone_variables_only() {
     let harness = Harness::new("reply-prompt-override");
     let workspace = standard_workspace(&harness);
@@ -1358,6 +1577,75 @@ fn workspace_reply_prompt_override_is_used_with_safe_zone_variables_only() {
     assert_absent(prompt, RAW_SENTINELS, "override prompt raw");
     assert_absent(prompt, PRIVATE_SENTINELS, "override prompt private");
     assert!(draft.checks.all_passed, "{:?}", draft.checks);
+}
+
+#[test]
+fn reply_drafting_routes_real_composer_calls_by_active_provider_profile() {
+    let harness = Harness::new("reply-draft-routing");
+    let workspace = standard_workspace(&harness);
+    let paths = repo_pipeline_paths();
+    analyze_incoming(&paths, &workspace, ANALYSIS_EN);
+    let settings = InMemorySettingsStore::new();
+    let key = "nvapi-reply-draft-routing-0123456789";
+    let credentials = InMemoryCredentialStore::with_secret(key);
+    let reply_text = compose_reply(&english_bodies());
+    let nim_body = json!({
+        "model": NIM_MODEL_ID,
+        "choices": [{"message": {"role": "assistant", "content": reply_text}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 10}
+    })
+    .to_string();
+    let http = FakeHttpTransport::with_responses([Ok(HttpResponse {
+        status: 200,
+        body: nim_body,
+    })]);
+    let free = FakeComposer::with_responses([
+        composer_text(&reply_text),
+        composer_text(&reply_text),
+    ]);
+    let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
+    let input = ReplyDraftInput {
+        language: None,
+        accepted_suggestions: vec![AcceptedSuggestion {
+            entry_id: "ans_en_payment_terms_1".to_string(),
+            topic: "payment_terms".to_string(),
+            value: "within 3 weeks".to_string(),
+            source: Some("other_recipients".to_string()),
+            sensitivity: Some("LOW".to_string()),
+        }],
+    };
+
+    assert!(matches!(
+        generate_reply_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, Some(&harness.cache()), NOW),
+        ReplyDraftOutcome::Generated { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 0);
+
+    activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
+    assert!(matches!(
+        generate_reply_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, Some(&harness.cache()), NOW),
+        ReplyDraftOutcome::Generated { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 1);
+    let request = &http.requests()[0];
+    assert_eq!(request.url, NIM_ENDPOINT_URL);
+    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
+    assert_eq!(body["model"], NIM_MODEL_ID);
+    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    assert!(prompt.contains("You write candidate Replies"));
+    assert_absent(prompt, RAW_SENTINELS, "NIM reply draft prompt");
+    assert!(!request.body.contains(key));
+
+    activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
+    assert!(matches!(
+        generate_reply_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, Some(&harness.cache()), NOW),
+        ReplyDraftOutcome::Generated { .. }
+    ));
+    assert_eq!(free.call_count(), 2);
+    assert_eq!(http.call_count(), 1);
 }
 
 #[test]

@@ -15,14 +15,17 @@ pub mod pilot;
 pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
+pub mod provider_routing;
 pub mod recipients;
 pub mod reply;
 pub mod reply_draft;
 pub mod restore;
 pub mod review;
+mod script_helpers;
 pub mod sources;
 pub mod suggestion_feedback;
 pub mod testing;
+mod validation;
 pub mod workspace;
 
 use std::path::Path;
@@ -43,6 +46,7 @@ use provider_profiles::{
     FileSettingsStore, ProviderProfilesView, activate_provider_profile, provider_profiles_view,
     settings_path_in,
 };
+use provider_routing::RoutedComposer;
 use tauri::Manager;
 use workspace::{DisplayNames, SetupEnvironment, SetupOutcome, SetupSnapshot};
 use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
@@ -833,9 +837,13 @@ async fn run_analysis(
         return analysis::failure(analysis::AnalysisErrorCode::InvalidRequest);
     };
     let paths = pipeline_paths(&app);
+    let settings = app_settings_store(&app);
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let composer = OpenCodeComposer::default();
+        let free = OpenCodeComposer::default();
+        let credentials = WindowsCredentialStore::default();
+        let http = UreqHttpTransport::new();
+        let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         analysis::run_analysis(&composer, &paths, &workspace, mode, seed, &now)
     })
     .await;
@@ -1029,10 +1037,14 @@ async fn run_email_types(
         }
     };
     let paths = pipeline_paths(&app);
+    let settings = app_settings_store(&app);
     let now = workspace::utc_timestamp_now();
     let use_composer = use_composer.unwrap_or(false);
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let composer = OpenCodeComposer::default();
+        let free = OpenCodeComposer::default();
+        let credentials = WindowsCredentialStore::default();
+        let http = UreqHttpTransport::new();
+        let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         email_types::run_email_types(&composer, &paths, &workspace, use_composer, &now)
     })
     .await;
@@ -1218,10 +1230,14 @@ async fn generate_draft(
         }
     };
     let paths = pipeline_paths(&app);
+    let settings = app_settings_store(&app);
     let cache_dir = index_cache_dir_from_app(&app);
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let composer = OpenCodeComposer::default();
+        let free = OpenCodeComposer::default();
+        let credentials = WindowsCredentialStore::default();
+        let http = UreqHttpTransport::new();
+        let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         draft::generate_draft(
             &composer,
             &paths,
@@ -1458,10 +1474,14 @@ async fn submit_reply(app: tauri::AppHandle, text: String) -> reply::ReplyOutcom
         }
     };
     let paths = pipeline_paths(&app);
+    let settings = app_settings_store(&app);
     let cache_dir = index_cache_dir_from_app(&app);
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let composer = OpenCodeComposer::default();
+        let free = OpenCodeComposer::default();
+        let credentials = WindowsCredentialStore::default();
+        let http = UreqHttpTransport::new();
+        let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         reply::submit_reply(
             &paths,
             &workspace,
@@ -1531,10 +1551,14 @@ async fn generate_reply_draft(
         }
     };
     let paths = pipeline_paths(&app);
+    let settings = app_settings_store(&app);
     let cache_dir = index_cache_dir_from_app(&app);
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let composer = OpenCodeComposer::default();
+        let free = OpenCodeComposer::default();
+        let credentials = WindowsCredentialStore::default();
+        let http = UreqHttpTransport::new();
+        let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         reply_draft::generate_reply_draft(
             &composer,
             &paths,

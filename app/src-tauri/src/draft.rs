@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::composer::Composer;
-use crate::free_model::{FreeModelErrorCode, FreeModelTestOutcome, run_free_model_test};
+use crate::free_model::{FreeModelErrorCode, FreeModelFailure, run_writer_composer};
 use crate::index::EmbedderMode;
 use crate::pipeline::{self, PipelinePaths, RunError, VENDOR_HINT};
 use crate::prompts;
@@ -342,6 +342,12 @@ pub enum DraftErrorCode {
     ComposerUnavailable,
     ComposerNotSignedIn,
     ComposerLimit,
+    ComposerKeyMissing,
+    ComposerAuthFailed,
+    ComposerCreditsExhausted,
+    ComposerRateLimited,
+    ComposerTimeout,
+    ComposerNetwork,
     EmptyOutput,
     MalformedOutput,
     InvalidOptions,
@@ -408,7 +414,37 @@ impl DraftErrorCode {
             Self::ComposerLimit => (
                 "Free usage limit reached",
                 "OpenCode's free model usage limit was reached while drafting Options.",
-                "Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.",
+                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+            ),
+            Self::ComposerKeyMissing => (
+                "NVIDIA NIM key not saved",
+                "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
+                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+            ),
+            Self::ComposerAuthFailed => (
+                "NVIDIA NIM rejected the API key (401)",
+                "The saved NVIDIA NIM key was not accepted.",
+                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+            ),
+            Self::ComposerCreditsExhausted => (
+                "NVIDIA NIM credits exhausted (402)",
+                "NVIDIA NIM reported that the account has no credits left.",
+                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+            ),
+            Self::ComposerRateLimited => (
+                "NVIDIA NIM rate limit reached (429)",
+                "NVIDIA NIM is rate limiting requests right now.",
+                "Wait a moment and try again, or switch to the free OpenCode profile.",
+            ),
+            Self::ComposerTimeout => (
+                "NVIDIA NIM request timed out",
+                "NVIDIA NIM did not respond before the request timed out.",
+                "Check your internet connection and try again.",
+            ),
+            Self::ComposerNetwork => (
+                "Could not reach NVIDIA NIM",
+                "The network request to NVIDIA NIM failed before a response was received.",
+                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
             ),
             Self::EmptyOutput => (
                 "Empty Composer reply",
@@ -469,26 +505,74 @@ pub enum DraftOutcome {
         title: String,
         message: String,
         hint: String,
+        #[serde(default)]
+        can_switch_to_fallback: bool,
+        #[serde(default)]
+        can_switch_to_free: bool,
     },
 }
 
 pub fn failure(code: DraftErrorCode) -> DraftOutcome {
     let (title, message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = match code {
+        DraftErrorCode::ComposerLimit => (true, false),
+        DraftErrorCode::ComposerCreditsExhausted | DraftErrorCode::ComposerRateLimited => {
+            (false, true)
+        }
+        _ => (false, false),
+    };
     DraftOutcome::Failure {
         code,
         title: title.to_string(),
         message: message.to_string(),
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
+    }
+}
+
+fn failure_from_provider(code: DraftErrorCode, failure: FreeModelFailure) -> DraftOutcome {
+    let (title, message, hint) = match failure.hint {
+        Some(hint) => (failure.title, failure.message, hint),
+        None => {
+            let (title, message, hint) = code.presentation();
+            (
+                title.to_string(),
+                if failure.message.trim().is_empty() {
+                    message.to_string()
+                } else {
+                    failure.message
+                },
+                hint.to_string(),
+            )
+        }
+    };
+    DraftOutcome::Failure {
+        code,
+        title,
+        message,
+        hint,
+        can_switch_to_fallback: false,
+        can_switch_to_free: failure.can_switch_to_free,
     }
 }
 
 pub fn failure_with_message(code: DraftErrorCode, message: String) -> DraftOutcome {
     let (title, _default_message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = match code {
+        DraftErrorCode::ComposerLimit => (true, false),
+        DraftErrorCode::ComposerCreditsExhausted | DraftErrorCode::ComposerRateLimited => {
+            (false, true)
+        }
+        _ => (false, false),
+    };
     DraftOutcome::Failure {
         code,
         title: title.to_string(),
         message,
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
@@ -558,18 +642,38 @@ pub(crate) fn next_draft_id(workspace: &Path, now: &str) -> String {
 }
 
 pub(crate) fn last_json_line(stdout: &str) -> Option<Value> {
-    let line = stdout.lines().rev().find(|line| !line.trim().is_empty())?;
-    serde_json::from_str(line).ok()
+    crate::script_helpers::last_json_line(stdout)
 }
 
-fn map_free_model_error(code: FreeModelErrorCode) -> DraftErrorCode {
-    match code {
-        FreeModelErrorCode::OpencodeMissing => DraftErrorCode::ComposerUnavailable,
-        FreeModelErrorCode::NotSignedIn => DraftErrorCode::ComposerNotSignedIn,
-        FreeModelErrorCode::FreeLimit => DraftErrorCode::ComposerLimit,
-        FreeModelErrorCode::MalformedOutput => DraftErrorCode::MalformedOutput,
-        FreeModelErrorCode::EmptyOutput => DraftErrorCode::EmptyOutput,
-        FreeModelErrorCode::InvocationFailed => DraftErrorCode::InvocationFailed,
+pub(crate) fn composer_failure_outcome(failure_info: FreeModelFailure) -> DraftOutcome {
+    match failure_info.code {
+        FreeModelErrorCode::OpencodeMissing => failure(DraftErrorCode::ComposerUnavailable),
+        FreeModelErrorCode::NotSignedIn => failure(DraftErrorCode::ComposerNotSignedIn),
+        FreeModelErrorCode::FreeLimit => failure(DraftErrorCode::ComposerLimit),
+        FreeModelErrorCode::MissingKey | FreeModelErrorCode::CredentialStoreFailed => {
+            failure_from_provider(DraftErrorCode::ComposerKeyMissing, failure_info)
+        }
+        FreeModelErrorCode::AuthFailed => {
+            failure_from_provider(DraftErrorCode::ComposerAuthFailed, failure_info)
+        }
+        FreeModelErrorCode::CreditsExhausted => {
+            failure_from_provider(DraftErrorCode::ComposerCreditsExhausted, failure_info)
+        }
+        FreeModelErrorCode::RateLimited => {
+            failure_from_provider(DraftErrorCode::ComposerRateLimited, failure_info)
+        }
+        FreeModelErrorCode::ProviderTimeout => {
+            failure_from_provider(DraftErrorCode::ComposerTimeout, failure_info)
+        }
+        FreeModelErrorCode::ProviderNetwork => {
+            failure_from_provider(DraftErrorCode::ComposerNetwork, failure_info)
+        }
+        FreeModelErrorCode::HttpError => {
+            failure_from_provider(DraftErrorCode::InvocationFailed, failure_info)
+        }
+        FreeModelErrorCode::MalformedOutput => failure(DraftErrorCode::MalformedOutput),
+        FreeModelErrorCode::EmptyOutput => failure(DraftErrorCode::EmptyOutput),
+        FreeModelErrorCode::InvocationFailed => failure(DraftErrorCode::InvocationFailed),
     }
 }
 
@@ -1532,6 +1636,7 @@ fn run_redact_field(
     workspace: &Path,
     draft_id: &str,
     raw_context: &str,
+    send_as_typed: bool,
 ) -> Result<(String, Vec<String>), DraftOutcome> {
     let private_dir = workspace.join(PRIVATE_DRAFTS_REL);
     fs::create_dir_all(&private_dir).map_err(|_| {
@@ -1548,7 +1653,7 @@ fn run_redact_field(
         "schema": 1,
         "draftId": draft_id,
         "rawContext": raw_context,
-        "contextSendAsTyped": false,
+        "contextSendAsTyped": send_as_typed,
         "placeholderMap": PLACEHOLDER_MAP_REL,
     });
     if fs::write(
@@ -1660,13 +1765,136 @@ fn run_redact_field(
         "redactedContext": redacted,
         "placeholders": placeholders,
         "placeholderMap": PLACEHOLDER_MAP_REL,
-        "contextSendAsTyped": false,
+        "contextSendAsTyped": send_as_typed,
     });
     let _ = fs::write(
         &private_record_path,
         serde_json::to_string_pretty(&updated_record).unwrap_or_default() + "\n",
     );
     Ok((redacted, placeholders))
+}
+
+/// Locally redact model-produced text with the same Private Zone placeholder
+/// map so "send as typed" never stores raw values in drafts/ or feedback/.
+fn redact_model_text(
+    paths: &PipelinePaths,
+    workspace: &Path,
+    raw_text: &str,
+    label: &str,
+) -> Result<String, DraftOutcome> {
+    let private_dir = workspace.join(PRIVATE_DRAFTS_REL);
+    fs::create_dir_all(&private_dir).map_err(|_| {
+        failure_with_message(
+            DraftErrorCode::StoreFailed,
+            "The Private Zone drafts folder could not be created.".to_string(),
+        )
+    })?;
+    let input_path = private_dir.join(format!(
+        "redact-model-{}-{}-{}.json",
+        std::process::id(),
+        DRAFT_COUNTER.fetch_add(1, Ordering::Relaxed),
+        label
+    ));
+    let payload = json!({"text": raw_text});
+    if fs::write(
+        &input_path,
+        serde_json::to_string(&payload).unwrap_or_default(),
+    )
+    .is_err()
+    {
+        return Err(failure_with_message(
+            DraftErrorCode::StoreFailed,
+            "The model reply could not be prepared for local redaction.".to_string(),
+        ));
+    }
+    let args: Vec<OsString> = vec![
+        "--workspace".into(),
+        workspace.as_os_str().to_os_string(),
+        "--input-file".into(),
+        input_path.as_os_str().to_os_string(),
+    ];
+    let output = pipeline::run_pipeline_script(
+        paths,
+        &paths.redact_field_script(),
+        &args,
+        workspace,
+        REDACT_TIMEOUT,
+    );
+    let _ = fs::remove_file(&input_path);
+    let output = match output {
+        Ok(output) => output,
+        Err(RunError::Timeout { seconds }) => {
+            return Err(failure_with_message(
+                DraftErrorCode::Timeout,
+                format!("Local redaction did not finish within {seconds} seconds."),
+            ));
+        }
+        Err(RunError::Invocation(_)) => return Err(failure(DraftErrorCode::InvocationFailed)),
+        Err(RunError::Malformed(detail)) => {
+            return Err(failure_with_message(
+                DraftErrorCode::MalformedOutput,
+                if detail.is_empty() {
+                    "The redaction script returned unexpected output.".to_string()
+                } else {
+                    detail
+                },
+            ));
+        }
+    };
+    if output.timed_out {
+        return Err(failure_with_message(
+            DraftErrorCode::Timeout,
+            format!(
+                "Local redaction did not finish within {} seconds.",
+                REDACT_TIMEOUT.as_secs()
+            ),
+        ));
+    }
+    let Some(parsed) = last_json_line(&output.stdout) else {
+        return Err(failure(DraftErrorCode::RedactionFailed));
+    };
+    let status = parsed.get("status").and_then(Value::as_str).unwrap_or("");
+    if status == "error" {
+        let code = parsed
+            .get("code")
+            .and_then(Value::as_str)
+            .unwrap_or("redaction_failed");
+        return Err(failure(DraftErrorCode::parse(code)));
+    }
+    if status != "ok" || output.exit_code != Some(0) {
+        return Err(failure(DraftErrorCode::RedactionFailed));
+    }
+    let redacted = parsed
+        .get("redacted")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if redacted.trim().is_empty() {
+        return Err(failure(DraftErrorCode::RedactionFailed));
+    }
+    Ok(redacted)
+}
+
+fn redact_options_for_storage(
+    paths: &PipelinePaths,
+    workspace: &Path,
+    options: &mut [DraftOption],
+) -> Result<(), DraftOutcome> {
+    for option in options.iter_mut() {
+        option.subject = redact_model_text(
+            paths,
+            workspace,
+            &option.subject,
+            &format!("option-{}-subject", option.index),
+        )?;
+        option.body = redact_model_text(
+            paths,
+            workspace,
+            &option.body,
+            &format!("option-{}-body", option.index),
+        )?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -2149,19 +2377,38 @@ fn run_check_payload(
     Ok(parsed)
 }
 
+/// Recurring check inputs bundled so Voice/Fact/Coverage calls do not thread
+/// a long list of clumped arguments through the shared pipeline.
+pub(crate) struct CheckContext<'a> {
+    pub(crate) paths: &'a PipelinePaths,
+    pub(crate) workspace: &'a Path,
+    pub(crate) temp: &'a TempRunDir,
+    pub(crate) language: &'a str,
+    pub(crate) effective_type: &'a str,
+    pub(crate) category: Option<&'a str>,
+    pub(crate) alias: Option<&'a str>,
+    pub(crate) plan: &'a [VariationSlot],
+    pub(crate) exemplars: &'a [DraftExemplar],
+    pub(crate) request_text: &'a str,
+    pub(crate) accepted_suggestions: &'a [AcceptedSuggestion],
+}
+
+impl CheckContext<'_> {
+    pub(crate) fn voice(&self, options: &[DraftOption]) -> Result<VoiceCheckResult, DraftOutcome> {
+        run_voice_check(self, options)
+    }
+
+    pub(crate) fn fact(&self, options: &[DraftOption]) -> Result<FactCheckResult, DraftOutcome> {
+        run_fact_check(self, options)
+    }
+}
+
 pub(crate) fn run_voice_check(
-    paths: &PipelinePaths,
-    workspace: &Path,
-    temp: &TempRunDir,
-    language: &str,
-    effective_type: &str,
-    category: Option<&str>,
-    alias: Option<&str>,
-    plan: &[VariationSlot],
+    ctx: &CheckContext<'_>,
     options: &[DraftOption],
-    exemplars: &[DraftExemplar],
 ) -> Result<VoiceCheckResult, DraftOutcome> {
-    let variations: Vec<Value> = plan
+    let variations: Vec<Value> = ctx
+        .plan
         .iter()
         .filter_map(|slot| {
             let id = slot.variation_id.as_ref()?;
@@ -2189,7 +2436,8 @@ pub(crate) fn run_voice_check(
             })
         })
         .collect();
-    let exemplars_payload: Vec<Value> = exemplars
+    let exemplars_payload: Vec<Value> = ctx
+        .exemplars
         .iter()
         .map(|exemplar| {
             json!({
@@ -2205,19 +2453,19 @@ pub(crate) fn run_voice_check(
         })
         .collect();
     let payload = json!({
-        "language": language,
-        "type": effective_type,
-        "recipientCategory": category,
-        "recipientAlias": alias,
+        "language": ctx.language,
+        "type": ctx.effective_type,
+        "recipientCategory": ctx.category,
+        "recipientAlias": ctx.alias,
         "variations": variations,
         "options": options_payload,
         "exemplars": exemplars_payload,
     });
     let parsed = run_check_payload(
-        paths,
-        workspace,
-        temp,
-        &paths.voice_check_script(),
+        ctx.paths,
+        ctx.workspace,
+        ctx.temp,
+        &ctx.paths.voice_check_script(),
         "voice-check.json",
         &payload,
     )?;
@@ -2226,15 +2474,11 @@ pub(crate) fn run_voice_check(
 }
 
 pub(crate) fn run_fact_check(
-    paths: &PipelinePaths,
-    workspace: &Path,
-    temp: &TempRunDir,
-    language: &str,
-    request_text: &str,
-    accepted_suggestions: &[AcceptedSuggestion],
+    ctx: &CheckContext<'_>,
     options: &[DraftOption],
 ) -> Result<FactCheckResult, DraftOutcome> {
-    let suggestions: Vec<String> = accepted_suggestions
+    let suggestions: Vec<String> = ctx
+        .accepted_suggestions
         .iter()
         .map(|item| item.text())
         .filter(|text| !text.is_empty())
@@ -2251,16 +2495,16 @@ pub(crate) fn run_fact_check(
         })
         .collect();
     let payload = json!({
-        "language": language,
-        "request": request_text,
+        "language": ctx.language,
+        "request": ctx.request_text,
         "acceptedSuggestions": suggestions,
         "options": options_payload,
     });
     let parsed = run_check_payload(
-        paths,
-        workspace,
-        temp,
-        &paths.fact_check_script(),
+        ctx.paths,
+        ctx.workspace,
+        ctx.temp,
+        &ctx.paths.fact_check_script(),
         "fact-check.json",
         &payload,
     )?;
@@ -2417,6 +2661,223 @@ pub(crate) fn summary_one_line(value: &str, max_chars: usize) -> String {
         clipped.push('…');
         clipped
     }
+}
+
+// ---------------------------------------------------------------------------
+// Shared Option check / fix / replacement pipeline (Draft + Reply)
+// ---------------------------------------------------------------------------
+
+pub(crate) trait OptionCheckHook {
+    /// Run any extra deterministic check (e.g. Reply coverage) after Voice +
+    /// Fact checks. Returns whether the extra check passed.
+    fn after_checks(
+        &mut self,
+        _ctx: &CheckContext<'_>,
+        _options: &mut [DraftOption],
+        _voice_fact_passed: bool,
+    ) -> Result<bool, DraftOutcome> {
+        Ok(true)
+    }
+
+    /// Extra issue lines appended to the fix prompt.
+    fn extra_fix_issues(&self) -> String {
+        String::new()
+    }
+
+    /// Extra issue lines appended to the unresolved summary.
+    fn extra_unresolved_parts(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Optional final transform before storage/display (used by "send as
+    /// typed" to redact model output locally after raw-request checks).
+    fn transform_options(
+        &mut self,
+        _ctx: &CheckContext<'_>,
+        _options: &mut [DraftOption],
+    ) -> Result<bool, DraftOutcome> {
+        Ok(false)
+    }
+}
+
+pub(crate) struct NoOptionHook;
+impl OptionCheckHook for NoOptionHook {}
+
+pub(crate) struct SendAsTypedRedactionHook;
+impl OptionCheckHook for SendAsTypedRedactionHook {
+    fn transform_options(
+        &mut self,
+        ctx: &CheckContext<'_>,
+        options: &mut [DraftOption],
+    ) -> Result<bool, DraftOutcome> {
+        redact_options_for_storage(ctx.paths, ctx.workspace, options)?;
+        Ok(true)
+    }
+}
+
+pub(crate) struct FixLoopOutcome {
+    pub(crate) options: Vec<DraftOption>,
+    pub(crate) voice: VoiceCheckResult,
+    pub(crate) fact: FactCheckResult,
+    pub(crate) fix_rounds: u32,
+    pub(crate) composer_calls: u32,
+    pub(crate) passed: bool,
+    pub(crate) fact_replacements: Vec<String>,
+    pub(crate) unresolved_line: Option<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_fix_and_recheck_loop(
+    composer: &dyn Composer,
+    checks: &CheckContext<'_>,
+    plan: &[VariationSlot],
+    signature_template: &str,
+    fix_template: &str,
+    fix_base_vars: &BTreeMap<String, String>,
+    mut current_options: Vec<DraftOption>,
+    mut voice: VoiceCheckResult,
+    mut fact: FactCheckResult,
+    mut composer_calls: u32,
+    max_fix_rounds: u32,
+    mut parse_fix_note: Option<String>,
+    hook: &mut dyn OptionCheckHook,
+) -> Result<FixLoopOutcome, DraftOutcome> {
+    let mut fix_rounds: u32 = 0;
+    let mut voice_fact_passed = apply_checks(&mut current_options, &voice, &fact);
+    let mut passed = voice_fact_passed
+        && hook.after_checks(checks, &mut current_options, voice_fact_passed)?;
+
+    while !passed && fix_rounds < max_fix_rounds {
+        fix_rounds += 1;
+        let mut issues_text =
+            format_issues_for_fix(&current_options, parse_fix_note.as_deref());
+        let extra_issues = hook.extra_fix_issues();
+        if !extra_issues.is_empty() {
+            issues_text.push_str(&extra_issues);
+        }
+        let previous_options = format_previous_options(&current_options, signature_template);
+        let mut fix_vars = fix_base_vars.clone();
+        fix_vars.insert("issues".to_string(), issues_text);
+        fix_vars.insert("previous_options".to_string(), previous_options);
+        let fix_prompt = prompts::render_template(fix_template, &fix_vars)
+            .map_err(|err| failure_with_message(DraftErrorCode::PromptInvalid, err.to_string()))?;
+        composer_calls += 1;
+        let reply = call_composer(composer, &fix_prompt)?;
+        match parse_draft_options(&reply) {
+            Ok(parsed_fix) => {
+                let new_options = build_options_from_parsed(&parsed_fix, plan, signature_template);
+                let new_voice = checks.voice(&new_options)?;
+                let new_fact = checks.fact(&new_options)?;
+                current_options = new_options;
+                voice = new_voice;
+                fact = new_fact;
+                parse_fix_note = None;
+                voice_fact_passed = apply_checks(&mut current_options, &voice, &fact);
+                passed = voice_fact_passed
+                    && hook.after_checks(checks, &mut current_options, voice_fact_passed)?;
+            }
+            Err(_) => {
+                parse_fix_note = Some(
+                    "The previous reply could not be parsed into exactly 3 Options in the required format."
+                        .to_string(),
+                );
+            }
+        }
+    }
+
+    let initial_failed = !passed;
+    let mut replacements: Vec<String> = Vec::new();
+    let mut needs_recheck = false;
+    if initial_failed {
+        for fact_option in &fact.options {
+            for issue in &fact_option.issues {
+                let kind = if issue.kind.is_empty() {
+                    issue.code.replace("untraced_", "")
+                } else {
+                    issue.kind.clone()
+                };
+                replacements.push(format!(
+                    "Option {}: untraced {} replaced with {}",
+                    fact_option.index, kind, issue.placeholder
+                ));
+            }
+        }
+        for option in current_options.iter_mut() {
+            let Some(fact_option) = fact.options.iter().find(|item| item.index == option.index)
+            else {
+                continue;
+            };
+            if !fact_option.issues.is_empty() {
+                option.subject = fact_option.sanitized_subject.clone();
+                option.body = fact_option.sanitized_body.clone();
+            }
+        }
+        needs_recheck = true;
+    }
+    let transformed = hook.transform_options(checks, &mut current_options)?;
+    if transformed {
+        needs_recheck = true;
+    }
+    if needs_recheck {
+        voice = checks.voice(&current_options)?;
+        fact = checks.fact(&current_options)?;
+        voice_fact_passed = apply_checks(&mut current_options, &voice, &fact);
+        passed = voice_fact_passed
+            && hook.after_checks(checks, &mut current_options, voice_fact_passed)?;
+    }
+
+    let fact_replacements = replacements.clone();
+    let unresolved_line = if initial_failed || !passed {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(note) = &parse_fix_note {
+            parts.push(note.clone());
+        }
+        for option in &current_options {
+            for issue in &option.checks.voice_issues {
+                parts.push(format!(
+                    "Option {} Voice Check ({}): {}",
+                    option.index, issue.code, issue.message
+                ));
+            }
+            for issue in &option.checks.fact_issues {
+                parts.push(format!(
+                    "Option {} Fact Check ({}): {}",
+                    option.index, issue.code, issue.message
+                ));
+            }
+        }
+        parts.extend(hook.extra_unresolved_parts());
+        if !replacements.is_empty() {
+            parts.push(format!(
+                "untraced facts removed from display: {}",
+                replacements.join(", ")
+            ));
+        }
+        if parts.is_empty() {
+            parts.push("Checks still reported a problem after automatic fixes.".to_string());
+        }
+        Some(summary_one_line(
+            &format!(
+                "Unresolved after {} fix round(s): {}",
+                fix_rounds,
+                parts.join("; ")
+            ),
+            700,
+        ))
+    } else {
+        None
+    };
+
+    Ok(FixLoopOutcome {
+        options: current_options,
+        voice,
+        fact,
+        fix_rounds,
+        composer_calls,
+        passed,
+        fact_replacements,
+        unresolved_line,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2606,13 +3067,11 @@ pub fn get_draft_snapshot(workspace: &Path) -> DraftSnapshot {
 // Workflow
 // ---------------------------------------------------------------------------
 
-fn call_composer(composer: &dyn Composer, prompt: &str) -> Result<String, DraftOutcome> {
-    match run_free_model_test(composer, prompt) {
-        FreeModelTestOutcome::Success(success) => Ok(success.reply_text),
-        FreeModelTestOutcome::Failure(failure_info) => {
-            Err(failure(map_free_model_error(failure_info.code)))
-        }
-    }
+pub(crate) fn call_composer(
+    composer: &dyn Composer,
+    prompt: &str,
+) -> Result<String, DraftOutcome> {
+    run_writer_composer(composer, prompt).map_err(composer_failure_outcome)
 }
 
 /// Full Draft workflow: validate -> redact typed context (unless send as typed)
@@ -2648,21 +3107,26 @@ pub fn generate_draft(
     };
     let draft_id = next_draft_id(workspace, now);
 
-    // 1. Context: auto-redacted by default; raw only with the per-field toggle.
-    let (context_for_prompt, context_redacted, context_placeholders, private_request_path) =
-        if validated.context_send_as_typed {
-            (validated.context.clone(), false, Vec::new(), None)
-        } else {
-            match run_redact_field(paths, workspace, &draft_id, &validated.context) {
-                Ok((redacted, placeholders)) => (
-                    redacted,
-                    true,
-                    placeholders,
-                    Some(format!("{PRIVATE_DRAFTS_REL}/{draft_id}.json")),
-                ),
-                Err(outcome) => return outcome,
-            }
-        };
+    // 1. ALWAYS run local redaction + Private Zone mapping for storage. The
+    // per-field "send as typed" toggle only allows raw typed text in prompts;
+    // drafts/, feedback/, and Safe Zone files always store redacted text.
+    let (redacted_context, context_placeholders) = match run_redact_field(
+        paths,
+        workspace,
+        &draft_id,
+        &validated.context,
+        validated.context_send_as_typed,
+    ) {
+        Ok((redacted, placeholders)) => (redacted, placeholders),
+        Err(outcome) => return outcome,
+    };
+    let private_request_path = Some(format!("{PRIVATE_DRAFTS_REL}/{draft_id}.json"));
+    let prompt_context = if validated.context_send_as_typed {
+        validated.context.clone()
+    } else {
+        redacted_context.clone()
+    };
+    let fact_request_text = prompt_context.clone();
 
     // 2. Recipient + profile resolution (Safe Zone only).
     let recipient = resolve_recipient(workspace, &validated.recipient);
@@ -2671,7 +3135,7 @@ pub fn generate_draft(
         workspace,
         &validated.draft_type,
         &validated.language,
-        &context_for_prompt,
+        &redacted_context,
     );
     let plan = build_variation_plan(
         workspace,
@@ -2699,7 +3163,7 @@ pub fn generate_draft(
         paths,
         workspace,
         &validated.language,
-        &context_for_prompt,
+        &redacted_context,
         type_filter,
         recipient_filter,
         mode,
@@ -2756,7 +3220,7 @@ pub fn generate_draft(
         "accepted_suggestions".to_string(),
         accepted_suggestions_text.clone(),
     );
-    variables.insert("request".to_string(), context_for_prompt.clone());
+    variables.insert("request".to_string(), prompt_context.clone());
     let invocation = match prompts::build_composer_invocation(workspace, "draft", &variables) {
         Ok(invocation) => invocation,
         Err(err) => {
@@ -2773,206 +3237,64 @@ pub fn generate_draft(
         Ok(options) => options,
         Err(_) => return failure(DraftErrorCode::InvalidOptions),
     };
-    let mut current_options = build_options_from_parsed(&parsed, &plan, &signature_template);
-    let mut composer_calls: u32 = 1;
-    let mut fix_rounds: u32 = 0;
-    let mut parse_fix_note: Option<String> = None;
+    let initial_options = build_options_from_parsed(&parsed, &plan, &signature_template);
+    let composer_calls: u32 = 1;
+    let parse_fix_note: Option<String> = None;
 
-    let mut voice = match run_voice_check(
+    let check_context = CheckContext {
         paths,
         workspace,
-        &temp,
-        &validated.language,
-        &resolution.effective_type,
-        recipient.category.as_deref(),
-        recipient.alias.as_deref(),
+        temp: &temp,
+        language: &validated.language,
+        effective_type: &resolution.effective_type,
+        category: recipient.category.as_deref(),
+        alias: recipient.alias.as_deref(),
+        plan: &plan,
+        exemplars: &retrieval.exemplars,
+        request_text: &fact_request_text,
+        accepted_suggestions: &validated.accepted_suggestions,
+    };
+    let initial_voice = match check_context.voice(&initial_options) {
+        Ok(result) => result,
+        Err(outcome) => return outcome,
+    };
+    let initial_fact = match check_context.fact(&initial_options) {
+        Ok(result) => result,
+        Err(outcome) => return outcome,
+    };
+    let mut hook: Box<dyn OptionCheckHook> = if validated.context_send_as_typed {
+        Box::new(SendAsTypedRedactionHook)
+    } else {
+        Box::new(NoOptionHook)
+    };
+    let FixLoopOutcome {
+        options: current_options,
+        voice,
+        fact,
+        fix_rounds,
+        composer_calls,
+        passed,
+        fact_replacements,
+        unresolved_line,
+    } = match run_fix_and_recheck_loop(
+        composer,
+        &check_context,
         &plan,
-        &current_options,
-        &retrieval.exemplars,
+        &signature_template,
+        DRAFT_FIX_TEMPLATE,
+        &variables,
+        initial_options,
+        initial_voice,
+        initial_fact,
+        composer_calls,
+        MAX_FIX_ROUNDS,
+        parse_fix_note,
+        hook.as_mut(),
     ) {
-        Ok(result) => result,
+        Ok(outcome) => outcome,
         Err(outcome) => return outcome,
     };
-    let mut fact = match run_fact_check(
-        paths,
-        workspace,
-        &temp,
-        &validated.language,
-        &context_for_prompt,
-        &validated.accepted_suggestions,
-        &current_options,
-    ) {
-        Ok(result) => result,
-        Err(outcome) => return outcome,
-    };
-    let mut passed = apply_checks(&mut current_options, &voice, &fact);
 
-    // 6. Fix and re-check up to 2 times on failures.
-    while !passed && fix_rounds < MAX_FIX_ROUNDS {
-        fix_rounds += 1;
-        let issues_text = format_issues_for_fix(&current_options, parse_fix_note.as_deref());
-        let previous_options = format_previous_options(&current_options, &signature_template);
-        let mut fix_vars = variables.clone();
-        fix_vars.insert("issues".to_string(), issues_text);
-        fix_vars.insert("previous_options".to_string(), previous_options);
-        let fix_prompt = match prompts::render_template(DRAFT_FIX_TEMPLATE, &fix_vars) {
-            Ok(prompt) => prompt,
-            Err(err) => {
-                return failure_with_message(DraftErrorCode::PromptInvalid, err.to_string())
-            }
-        };
-        composer_calls += 1;
-        let reply = match call_composer(composer, &fix_prompt) {
-            Ok(text) => text,
-            Err(outcome) => return outcome,
-        };
-        match parse_draft_options(&reply) {
-            Ok(parsed_fix) => {
-                let new_options =
-                    build_options_from_parsed(&parsed_fix, &plan, &signature_template);
-                let new_voice = match run_voice_check(
-                    paths,
-                    workspace,
-                    &temp,
-                    &validated.language,
-                    &resolution.effective_type,
-                    recipient.category.as_deref(),
-                    recipient.alias.as_deref(),
-                    &plan,
-                    &new_options,
-                    &retrieval.exemplars,
-                ) {
-                    Ok(result) => result,
-                    Err(outcome) => return outcome,
-                };
-                let new_fact = match run_fact_check(
-                    paths,
-                    workspace,
-                    &temp,
-                    &validated.language,
-                    &context_for_prompt,
-                    &validated.accepted_suggestions,
-                    &new_options,
-                ) {
-                    Ok(result) => result,
-                    Err(outcome) => return outcome,
-                };
-                current_options = new_options;
-                voice = new_voice;
-                fact = new_fact;
-                parse_fix_note = None;
-                passed = apply_checks(&mut current_options, &voice, &fact);
-            }
-            Err(_) => {
-                parse_fix_note = Some(
-                    "The previous reply could not be parsed into exactly 3 Options in the required format."
-                        .to_string(),
-                );
-            }
-        }
-    }
-
-    // 7. If anything is still unresolved after the fix rounds, remove/replace
-    // untraced facts deterministically and surface one clear unresolved line.
-    let mut fact_replacements: Vec<String> = Vec::new();
-    let mut unresolved_line: Option<String> = None;
-    if !passed {
-        let mut replacements: Vec<String> = Vec::new();
-        for fact_option in &fact.options {
-            for issue in &fact_option.issues {
-                let kind = if issue.kind.is_empty() {
-                    issue.code.replace("untraced_", "")
-                } else {
-                    issue.kind.clone()
-                };
-                fact_replacements.push(format!(
-                    "Option {}: untraced {} replaced with {}",
-                    fact_option.index, kind, issue.placeholder
-                ));
-                replacements.push(format!(
-                    "Option {}: untraced {} replaced with {}",
-                    fact_option.index, kind, issue.placeholder
-                ));
-            }
-        }
-        for option in current_options.iter_mut() {
-            let Some(fact_option) = fact.options.iter().find(|item| item.index == option.index)
-            else {
-                continue;
-            };
-            if !fact_option.issues.is_empty() {
-                option.subject = fact_option.sanitized_subject.clone();
-                option.body = fact_option.sanitized_body.clone();
-            }
-        }
-        // Re-check the sanitized Options so the checks reflect what is shown.
-        voice = match run_voice_check(
-            paths,
-            workspace,
-            &temp,
-            &validated.language,
-            &resolution.effective_type,
-            recipient.category.as_deref(),
-            recipient.alias.as_deref(),
-            &plan,
-            &current_options,
-            &retrieval.exemplars,
-        ) {
-            Ok(result) => result,
-            Err(outcome) => return outcome,
-        };
-        fact = match run_fact_check(
-            paths,
-            workspace,
-            &temp,
-            &validated.language,
-            &context_for_prompt,
-            &validated.accepted_suggestions,
-            &current_options,
-        ) {
-            Ok(result) => result,
-            Err(outcome) => return outcome,
-        };
-        passed = apply_checks(&mut current_options, &voice, &fact);
-
-        let mut parts: Vec<String> = Vec::new();
-        if let Some(note) = &parse_fix_note {
-            parts.push(note.clone());
-        }
-        for option in &current_options {
-            for issue in &option.checks.voice_issues {
-                parts.push(format!(
-                    "Option {} Voice Check ({}): {}",
-                    option.index, issue.code, issue.message
-                ));
-            }
-            for issue in &option.checks.fact_issues {
-                parts.push(format!(
-                    "Option {} Fact Check ({}): {}",
-                    option.index, issue.code, issue.message
-                ));
-            }
-        }
-        if !replacements.is_empty() {
-            parts.push(format!(
-                "untraced facts removed from display: {}",
-                replacements.join(", ")
-            ));
-        }
-        if parts.is_empty() {
-            parts.push("Checks still reported a problem after automatic fixes.".to_string());
-        }
-        unresolved_line = Some(summary_one_line(
-            &format!(
-                "Unresolved after {} fix round(s): {}",
-                fix_rounds,
-                parts.join("; ")
-            ),
-            700,
-        ));
-    }
-
-    let fact_replacements = fact_replacements;
     let draft_paths = DraftPaths {
         drafts_dir: DRAFTS_DIR_REL.to_string(),
         draft_file: format!("{DRAFTS_DIR_REL}/{draft_id}.json"),
@@ -3001,11 +3323,11 @@ pub fn generate_draft(
             recipient: validated.recipient,
             recipient_category: recipient.category,
             recipient_alias: recipient.alias,
-            context: context_for_prompt,
+            context: redacted_context,
             context_send_as_typed: validated.context_send_as_typed,
-            context_redacted,
+            context_redacted: true,
             context_placeholders,
-            raw_context_in_private_zone: context_redacted,
+            raw_context_in_private_zone: true,
             private_request_path,
         },
         accepted_suggestions: validated.accepted_suggestions,

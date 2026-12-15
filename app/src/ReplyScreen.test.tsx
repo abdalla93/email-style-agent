@@ -368,6 +368,44 @@ describe("ReplyScreen", () => {
     expect(requestError).toHaveTextContent("command failed");
   });
 
+  it("offers one-click switch to the NVIDIA NIM fallback on reply-intake free limit and retries on NIM", async () => {
+    const submitIncoming = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "failure",
+        code: "composer_limit",
+        title: "Free usage limit reached",
+        message: "OpenCode's free model usage limit was reached while analyzing the incoming email.",
+        hint: "Switch to the NVIDIA NIM fallback profile with one click.",
+        canSwitchToFallback: true,
+      } satisfies ReplyOutcome)
+      .mockResolvedValueOnce({
+        status: "analyzed",
+        result: makeResult(),
+      } satisfies ReplyOutcome);
+    invokeMock.mockResolvedValueOnce({
+      profiles: [],
+      activeProfileId: "nvidia-nim",
+      nimKeySaved: true,
+    });
+    const api = makeApi({ submitIncoming });
+    const user = userEvent.setup();
+    render(<ReplyScreen api={api} />);
+    await user.type(await screen.findByLabelText("Incoming email"), "Some email");
+    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await screen.findByTestId("reply-error");
+    await user.click(screen.getByRole("button", { name: "Switch to NVIDIA NIM fallback" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("set_active_profile", {
+        profileId: "nvidia-nim",
+      }),
+    );
+    expect(screen.queryByTestId("reply-error")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    expect(await screen.findByTestId("reply-analysis")).toBeInTheDocument();
+    expect(submitIncoming).toHaveBeenCalledTimes(2);
+  });
+
   it("imports and drops files through the testable adapter and shows adapter errors", async () => {
     const adapter: IncomingFileAdapter = {
       readFile: vi

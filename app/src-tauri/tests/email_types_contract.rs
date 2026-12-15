@@ -12,6 +12,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use email_style_agent_lib::composer::ComposerFailure;
+use email_style_agent_lib::credential_store::InMemoryCredentialStore;
+use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID};
+use email_style_agent_lib::provider_profiles::{
+    FREE_PROFILE_ID, InMemorySettingsStore, NIM_PROFILE_ID, activate_provider_profile,
+};
+use email_style_agent_lib::provider_routing::RoutedComposer;
 use email_style_agent_lib::email_types::{
     AVOID_PHRASES_REL, EMAIL_TYPES_STATE_REL, EmailTypesErrorCode, EmailTypesOutcome,
     EmailTypesSnapshot, SIGNATURE_AR_REL, SIGNATURE_EN_REL, WEIGHTS_REL,
@@ -23,7 +30,7 @@ use email_style_agent_lib::index::{
     retrieve_index,
 };
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
-use email_style_agent_lib::testing::{FakeComposer, FakeResponse};
+use email_style_agent_lib::testing::{FakeComposer, FakeHttpTransport, FakeResponse};
 use serde_json::{Value, json};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -944,10 +951,34 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
         .contains("Swift invoice confirmation"));
     assert_no_private_leaks(&workspace, &snapshot);
 
-    // Composer failure degrades to deterministic labels (no failure outcome).
+    // Free-limit / 429 surfaces as a switchable Composer failure instead of
+    // being swallowed by the deterministic fallback.
     let failing = FakeComposer::with_responses([free_limit_reply()]);
-    let (result, snapshot) = analyzed(run_email_types(&failing, &paths, &workspace, true, NOW));
+    match run_email_types(&failing, &paths, &workspace, true, NOW) {
+        EmailTypesOutcome::Failure {
+            code,
+            can_switch_to_fallback,
+            ..
+        } => {
+            assert_eq!(code, EmailTypesErrorCode::ComposerLimit);
+            assert!(can_switch_to_fallback);
+        }
+        other => panic!("expected ComposerLimit failure, got: {other:?}"),
+    }
     assert_eq!(failing.call_count(), 1);
+
+    // Other Composer failures still degrade to deterministic labels.
+    let unavailable = FakeComposer::with_responses([Err(ComposerFailure::SpawnFailed(
+        "OpenCode spawn failed".to_string(),
+    ))]);
+    let (result, snapshot) = analyzed(run_email_types(
+        &unavailable,
+        &paths,
+        &workspace,
+        true,
+        NOW,
+    ));
+    assert_eq!(unavailable.call_count(), 1);
     assert_eq!(result.labels_status, "fallback");
     assert_eq!(result.composer_calls, 1);
     assert!(result.composer_note.is_some());
@@ -1110,6 +1141,64 @@ fn signature_fallback_redacts_private_signature_lines_locally() {
         assert!(!combined.contains(sentinel), "leaked {sentinel}");
     }
     assert_no_private_leaks(&workspace, &snapshot);
+}
+
+#[test]
+fn email_types_composer_labeling_routes_real_calls_by_active_provider_profile() {
+    let harness = Harness::new("types-routing");
+    let workspace = harness.workspace();
+    write_setup(&workspace);
+    write_dataset(&workspace, true);
+    let paths = repo_pipeline_paths();
+    let settings = InMemorySettingsStore::new();
+    let key = "nvapi-types-routing-0123456789";
+    let credentials = InMemoryCredentialStore::with_secret(key);
+    let nim_body = serde_json::json!({
+        "model": NIM_MODEL_ID,
+        "choices": [{"message": {"role": "assistant", "content": "{}"}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 10}
+    })
+    .to_string();
+    let http = FakeHttpTransport::with_responses([Ok(HttpResponse {
+        status: 200,
+        body: nim_body,
+    })]);
+    let free = FakeComposer::with_responses([
+        stream_reply("{}"),
+        stream_reply("{}"),
+    ]);
+    let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
+
+    assert!(matches!(
+        run_email_types(&routed, &paths, &workspace, true, NOW),
+        EmailTypesOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 0);
+
+    activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
+    assert!(matches!(
+        run_email_types(&routed, &paths, &workspace, true, NOW),
+        EmailTypesOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 1);
+    let request = &http.requests()[0];
+    assert_eq!(request.url, NIM_ENDPOINT_URL);
+    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
+    assert_eq!(body["model"], NIM_MODEL_ID);
+    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    assert!(prompt.contains("Email type and variation labels"));
+    assert!(!request.body.contains(key));
+
+    activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
+    assert!(matches!(
+        run_email_types(&routed, &paths, &workspace, true, NOW),
+        EmailTypesOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 2);
+    assert_eq!(http.call_count(), 1);
 }
 
 #[test]

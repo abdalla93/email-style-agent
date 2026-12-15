@@ -11,6 +11,7 @@ import type {
   StatsPercentiles,
   StatsReport,
 } from "./types";
+import ProviderSwitchButton from "./ProviderSwitchButton";
 import "./analysis.css";
 
 function errorMessage(error: unknown): string {
@@ -737,9 +738,32 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
               </div>
             </div>
             <p className="failure-message">{outcome.message}</p>
-            <div className="hint-box" data-testid="analysis-error-hint">
-              <p className="field-label">What to do next</p>
+            <div
+              className={`hint-box${
+                outcome.canSwitchToFallback || outcome.canSwitchToFree
+                  ? " hint-box-fallback"
+                  : ""
+              }`}
+              data-testid="analysis-error-hint"
+            >
+              <p className="field-label">
+                {outcome.canSwitchToFallback || outcome.canSwitchToFree
+                  ? "Switch profile"
+                  : "What to do next"}
+              </p>
               <p>{outcome.hint}</p>
+              {outcome.canSwitchToFallback ? (
+                <ProviderSwitchButton
+                  target="nvidia-nim"
+                  onSwitched={() => setOutcome(null)}
+                />
+              ) : null}
+              {outcome.canSwitchToFree ? (
+                <ProviderSwitchButton
+                  target="opencode-free"
+                  onSwitched={() => setOutcome(null)}
+                />
+              ) : null}
             </div>
           </section>
         ) : null}

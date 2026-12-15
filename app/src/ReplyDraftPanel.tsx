@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import LearningPanel from "./LearningPanel";
+import ProviderSwitchButton from "./ProviderSwitchButton";
 import { tauriLearningApi } from "./learningApi";
 import type { LearningApi } from "./learningApi";
 import ReplyDraftView from "./ReplyDraftView";
@@ -78,7 +79,10 @@ export default function ReplyDraftPanel({
 
   const incomingLanguage = intake?.analysis.language ?? "en";
   const effectiveLanguage = languageOverride || incomingLanguage;
-  const recipient = intake?.analysis.senderCategory?.trim() || "unknown";
+  const recipient =
+    intake?.recipientAlias?.trim() ||
+    intake?.analysis.senderCategory?.trim() ||
+    "unknown";
 
   useEffect(() => {
     let active = true;
@@ -149,6 +153,8 @@ export default function ReplyDraftPanel({
           title: outcome.title,
           message: outcome.message,
           hint: outcome.hint,
+          canSwitchToFallback: outcome.canSwitchToFallback,
+          canSwitchToFree: outcome.canSwitchToFree,
         });
       }
     } catch (error: unknown) {
@@ -382,9 +388,32 @@ export default function ReplyDraftPanel({
                 </div>
               </div>
               <p className="failure-message">{failure.message}</p>
-              <div className="hint-box" data-testid="reply-draft-error-hint">
-                <p className="field-label">What to do next</p>
+              <div
+                className={`hint-box${
+                  failure.canSwitchToFallback || failure.canSwitchToFree
+                    ? " hint-box-fallback"
+                    : ""
+                }`}
+                data-testid="reply-draft-error-hint"
+              >
+                <p className="field-label">
+                  {failure.canSwitchToFallback || failure.canSwitchToFree
+                    ? "Switch profile"
+                    : "What to do next"}
+                </p>
                 <p>{failure.hint}</p>
+                {failure.canSwitchToFallback ? (
+                  <ProviderSwitchButton
+                    target="nvidia-nim"
+                    onSwitched={() => setFailure(null)}
+                  />
+                ) : null}
+                {failure.canSwitchToFree ? (
+                  <ProviderSwitchButton
+                    target="opencode-free"
+                    onSwitched={() => setFailure(null)}
+                  />
+                ) : null}
               </div>
             </section>
           ) : null}

@@ -20,11 +20,12 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use crate::composer::{Composer, ComposerFailure, ComposerInvocation, RawComposerOutput};
+use crate::composer::{Composer, ComposerInvocation};
+use crate::free_model::{FreeModelErrorCode, FreeModelFailure, run_writer_composer};
 use crate::index::EmbedderMode;
 use crate::pipeline::{self, PipelinePaths, VENDOR_HINT};
+use crate::script_helpers::last_json_line;
 
 pub const INCOMING_REL: &str = "data/private/inbox/incoming.txt";
 pub const INTAKE_STATE_REL: &str = "data/safe/reply/intake.json";
@@ -253,6 +254,10 @@ pub struct ReplyIntakeResult {
     pub injection_flagged: bool,
     pub injection_warning: Option<String>,
     pub detected_language: ReplyLanguage,
+    /// Stable pseudonym for the incoming sender address, hashed locally during
+    /// redaction. Only this alias is persisted in the Safe Zone intake state.
+    #[serde(default)]
+    pub recipient_alias: Option<String>,
     pub analysis: ReplyAnalysis,
     pub reply_type: ReplyTypeInfo,
     pub retrieval: ReplyRetrieval,
@@ -268,6 +273,13 @@ pub enum ReplyErrorCode {
     RedactionFailed,
     AuditHits,
     ComposerFailed,
+    ComposerLimit,
+    ComposerKeyMissing,
+    ComposerAuthFailed,
+    ComposerCreditsExhausted,
+    ComposerRateLimited,
+    ComposerTimeout,
+    ComposerNetwork,
     AnalysisUnreadable,
     Timeout,
     MalformedOutput,
@@ -319,6 +331,41 @@ impl ReplyErrorCode {
                 "The Composer could not analyze the redacted email.",
                 "Check the Provider profile in Settings, then try again.",
             ),
+            Self::ComposerLimit => (
+                "Free usage limit reached",
+                "OpenCode's free model usage limit was reached while analyzing the incoming email.",
+                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+            ),
+            Self::ComposerKeyMissing => (
+                "NVIDIA NIM key not saved",
+                "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
+                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+            ),
+            Self::ComposerAuthFailed => (
+                "NVIDIA NIM rejected the API key (401)",
+                "The saved NVIDIA NIM key was not accepted.",
+                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+            ),
+            Self::ComposerCreditsExhausted => (
+                "NVIDIA NIM credits exhausted (402)",
+                "NVIDIA NIM reported that the account has no credits left.",
+                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+            ),
+            Self::ComposerRateLimited => (
+                "NVIDIA NIM rate limit reached (429)",
+                "NVIDIA NIM is rate limiting requests right now.",
+                "Wait a moment and try again, or switch to the free OpenCode profile.",
+            ),
+            Self::ComposerTimeout => (
+                "NVIDIA NIM request timed out",
+                "NVIDIA NIM did not respond before the request timed out.",
+                "Check your internet connection and try again.",
+            ),
+            Self::ComposerNetwork => (
+                "Could not reach NVIDIA NIM",
+                "The network request to NVIDIA NIM failed before a response was received.",
+                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
+            ),
             Self::AnalysisUnreadable => (
                 "Analysis could not be read",
                 "The Composer returned text without the required analysis fields.",
@@ -366,26 +413,104 @@ pub enum ReplyOutcome {
         title: String,
         message: String,
         hint: String,
+        #[serde(default)]
+        can_switch_to_fallback: bool,
+        #[serde(default)]
+        can_switch_to_free: bool,
     },
+}
+
+fn switch_flags(code: ReplyErrorCode) -> (bool, bool) {
+    match code {
+        ReplyErrorCode::ComposerLimit => (true, false),
+        ReplyErrorCode::ComposerCreditsExhausted | ReplyErrorCode::ComposerRateLimited => {
+            (false, true)
+        }
+        _ => (false, false),
+    }
 }
 
 pub fn failure(code: ReplyErrorCode) -> ReplyOutcome {
     let (title, message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     ReplyOutcome::Failure {
         code,
         title: title.to_string(),
         message: message.to_string(),
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
 pub fn failure_with_message(code: ReplyErrorCode, message: String) -> ReplyOutcome {
     let (title, _default_message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     ReplyOutcome::Failure {
         code,
         title: title.to_string(),
         message,
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
+    }
+}
+
+fn failure_from_provider(code: ReplyErrorCode, failure_info: FreeModelFailure) -> ReplyOutcome {
+    let (title, message, hint) = match failure_info.hint {
+        Some(hint) => (failure_info.title, failure_info.message, hint),
+        None => {
+            let (title, message, hint) = code.presentation();
+            (
+                title.to_string(),
+                if failure_info.message.trim().is_empty() {
+                    message.to_string()
+                } else {
+                    failure_info.message
+                },
+                hint.to_string(),
+            )
+        }
+    };
+    ReplyOutcome::Failure {
+        code,
+        title,
+        message,
+        hint,
+        can_switch_to_fallback: false,
+        can_switch_to_free: failure_info.can_switch_to_free,
+    }
+}
+
+fn composer_failure_outcome(failure_info: FreeModelFailure) -> ReplyOutcome {
+    match failure_info.code {
+        FreeModelErrorCode::FreeLimit => failure(ReplyErrorCode::ComposerLimit),
+        FreeModelErrorCode::MissingKey | FreeModelErrorCode::CredentialStoreFailed => {
+            failure_from_provider(ReplyErrorCode::ComposerKeyMissing, failure_info)
+        }
+        FreeModelErrorCode::AuthFailed => {
+            failure_from_provider(ReplyErrorCode::ComposerAuthFailed, failure_info)
+        }
+        FreeModelErrorCode::CreditsExhausted => {
+            failure_from_provider(ReplyErrorCode::ComposerCreditsExhausted, failure_info)
+        }
+        FreeModelErrorCode::RateLimited => {
+            failure_from_provider(ReplyErrorCode::ComposerRateLimited, failure_info)
+        }
+        FreeModelErrorCode::ProviderTimeout => {
+            failure_from_provider(ReplyErrorCode::ComposerTimeout, failure_info)
+        }
+        FreeModelErrorCode::ProviderNetwork => {
+            failure_from_provider(ReplyErrorCode::ComposerNetwork, failure_info)
+        }
+        FreeModelErrorCode::HttpError => {
+            failure_from_provider(ReplyErrorCode::ComposerFailed, failure_info)
+        }
+        FreeModelErrorCode::OpencodeMissing
+        | FreeModelErrorCode::NotSignedIn
+        | FreeModelErrorCode::MalformedOutput
+        | FreeModelErrorCode::EmptyOutput
+        | FreeModelErrorCode::InvocationFailed => failure(ReplyErrorCode::ComposerFailed),
     }
 }
 
@@ -399,57 +524,6 @@ pub fn unexpected_failure() -> ReplyOutcome {
 // ---------------------------------------------------------------------------
 // Composer output + analysis parsing
 // ---------------------------------------------------------------------------
-
-fn extract_composer_text(raw: &RawComposerOutput) -> Result<String, &'static str> {
-    let stdout = raw.stdout.trim();
-    if stdout.is_empty() {
-        return Err("empty_output");
-    }
-    let mut texts: Vec<String> = Vec::new();
-    let mut valid_events = 0usize;
-    let mut stream_error = false;
-    for line in raw.stdout.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        match serde_json::from_str::<Value>(trimmed) {
-            Ok(Value::Object(object)) => match object.get("type").and_then(Value::as_str) {
-                Some("text") => {
-                    valid_events += 1;
-                    if let Some(text) = object
-                        .get("part")
-                        .and_then(|part| part.get("text"))
-                        .and_then(Value::as_str)
-                    {
-                        texts.push(text.to_string());
-                    }
-                }
-                Some("error") => {
-                    valid_events += 1;
-                    stream_error = true;
-                }
-                Some(_) => {
-                    valid_events += 1;
-                }
-                None => {}
-            },
-            _ => {}
-        }
-    }
-    if stream_error {
-        return Err("composer_error");
-    }
-    if valid_events == 0 {
-        // Tolerate plain-text composer output (for non-event fakes/tests).
-        return Ok(stdout.to_string());
-    }
-    let joined = texts.join("\n");
-    if joined.trim().is_empty() {
-        return Err("empty_output");
-    }
-    Ok(joined)
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AnalysisLabel {
@@ -800,6 +874,7 @@ struct RedactedIncoming {
     injection_flagged: bool,
     injection_warning: Option<String>,
     language: ReplyLanguage,
+    recipient_alias: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -822,6 +897,8 @@ struct ScriptRedactOutput {
     #[serde(default)]
     language: Option<String>,
     #[serde(default)]
+    recipient_alias: Option<String>,
+    #[serde(default)]
     audit: Option<ScriptAudit>,
 }
 
@@ -836,11 +913,6 @@ enum RedactStep {
     Ok(RedactedIncoming),
     Empty(String),
     Failed(ReplyOutcome),
-}
-
-fn last_json_line(stdout: &str) -> Option<Value> {
-    let line = stdout.lines().rev().find(|line| !line.trim().is_empty())?;
-    serde_json::from_str(line).ok()
 }
 
 fn run_redaction(paths: &PipelinePaths, workspace: &Path) -> RedactStep {
@@ -923,6 +995,10 @@ fn run_redaction(paths: &PipelinePaths, workspace: &Path) -> RedactStep {
                 injection_flagged: parsed.injection_flagged,
                 injection_warning: parsed.injection_warning,
                 language,
+                recipient_alias: parsed
+                    .recipient_alias
+                    .map(|alias| alias.trim().to_string())
+                    .filter(|alias| !alias.is_empty()),
             })
         }
         _ => RedactStep::Failed(failure(ReplyErrorCode::MalformedOutput)),
@@ -1250,19 +1326,17 @@ pub fn submit_reply(
         Err(_) => return failure(ReplyErrorCode::InvocationFailed),
     };
     let invocation = ComposerInvocation::writer_only(prompt);
-    let raw = match composer.compose(&invocation) {
-        Ok(raw) => raw,
-        Err(ComposerFailure::OpenCodeMissing) => {
-            return failure_with_message(
-                ReplyErrorCode::ComposerFailed,
-                "The OpenCode CLI was not found on PATH.".to_string(),
-            )
-        }
-        Err(ComposerFailure::SpawnFailed(_)) => return failure(ReplyErrorCode::ComposerFailed),
-    };
-    let analysis_text = match extract_composer_text(&raw) {
+    let analysis_text = match run_writer_composer(composer, &invocation.prompt) {
         Ok(text) => text,
-        Err(_) => return failure(ReplyErrorCode::ComposerFailed),
+        Err(failure_info) => {
+            if failure_info.code == FreeModelErrorCode::OpencodeMissing {
+                return failure_with_message(
+                    ReplyErrorCode::ComposerFailed,
+                    "The OpenCode CLI was not found on PATH.".to_string(),
+                );
+            }
+            return composer_failure_outcome(failure_info);
+        }
     };
     let Some(analysis) = parse_analysis_text(&analysis_text, redacted.language) else {
         return failure(ReplyErrorCode::AnalysisUnreadable);
@@ -1289,6 +1363,7 @@ pub fn submit_reply(
         injection_flagged: redacted.injection_flagged,
         injection_warning: redacted.injection_warning,
         detected_language: redacted.language,
+        recipient_alias: redacted.recipient_alias,
         analysis,
         reply_type,
         retrieval,

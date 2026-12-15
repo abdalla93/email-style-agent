@@ -32,7 +32,7 @@ export interface RememberPreferencePromptProps {
 
 /**
  * The "Should I remember this as a general preference?" confirmation flow.
- * Accept turns the proposed pattern into a lasting rule in profile/lessons.md;
+ * Accept turns the proposed pattern into a lasting Lesson in profile/lessons.md;
  * decline/Keep as log only is the explicit log-only path (lessons.md unchanged).
  */
 export default function RememberPreferencePrompt({
@@ -96,7 +96,7 @@ export default function RememberPreferencePrompt({
         {question.question || "Should I remember this as a general preference?"}
       </h3>
       <p className="lesson-proposed" dir="auto" data-testid={`${testIdPrefix}-proposed`}>
-        Proposed rule: <strong>{question.proposedRule}</strong>
+        Proposed Lesson: <strong>{question.proposedRule}</strong>
       </p>
       <p className="lesson-muted">
         {question.kind} · {question.lang} · {question.mode} · {question.occurrences} occurrence(s)

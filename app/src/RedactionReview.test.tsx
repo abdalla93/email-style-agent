@@ -311,13 +311,13 @@ describe("Native redaction review screens", () => {
 
     // Tests have not run yet at the checkpoint: the gate is closed.
     expect(screen.getByTestId("checkpoint-tests-status")).toHaveTextContent("Not run");
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("checkpoint-blockers")).toHaveTextContent(
       "Run diagnostics at this checkpoint",
     );
   });
 
-  it("shows the Diagnostics test result at the checkpoint and gates approval on failing then passing tests", async () => {
+  it("shows the Diagnostics test result at the checkpoint and gates the Checkpoint on failing then passing tests", async () => {
     const snapshot = makeSnapshot();
     const api = makeApi(snapshot);
     const diagnosticsApi = makeDiagnostics(ranDiagnostics(failingTests));
@@ -328,9 +328,9 @@ describe("Native redaction review screens", () => {
     render(<RedactionReview api={api} diagnosticsApi={diagnosticsApi} />);
 
     await screen.findByTestId("checkpoint-panel");
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
 
-    // Failing pipeline tests are visible at the checkpoint and keep approval disabled.
+    // Failing pipeline tests are visible at the checkpoint and keep the Checkpoint disabled.
     await user.click(screen.getByTestId("checkpoint-run-diagnostics"));
     await waitFor(() =>
       expect(screen.getByTestId("checkpoint-tests-status")).toHaveTextContent("Failed"),
@@ -340,7 +340,7 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("checkpoint-tests-failed-ids")).toHaveTextContent(
       "test_redact.RedactionPatternTests.test_full_redaction",
     );
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("checkpoint-blockers")).toHaveTextContent(
       "Pipeline tests failed (2 failed, 60 passed)",
     );
@@ -352,13 +352,13 @@ describe("Native redaction review screens", () => {
     );
     expect(screen.getByTestId("checkpoint-tests-total")).toHaveTextContent("62");
     expect(screen.getByTestId("checkpoint-tests-failed")).toHaveTextContent("0");
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeEnabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeEnabled();
     expect(screen.getByTestId("checkpoint-ready-note")).toHaveTextContent(
       "Tests are green and the audit reports 0 hits",
     );
   });
 
-  it("disables approval when audit hits are greater than zero even with green tests", async () => {
+  it("disables passing the Checkpoint when audit hits are greater than zero even with green tests", async () => {
     const snapshot = makeSnapshot({
       tests: passingTests,
       audit: {
@@ -386,7 +386,7 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("checkpoint-audit-result")).toHaveTextContent(
       "Audit found 2 residual hits",
     );
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("checkpoint-blockers")).toHaveTextContent(
       "Audit found 2 residual hit(s)",
     );
@@ -394,10 +394,10 @@ describe("Native redaction review screens", () => {
     // Running diagnostics green does not clear an audit hit blocker.
     await user.click(screen.getByTestId("checkpoint-run-diagnostics"));
     await waitFor(() => expect(diagnosticsApi.runDiagnostics).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
   });
 
-  it("shows a Diagnostics failure at the checkpoint and keeps approval disabled", async () => {
+  it("shows a Diagnostics failure at the checkpoint and keeps the Checkpoint disabled", async () => {
     const api = makeApi(makeSnapshot({ tests: passingTests }));
     const diagnosticsApi = makeDiagnostics({
       status: "failure",
@@ -411,12 +411,12 @@ describe("Native redaction review screens", () => {
     render(<RedactionReview api={api} diagnosticsApi={diagnosticsApi} />);
 
     await screen.findByTestId("checkpoint-panel");
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeEnabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeEnabled();
     await user.click(screen.getByTestId("checkpoint-run-diagnostics"));
     expect(await screen.findByTestId("checkpoint-diagnostics-error")).toHaveTextContent(
       "Bundled Python pipeline is missing",
     );
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
   });
 
   it("adds a name to the private map and re-runs redaction, clearing the candidate and keeping the placeholder", async () => {
@@ -499,7 +499,7 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 candidates");
   });
 
-  it("approves Checkpoint 1, runs the full pipeline, and renders the recorded holdout counts", async () => {
+  it("passes Checkpoint 1, runs the full pipeline, and renders the recorded holdout counts", async () => {
     const snapshot = makeSnapshot({
       tests: passingTests,
       review: { ...makeSnapshot().review, candidates: [] },
@@ -532,9 +532,9 @@ describe("Native redaction review screens", () => {
 
     await screen.findByTestId("checkpoint-panel");
     expect(screen.queryByTestId("full-run-result")).toBeNull();
-    const approveButton = screen.getByTestId("approve-checkpoint-button");
+    const approveButton = screen.getByTestId("pass-checkpoint-button");
     expect(approveButton).toBeEnabled();
-    expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent("Ready for approval");
+    expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent("Ready for Checkpoint");
 
     await user.click(approveButton);
     await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1));
@@ -548,19 +548,19 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("full-run-learning-threads")).toHaveTextContent("3");
     expect(screen.getByTestId("full-run-holdout-fraction")).toHaveTextContent("10%");
     expect(screen.getByTestId("full-run-seed")).toHaveTextContent("777");
-    expect(screen.getByTestId("checkpoint-approved-badge")).toHaveTextContent("Approved");
-    expect(screen.getByTestId("checkpoint-approved-note")).toHaveTextContent(
+    expect(screen.getByTestId("checkpoint-passed-badge")).toHaveTextContent("Passed");
+    expect(screen.getByTestId("checkpoint-passed-note")).toHaveTextContent(
       "2026-12-15T10:15:00Z",
     );
-    expect(screen.getByTestId("checkpoint-approved-note")).toHaveTextContent("777");
+    expect(screen.getByTestId("checkpoint-passed-note")).toHaveTextContent("777");
     expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent("Checkpoint 1 passed");
-    expect(screen.getByTestId("approve-checkpoint-button")).toBeDisabled();
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("full-run-result")).toHaveTextContent(
       "data/safe/holdout_redacted.jsonl",
     );
   });
 
-  it("shows an approval failure from the workflow and keeps the gate disabled for audit hits", async () => {
+  it("shows a Checkpoint failure from the workflow and keeps the Checkpoint disabled for audit hits", async () => {
     const snapshot = makeSnapshot({ tests: passingTests });
     const api = makeApi(snapshot);
     vi.mocked(api.approve).mockResolvedValue({
@@ -574,12 +574,12 @@ describe("Native redaction review screens", () => {
     render(<RedactionReview api={api} />);
 
     await screen.findByTestId("checkpoint-panel");
-    await user.click(screen.getByTestId("approve-checkpoint-button"));
-    const failure = await screen.findByTestId("checkpoint-approve-failure");
+    await user.click(screen.getByTestId("pass-checkpoint-button"));
+    const failure = await screen.findByTestId("checkpoint-failure");
     expect(failure).toHaveAttribute("role", "alert");
     expect(failure).toHaveAttribute("data-error-code", "audit_hits");
     expect(failure).toHaveTextContent("residual private match");
-    expect(screen.getByTestId("checkpoint-approve-failure-hint")).toHaveTextContent(
+    expect(screen.getByTestId("checkpoint-failure-hint")).toHaveTextContent(
       "re-run redaction",
     );
     expect(screen.queryByTestId("full-run-result")).toBeNull();

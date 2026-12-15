@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::composer::{
-    Composer, ComposerFailure, ComposerInvocation, FREE_MODEL_ID, WRITER_AGENT_ID,
+    Composer, ComposerFailure, ComposerInvocation, FREE_MODEL_ID, ProviderErrorCode,
+    ProviderFailure, WRITER_AGENT_ID,
 };
 
 /// Prompt used by Settings → "Test free model".
@@ -38,6 +39,14 @@ pub enum FreeModelErrorCode {
     OpencodeMissing,
     NotSignedIn,
     FreeLimit,
+    MissingKey,
+    AuthFailed,
+    CreditsExhausted,
+    RateLimited,
+    ProviderTimeout,
+    ProviderNetwork,
+    CredentialStoreFailed,
+    HttpError,
     MalformedOutput,
     EmptyOutput,
     InvocationFailed,
@@ -51,6 +60,8 @@ pub struct FreeModelFailure {
     pub message: String,
     pub hint: Option<String>,
     pub can_switch_to_fallback: bool,
+    #[serde(default)]
+    pub can_switch_to_free: bool,
     pub detail: Option<String>,
 }
 
@@ -100,7 +111,45 @@ pub fn run_free_model_test(composer: &dyn Composer, prompt: &str) -> FreeModelTe
         Ok(raw) => evaluate_composer_output(&raw),
         Err(ComposerFailure::OpenCodeMissing) => opencode_missing_failure(),
         Err(ComposerFailure::SpawnFailed(detail)) => invocation_failed(Some(detail)),
+        Err(ComposerFailure::Provider(failure)) => provider_failure_outcome(failure),
     }
+}
+
+/// Shared writer-only call seam used by every real workflow (Draft, Reply,
+/// Analysis, Email Types). Returns the reply text or the full mapped failure.
+pub fn run_writer_composer(
+    composer: &dyn Composer,
+    prompt: &str,
+) -> Result<String, FreeModelFailure> {
+    match run_free_model_test(composer, prompt) {
+        FreeModelTestOutcome::Success(success) => Ok(success.reply_text),
+        FreeModelTestOutcome::Failure(failure) => Err(failure),
+    }
+}
+
+fn provider_failure_outcome(failure: ProviderFailure) -> FreeModelTestOutcome {
+    let code = match failure.code {
+        ProviderErrorCode::MissingKey => FreeModelErrorCode::MissingKey,
+        ProviderErrorCode::AuthFailed => FreeModelErrorCode::AuthFailed,
+        ProviderErrorCode::CreditsExhausted => FreeModelErrorCode::CreditsExhausted,
+        ProviderErrorCode::RateLimited => FreeModelErrorCode::RateLimited,
+        ProviderErrorCode::Timeout => FreeModelErrorCode::ProviderTimeout,
+        ProviderErrorCode::Network => FreeModelErrorCode::ProviderNetwork,
+        ProviderErrorCode::MalformedResponse => FreeModelErrorCode::MalformedOutput,
+        ProviderErrorCode::EmptyOutput => FreeModelErrorCode::EmptyOutput,
+        ProviderErrorCode::CredentialStoreFailed => FreeModelErrorCode::CredentialStoreFailed,
+        ProviderErrorCode::HttpError => FreeModelErrorCode::HttpError,
+        ProviderErrorCode::InvocationFailed => FreeModelErrorCode::InvocationFailed,
+    };
+    outcome(FreeModelFailure {
+        code,
+        title: failure.title,
+        message: failure.message,
+        hint: failure.hint,
+        can_switch_to_fallback: false,
+        can_switch_to_free: failure.can_switch_to_free,
+        detail: failure.detail,
+    })
 }
 
 /// Build a generic failure outcome for adapter-level errors (e.g. a cancelled
@@ -393,6 +442,7 @@ fn opencode_missing_failure() -> FreeModelTestOutcome {
         message: "The OpenCode CLI (`opencode`) was not found on PATH, so the free model test could not start.".to_string(),
         hint: Some("Install OpenCode v2.5.1 or newer and make sure `opencode` is on your PATH, then restart the App and try again.".to_string()),
         can_switch_to_fallback: false,
+        can_switch_to_free: false,
         detail: None,
     })
 }
@@ -408,6 +458,7 @@ fn not_signed_in_failure(detail: Option<String>) -> FreeModelTestOutcome {
                 .to_string(),
         ),
         can_switch_to_fallback: false,
+        can_switch_to_free: false,
         detail,
     })
 }
@@ -419,6 +470,7 @@ fn free_limit_failure(detail: Option<String>) -> FreeModelTestOutcome {
         message: "OpenCode's free model usage limit was reached (HTTP 429).".to_string(),
         hint: Some("Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.".to_string()),
         can_switch_to_fallback: true,
+        can_switch_to_free: false,
         detail,
     })
 }
@@ -430,6 +482,7 @@ fn malformed_output(detail: Option<String>) -> FreeModelTestOutcome {
         message: "OpenCode returned output that was not a valid JSON event stream, so the reply could not be read.".to_string(),
         hint: Some("Make sure OpenCode is v2.5.1 or newer (`opencode --version`), then try the test again.".to_string()),
         can_switch_to_fallback: false,
+        can_switch_to_free: false,
         detail,
     })
 }
@@ -441,6 +494,7 @@ fn empty_output(detail: Option<String>) -> FreeModelTestOutcome {
         message: "OpenCode finished without returning any reply text.".to_string(),
         hint: Some("Try the test again. If it keeps happening, run `opencode run --model opencode/deepseek-v4.1-flash-free \"Reply with exactly: OK\"` in a terminal to check the CLI.".to_string()),
         can_switch_to_fallback: false,
+        can_switch_to_free: false,
         detail,
     })
 }
@@ -455,6 +509,7 @@ fn invocation_failed(detail: Option<String>) -> FreeModelTestOutcome {
                 .to_string(),
         ),
         can_switch_to_fallback: false,
+        can_switch_to_free: false,
         detail,
     })
 }

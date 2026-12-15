@@ -6,6 +6,7 @@ import {
   readIncomingFile,
 } from "./incomingFile";
 import type { IncomingFileAdapter } from "./incomingFile";
+import ProviderSwitchButton from "./ProviderSwitchButton";
 import ReplyDraftPanel from "./ReplyDraftPanel";
 import type { LearningApi } from "./learningApi";
 import { tauriReplyApi } from "./replyApi";
@@ -38,11 +39,14 @@ function FailureCard({
   failure,
   testId,
   heading,
+  onSwitched,
 }: {
   failure: ReplyFailure;
   testId: string;
   heading: string;
+  onSwitched: () => void;
 }) {
+  const canSwitch = Boolean(failure.canSwitchToFallback || failure.canSwitchToFree);
   return (
     <section
       className="card result-card result-failure"
@@ -58,9 +62,18 @@ function FailureCard({
         </div>
       </div>
       <p className="failure-message">{failure.message}</p>
-      <div className="hint-box" data-testid={`${testId}-hint`}>
-        <p className="field-label">What to do next</p>
+      <div
+        className={`hint-box${canSwitch ? " hint-box-fallback" : ""}`}
+        data-testid={`${testId}-hint`}
+      >
+        <p className="field-label">{canSwitch ? "Switch profile" : "What to do next"}</p>
         <p>{failure.hint}</p>
+        {failure.canSwitchToFallback ? (
+          <ProviderSwitchButton target="nvidia-nim" onSwitched={onSwitched} />
+        ) : null}
+        {failure.canSwitchToFree ? (
+          <ProviderSwitchButton target="opencode-free" onSwitched={onSwitched} />
+        ) : null}
       </div>
     </section>
   );
@@ -365,6 +378,8 @@ export default function ReplyScreen({
           title: outcome.title,
           message: outcome.message,
           hint: outcome.hint,
+          canSwitchToFallback: outcome.canSwitchToFallback,
+          canSwitchToFree: outcome.canSwitchToFree,
         });
       }
     } catch (error: unknown) {
@@ -533,7 +548,12 @@ export default function ReplyScreen({
       ) : null}
 
       {failure ? (
-        <FailureCard failure={failure} testId="reply-error" heading="Reply intake failed" />
+        <FailureCard
+          failure={failure}
+          testId="reply-error"
+          heading="Reply intake failed"
+          onSwitched={() => setFailure(null)}
+        />
       ) : null}
 
       {result && !submitting ? <ReplyResult result={result} /> : null}

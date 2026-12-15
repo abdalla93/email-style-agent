@@ -641,6 +641,57 @@ describe("AnalysisScreen", () => {
     expect(screen.queryByTestId("analysis-error")).not.toBeInTheDocument();
   });
 
+  it("offers one-click switch to the NVIDIA NIM fallback on free-limit and retries on NIM", async () => {
+    const user = userEvent.setup();
+    const snapshot = makeSnapshot();
+    const runAnalysis = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "failure",
+        code: "composer_limit",
+        title: "Free usage limit reached",
+        message: "OpenCode's free model usage limit was reached while writing the Style Profile.",
+        hint: "Switch to the NVIDIA NIM fallback profile with one click.",
+        canSwitchToFallback: true,
+      } satisfies AnalysisOutcome)
+      .mockResolvedValueOnce({
+        status: "analyzed",
+        result: {
+          mode: "full",
+          seed: 42,
+          generatedAt: NOW,
+          statsPath: "data/safe/stats/stats.json",
+          composerCalls: 2,
+          profilesWritten: ["profile/style_en.md", "profile/style_ar.md"],
+          languages: snapshot.languages,
+        },
+        snapshot,
+      } satisfies AnalysisOutcome);
+    invokeMock.mockResolvedValueOnce({
+      profiles: [],
+      activeProfileId: "nvidia-nim",
+      nimKeySaved: true,
+    });
+    const api: AnalysisApi = {
+      getSnapshot: vi.fn().mockResolvedValue(snapshot),
+      runAnalysis,
+    };
+    render(<AnalysisScreen api={api} />);
+    await screen.findByTestId("analysis-dashboard");
+    await user.click(screen.getByRole("button", { name: "Run analysis" }));
+    await screen.findByTestId("analysis-error");
+    await user.click(screen.getByRole("button", { name: "Switch to NVIDIA NIM fallback" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("set_active_profile", {
+        profileId: "nvidia-nim",
+      }),
+    );
+    expect(screen.queryByTestId("analysis-error")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Run analysis" }));
+    expect(await screen.findByTestId("analysis-result")).toBeInTheDocument();
+    expect(runAnalysis).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a load error with retry recovery", async () => {
     const user = userEvent.setup();
     const getSnapshot = vi

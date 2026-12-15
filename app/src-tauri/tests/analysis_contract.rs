@@ -15,8 +15,14 @@ use email_style_agent_lib::analysis::{
     failure, get_analysis_snapshot, run_analysis,
 };
 use email_style_agent_lib::composer::{ComposerFailure, RawComposerOutput};
+use email_style_agent_lib::credential_store::InMemoryCredentialStore;
+use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID};
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
-use email_style_agent_lib::testing::{FakeComposer, FakeResponse};
+use email_style_agent_lib::provider_profiles::{
+    FREE_PROFILE_ID, InMemorySettingsStore, NIM_PROFILE_ID, activate_provider_profile,
+};
+use email_style_agent_lib::provider_routing::RoutedComposer;
+use email_style_agent_lib::testing::{FakeComposer, FakeHttpTransport, FakeResponse};
 use serde_json::{Value, json};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -551,6 +557,63 @@ fn quick_mode_is_provisional_and_too_thin_language_skips_composer_with_defaults(
     assert!(defaults_note.to_lowercase().contains("sensible defaults"));
     let feedback_path = ar_view.feedback_path.clone().expect("feedback path");
     assert!(feedback_path.contains("feedback"));
+}
+
+#[test]
+fn analysis_routes_real_composer_calls_by_active_provider_profile() {
+    let harness = Harness::new("analysis-routing");
+    let workspace = harness.workspace();
+    write_redacted(&workspace, 45, 5);
+    let paths = repo_pipeline_paths();
+    let settings = InMemorySettingsStore::new();
+    let key = "nvapi-analysis-routing-0123456789";
+    let credentials = InMemoryCredentialStore::with_secret(key);
+    let nim_body = json!({
+        "model": NIM_MODEL_ID,
+        "choices": [{"message": {"role": "assistant", "content": valid_en_profile()}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 10}
+    })
+    .to_string();
+    let http = FakeHttpTransport::with_responses([Ok(HttpResponse {
+        status: 200,
+        body: nim_body,
+    })]);
+    let free = FakeComposer::with_responses([
+        stream_reply(valid_en_profile()),
+        stream_reply(valid_en_profile()),
+    ]);
+    let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
+
+    assert!(matches!(
+        run_analysis(&routed, &paths, &workspace, AnalysisMode::Quick, Some(1), NOW),
+        AnalysisOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 0);
+
+    activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
+    assert!(matches!(
+        run_analysis(&routed, &paths, &workspace, AnalysisMode::Quick, Some(2), NOW),
+        AnalysisOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 1);
+    let request = &http.requests()[0];
+    assert_eq!(request.url, NIM_ENDPOINT_URL);
+    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
+    assert_eq!(body["model"], NIM_MODEL_ID);
+    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    assert!(prompt.contains("Style Profile for English (en)"));
+    assert!(!request.body.contains(key));
+
+    activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
+    assert!(matches!(
+        run_analysis(&routed, &paths, &workspace, AnalysisMode::Quick, Some(3), NOW),
+        AnalysisOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 2);
+    assert_eq!(http.call_count(), 1);
 }
 
 #[test]

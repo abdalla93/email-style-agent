@@ -256,16 +256,22 @@ fn normalized_profile_id(profile_id: &str) -> &'static str {
     }
 }
 
+/// Resolve the persisted active Provider profile id. Missing or unreadable
+/// settings fall back to the default free OpenCode profile.
+pub fn active_provider_profile_id(settings: &dyn SettingsStore) -> &'static str {
+    let loaded = settings.load().unwrap_or_default();
+    normalized_profile_id(&loaded.active_profile_id)
+}
+
 /// Build the Provider profile view shown in Settings. A missing or unreadable
 /// settings file falls back to the default free profile.
 pub fn provider_profiles_view(
     settings: &dyn SettingsStore,
     credentials: &dyn CredentialStore,
 ) -> ProviderProfilesView {
-    let loaded = settings.load().unwrap_or_default();
     ProviderProfilesView {
         profiles: provider_profiles(),
-        active_profile_id: normalized_profile_id(&loaded.active_profile_id).to_string(),
+        active_profile_id: active_provider_profile_id(settings).to_string(),
         nim_key_saved: nim_key_saved(credentials),
     }
 }
