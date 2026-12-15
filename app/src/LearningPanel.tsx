@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import { tauriLearningApi } from "./learningApi";
 import type { LearningApi } from "./learningApi";
+import type { LessonsApi } from "./lessonsApi";
+import RememberPreferencePrompt from "./RememberPreferencePrompt";
 import type {
   DraftOptionView,
   DraftView,
@@ -38,11 +40,13 @@ function formatDelta(value: number): string {
 export interface LearningPanelProps {
   draft: DraftView;
   api?: LearningApi;
+  lessonsApi?: LessonsApi;
 }
 
 export default function LearningPanel({
   draft,
   api = tauriLearningApi,
+  lessonsApi,
 }: LearningPanelProps) {
   const options = [...draft.options].sort((left, right) => left.index - right.index);
   const initialOption = options[0] ?? null;
@@ -393,6 +397,38 @@ export default function LearningPanel({
           <p className="learning-avoid" data-testid="learning-avoid-added">
             Added to avoid list: {avoidedAdded.join(" · ")}
           </p>
+        ) : null}
+        {lastResult?.lesson ? (
+          <div className="learning-lesson" data-testid="learning-lesson">
+            <p
+              className="learning-lesson-summary"
+              data-testid="learning-lesson-summary"
+              data-outcome={lastResult.lesson.outcome}
+            >
+              {lastResult.lesson.summary}
+            </p>
+            {lastResult.lesson.rule ? (
+              <p className="learning-lesson-rule" data-testid="learning-lesson-rule">
+                Rule: <strong>{lastResult.lesson.rule.text}</strong> · provenance: edit{" "}
+                <code>{lastResult.lesson.rule.provenance.editId}</code> (
+                {lastResult.lesson.rule.provenance.mode}) ·{" "}
+                {lastResult.lesson.rule.provenance.reason}
+              </p>
+            ) : null}
+            {lastResult.lesson.conflict && lastResult.lesson.conflict.superseded.length > 0 ? (
+              <p className="learning-lesson-conflict" data-testid="learning-lesson-conflict">
+                Newer rule wins over {lastResult.lesson.conflict.superseded.length} older
+                conflicting rule(s); noted in profile/CHANGELOG.md.
+              </p>
+            ) : null}
+            {lastResult.lesson.pendingQuestion ? (
+              <RememberPreferencePrompt
+                question={lastResult.lesson.pendingQuestion}
+                api={lessonsApi}
+                testIdPrefix="learning-lesson-prompt"
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
 

@@ -1,0 +1,183 @@
+.suggestion-feedback-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.suggestion-feedback-head h2 {
+  margin: 2px 0 6px;
+}
+
+.suggestion-feedback-muted {
+  color: var(--muted, #5d6470);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.suggestion-feedback-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.suggestion-feedback-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  min-width: 160px;
+}
+
+.suggestion-feedback-field-wide {
+  flex: 1 1 260px;
+}
+
+.suggestion-feedback-field input,
+.suggestion-feedback-field select {
+  padding: 6px 8px;
+  border: 1px solid var(--border, #d8dce3);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.suggestion-feedback-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.suggestion-feedback-invalid {
+  color: var(--danger, #b42318);
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.suggestion-feedback-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.suggestion-feedback-card {
+  border: 1px solid var(--border, #d8dce3);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.suggestion-feedback-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.suggestion-feedback-reject {
+  margin-left: auto;
+}
+
+.suggestion-feedback-reject-active {
+  border-color: var(--danger, #b42318);
+  color: var(--danger, #b42318);
+}
+
+.suggestion-feedback-badge {
+  border: 1px solid var(--border, #d8dce3);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.suggestion-feedback-badge-masked {
+  background: var(--warning-subtle, #fff7e6);
+}
+
+.suggestion-feedback-badge-lowered {
+  background: var(--danger-subtle, #fdecea);
+  color: var(--danger, #b42318);
+}
+
+.suggestion-feedback-pattern {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.suggestion-feedback-change-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #5d6470);
+}
+
+.suggestion-feedback-values {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suggestion-feedback-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.suggestion-feedback-value-copy {
+  font-size: 0.9rem;
+}
+
+.suggestion-feedback-accept-active {
+  border-color: var(--success-border, #2f855a);
+  background: var(--success-subtle, #edf7f1);
+}
+
+.suggestion-feedback-change-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  border-top: 1px dashed var(--border, #d8dce3);
+  padding-top: 8px;
+}
+
+.suggestion-feedback-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.suggestion-feedback-applied {
+  border: 1px solid var(--success-border, #a7d7bd);
+  background: var(--success-subtle, #edf7f1);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suggestion-feedback-summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.suggestion-feedback-applied-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.875rem;
+}
+
+.suggestion-feedback-details {
+  font-size: 0.85rem;
+}

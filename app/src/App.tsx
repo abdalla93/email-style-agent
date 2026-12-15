@@ -7,6 +7,7 @@ import Diagnostics from "./Diagnostics";
 import DraftScreen from "./DraftScreen";
 import EmailTypesScreen from "./EmailTypesScreen";
 import IndexScreen from "./IndexScreen";
+import LessonsScreen from "./LessonsScreen";
 import MailSources from "./MailSources";
 import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
@@ -172,6 +173,7 @@ function App() {
     | "recipients"
     | "types"
     | "answerbank"
+    | "lessons"
     | "draft"
     | "reply"
     | "diagnostics"
@@ -359,6 +361,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "lessons" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "lessons" ? "page" : undefined}
+                onClick={() => setSection("lessons")}
+              >
+                Lessons
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "draft" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "draft" ? "page" : undefined}
@@ -507,6 +521,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Answer Bank</h2>
                 <p>Finish Workspace setup before extracting the Answer Bank.</p>
+              </div>
+            </section>
+          )
+        ) : section === "lessons" ? (
+          workspace?.setupComplete ? (
+            <LessonsScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="lessons-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Lessons</h2>
+                <p>Finish Workspace setup before reviewing Lessons.</p>
               </div>
             </section>
           )

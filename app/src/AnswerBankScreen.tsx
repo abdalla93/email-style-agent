@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { tauriAnswerBankApi } from "./answerBankApi";
 import type { AnswerBankApi } from "./answerBankApi";
+import SuggestionFeedbackPanel from "./SuggestionFeedbackPanel";
 import type {
   AnswerBankEntryView,
   AnswerBankOutcome,
@@ -670,6 +671,8 @@ export default function AnswerBankScreen({
           </div>
         ) : null}
       </section>
+
+      <SuggestionFeedbackPanel />
     </div>
   );
 }

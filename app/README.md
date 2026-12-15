@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01–20: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -69,10 +69,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (148 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank)
+npm test                    # frontend Vitest UI tests (164 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (26 unit + 123 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
+cargo test                  # headless core/workflow-contract tests (26 unit + 127 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -1185,6 +1185,63 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   display, and busy/failure/invalid/request-error states. `npm run build`, full
   `cargo test`, and pipeline tests pass; a live desktop click-through and live
   Composer call were not performed in this session.
+
+## Stage 8 suggestion feedback + Lessons + snapshots (ticket 20)
+
+- **Suggestion feedback seam (`src-tauri/src/suggestion_feedback.rs`):** validates
+  selected Suggestions (MASKED must be placeholder-only and same-recipient),
+  ticket 15 `SuggestionLearningEvent` seam events, raw custom answers, topic
+  rejections, and value changes; writes a temporary Private Zone payload
+  (`data/private/learning/suggestion-feedback-*.json`), runs
+  `pipeline/scripts/suggestion_feedback.py` through the embedded interpreter,
+  removes the payload, and returns `SuggestionFeedbackOutcome::Applied`
+  (`result` one-line summary/counts/changes/rejections + refreshed Safe Zone
+  `AnswerBankSnapshot`) or safe invalid/failure states. Thin Tauri command
+  `record_suggestion_feedback` wraps it.
+- **Lessons seam (`src-tauri/src/lessons.rs`):** `get_lessons_snapshot` runs
+  `pipeline/scripts/lessons.py --action show` (active rules with provenance,
+  pending confirmation questions, log, markdown, counts/paths);
+  `confirm_lesson_question` validates accept/decline, prepares a Private Zone
+  payload, runs `--action confirm`, removes the payload, and returns the updated
+  snapshot + one-line summary. `learning.rs` `LearningResult` now carries the
+  optional `lesson` result so Edit responses surface generalized rules,
+  conflicts, and pending questions immediately. Thin Tauri commands
+  `get_lessons_snapshot` and `confirm_lesson_question` wrap these;
+  `pipeline::verify_bundle`/`build.rs` require `scripts/suggestion_feedback.py`
+  and `scripts/lessons.py`.
+- **UI:** new modular components `src/SuggestionFeedbackPanel.tsx` (with
+  `src/suggestionFeedbackApi.ts`, `src/suggestionFeedback.css`) mounted in the
+  Answer bank review screen for accept / reject-topic / change affordances with
+  loading/empty/error states, one-line applied summary, changed-value dates,
+  and rejection rank-lowered notes; `src/LessonsScreen.tsx` (+ `lessonsApi.ts`,
+  `lessons.css`) adds a sidebar "Lessons" view showing active rules with
+  provenance, pending questions with Remember as a general preference / Keep as
+  log only (the no-op/log-only path), lesson log history, and loading/empty/
+  error states; `src/RememberPreferencePrompt.tsx` is reused by
+  `LearningPanel.tsx` after an Edit to show the "Should I remember this as a
+  general preference?" confirmation flow plus the one-line lesson summary,
+  generalized rule, and conflict notice.
+- **Re-extraction reconciliation decision:** `answer_bank.py` now preserves user
+  sensitivity overrides/`classSource`, feedback-adjusted counts/recency
+  (`feedbackCount`/`lastFeedbackAt`), feedback-added/custom entries and values,
+  value-change history, and topic rejection rank penalties across re-extraction;
+  fresh email counts are merged with stored feedback counts, and MASKED/custom
+  facts are merged rather than reset. Regression gating (`regress.py`) remains
+  delegated to v1.1 and is not implemented.
+- **Tests:** pipeline `test_suggestion_feedback_lessons.py` adds 12 tests (196
+  total); Rust `src-tauri/tests/suggestion_feedback_lessons_contract.rs` adds 2
+  workflow-seam contract tests using temp Workspaces, the real embedded
+  interpreter, and Private Zone sentinels covering accept / ticket 15 seam
+  event / custom LOW+MASKED+NEVER STORE / 3-rejection rank drop / change date +
+  newest-first preview, explicit always/never/from now on rule, 2+ pattern
+  generalization, pending prompt accept/decline, conflict supersession +
+  CHANGELOG, snapshots, one-line summaries, and no-leak checks. Vitest
+  `src/SuggestionFeedback.test.tsx` and `src/Lessons.test.tsx` add 10 UI tests
+  (164 total) covering loading/empty/error states, accept/reject/change
+  submissions, rules/provenance, pending accept/decline, LearningPanel
+  confirmation prompt/conflict notice, and sidebar Lessons navigation.
+  `npm run build`, full `cargo test`, and pipeline tests pass; a live desktop
+  click-through was not performed in this session.
 
 ## Notes
 

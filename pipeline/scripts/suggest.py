@@ -210,6 +210,8 @@ def _build_suggestion(
     recipient: str,
     now: str,
     score: float,
+    rank_penalty: float = 0.0,
+    rejection_count: int = 0,
 ) -> dict[str, Any] | None:
     sensitivity = str(entry.get("sensitivity") or "")
     if sensitivity not in common.EDITABLE_SENSITIVITIES:
@@ -316,6 +318,9 @@ def _build_suggestion(
         "change_note": change_note,
         "values": values,
         "score": score,
+        "rank_penalty": rank_penalty,
+        "rank_lowered": rank_penalty > 0,
+        "rejection_count": rejection_count,
     }
 
 
@@ -351,19 +356,52 @@ def suggest_workspace(
     request_kinds = (
         common.request_fact_kinds(request_text) if request_text else {}
     )
+    state = common.read_json(workspace / common.STATE_REL, {})
+    topic_rejections: dict[str, Any] = {}
+    if isinstance(state, dict) and isinstance(state.get("topicRejections"), dict):
+        topic_rejections = state["topicRejections"]
     suppressed = 0
     candidates: list[tuple[float, dict[str, Any]]] = []
     for entry in entries:
         if str(entry.get("lang") or "").strip().lower() != language:
             continue
-        score = common.relevance_score(entry, query_text)
-        if score <= 0:
+        raw_score = common.relevance_score(entry, query_text)
+        if raw_score <= 0:
             continue
+        rejection_key = f"{entry.get('lang')}|{entry.get('topic')}"
+        rejection_record = topic_rejections.get(rejection_key)
+        try:
+            penalty = float(entry.get("rankPenalty") or 0.0)
+        except (TypeError, ValueError):
+            penalty = 0.0
+        try:
+            rejection_count = int(entry.get("rejectionCount") or 0)
+        except (TypeError, ValueError):
+            rejection_count = 0
+        if isinstance(rejection_record, dict):
+            if rejection_count <= 0:
+                try:
+                    rejection_count = int(rejection_record.get("count") or 0)
+                except (TypeError, ValueError):
+                    rejection_count = 0
+            if penalty <= 0 and rejection_count >= 3:
+                try:
+                    penalty = float(rejection_record.get("rankPenalty") or 0.0)
+                except (TypeError, ValueError):
+                    penalty = 0.0
+                if penalty <= 0:
+                    penalty = min(0.75, 0.25 * (rejection_count - 2))
+        if rejection_count >= 3 and penalty <= 0:
+            penalty = min(0.75, 0.25 * (rejection_count - 2))
+        penalty = max(0.0, round(penalty, 4))
+        score = max(0.01, round(raw_score - penalty, 4))
         suggestion = _build_suggestion(
             entry,
             recipient=recipient_alias,
             now=now,
             score=score,
+            rank_penalty=penalty,
+            rejection_count=rejection_count,
         )
         if suggestion is None:
             continue
