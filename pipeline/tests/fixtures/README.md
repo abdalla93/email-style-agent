@@ -1,0 +1,51 @@
+# Synthetic PST fixture
+
+`synthetic_sent.pst` is a **100% synthetic** Outlook Personal Storage Table file used by
+`pipeline/tests/test_pst_adapter.py` and the Rust contract tests in
+`app/src-tauri/tests/outlook_pst_contract.rs`. It contains no real mail, names, or
+addresses: every name is fake (`Mira Hanna` / `ميرا حنا`) and every address uses
+`example.com` / `example.net` / `example.org` domains.
+
+## Provenance
+
+- Generator: [pstsmith](https://github.com/baozdemir/pstsmith) `v0.1.2`
+  (`pstsmith-x86_64-pc-windows-msvc.zip`), MIT License, Copyright (c) Microsoft
+  Corporation and Copyright (c) 2026 The pstsmith contributors. pstsmith is a
+  build-time fixture tool only; it is **not** shipped with the App and is not a runtime
+  or test dependency.
+- Download:
+  `https://github.com/baozdemir/pstsmith/releases/download/v0.1.2/pstsmith-x86_64-pc-windows-msvc.zip`
+  SHA-256 of the downloaded zip: `7b993c400b27be1770781e22ef0749cf2ab94a2c65f24444e627caa04cea8123`.
+- The fixture was built from the committed source messages under `pst_source/` with the
+  committed generator script `generate_pst_fixture.py`:
+
+  ```powershell
+  python pipeline/tests/fixtures/generate_pst_fixture.py --pstsmith path\to\pstsmith.exe
+  ```
+
+  pstsmith reported `written: 6`, `skipped: 0`, 525,312 bytes.
+- Fixture file SHA-256:
+  `9270af05520017ab649b0c15cf7eaf805b571939abc6a0e5edce87a798c19e55`.
+
+## Contents
+
+| Folder | File | Message |
+|---|---|---|
+| Sent Items | `01-plain.eml` | From `mira@example.com`; plain text only; To, Cc, Date, Message-ID, and `X-Synthetic-Test: header-value-123` headers. |
+| Sent Items | `02-html-attachment.eml` | From `mira@example.com`; plain + HTML alternative bodies; text attachment `synthetic-attachment.txt` (`Synthetic attachment content.\nLine two.\n`); `X-Synthetic-Test: html-attachment-456`. |
+| Sent Items | `03-not-user.eml` | From `delegate@example.net` (not a configured user address); plain text. Must be skipped by the From filter. |
+| Sent Items | `04-arabic.eml` | From `ميرا حنا <mira.ar@example.org>` (second configured address); UTF-8 Arabic subject/body; binary attachment `synthetic.bin` with bytes `00..0f`. |
+| Inbox | `01-inbox.eml` | Received message from `friend@example.net` to `mira@example.com`; non-Sent folder. |
+| Archive | `01-archive.eml` | Message from `mira@example.com` in a non-Sent folder; proves only confirmed Sent folders are converted. |
+
+With configured addresses `mira@example.com` and `mira.ar@example.org`, the adapter
+preview reports: Sent Items = 4 messages / 3 from configured addresses (candidate);
+Inbox = 1 / 0 (not a candidate); Archive = 1 / 1 (not a candidate). Confirming Sent Items
+imports 3, skips 1 (`from_mismatch`), and drops 0. The same PST is also fed through the
+real bundled interpreter by the Rust workflow-seam tests.
+
+## License notes
+
+The synthetic message contents and the generated `.pst` are original test data created for
+this project (no third-party mail data). pstsmith is used under its MIT License to write
+the standard PST container; its source code is not included here.

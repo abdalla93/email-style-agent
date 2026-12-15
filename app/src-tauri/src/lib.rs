@@ -6,6 +6,7 @@ pub mod nim;
 pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
+pub mod sources;
 pub mod testing;
 pub mod workspace;
 
@@ -28,6 +29,9 @@ use provider_profiles::{
 };
 use tauri::Manager;
 use workspace::{DisplayNames, SetupEnvironment, SetupOutcome, SetupSnapshot};
+use sources::{
+    AddSourceOutcome, PstImportOutcome, PstPreviewOutcome, SourceErrorCode, SourcesView,
+};
 
 /// Thin Tauri adapter: Settings profile read.
 #[tauri::command]
@@ -306,6 +310,135 @@ async fn run_pipeline_diagnostics(app: tauri::AppHandle) -> pipeline::PipelineDi
     }
 }
 
+fn source_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before adding a mail source.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before adding a mail source.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(format!("Workspace folder not found: {path}"));
+    }
+    Ok(workspace)
+}
+
+fn preview_setup_failure() -> PstPreviewOutcome {
+    let code = SourceErrorCode::SetupMissing;
+    let (title, message, hint) = code.presentation();
+    PstPreviewOutcome::Error {
+        code,
+        title: title.to_string(),
+        message: message.to_string(),
+        hint: hint.to_string(),
+    }
+}
+
+fn import_setup_failure() -> PstImportOutcome {
+    let code = SourceErrorCode::SetupMissing;
+    let (title, message, hint) = code.presentation();
+    PstImportOutcome::Error {
+        code,
+        title: title.to_string(),
+        message: message.to_string(),
+        hint: hint.to_string(),
+    }
+}
+
+/// Thin Tauri adapter: Mail sources list (providers + registered Sources).
+#[tauri::command]
+fn get_sources(app: tauri::AppHandle) -> SourcesView {
+    match source_workspace_from_app(&app) {
+        Ok(workspace) => sources::sources_view(&workspace),
+        Err(message) => SourcesView {
+            providers: sources::provider_catalog(),
+            sources: Vec::new(),
+            problem: Some(message),
+        },
+    }
+}
+
+/// Thin Tauri adapter: "Add source" → register a Source with a stable id.
+#[tauri::command]
+fn add_source(
+    app: tauri::AppHandle,
+    source_type: String,
+    label: String,
+) -> AddSourceOutcome {
+    match source_workspace_from_app(&app) {
+        Ok(workspace) => sources::add_source(
+            &workspace,
+            &workspace::utc_timestamp_now(),
+            &source_type,
+            &label,
+        ),
+        Err(message) => AddSourceOutcome::Failed { message },
+    }
+}
+
+/// Thin Tauri adapter: inspect a user-selected .pst and list folder candidates.
+#[tauri::command]
+async fn preview_pst_source(app: tauri::AppHandle, pst_path: String) -> PstPreviewOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(_) => return preview_setup_failure(),
+    };
+    let adapter = sources::PstSourceAdapter::new(pipeline_paths(&app));
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        sources::preview_pst(&workspace, &adapter, &pst_path)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => {
+            let code = SourceErrorCode::AdapterFailed;
+            let (title, message, hint) = code.presentation();
+            PstPreviewOutcome::Error {
+                code,
+                title: title.to_string(),
+                message: message.to_string(),
+                hint: hint.to_string(),
+            }
+        }
+    }
+}
+
+/// Thin Tauri adapter: confirm folders and convert Sent mail into .eml files.
+#[tauri::command]
+async fn import_pst_source(
+    app: tauri::AppHandle,
+    source_id: String,
+    pst_path: String,
+    folders: Vec<String>,
+) -> PstImportOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(_) => return import_setup_failure(),
+    };
+    let adapter = sources::PstSourceAdapter::new(pipeline_paths(&app));
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        sources::import_pst(
+            &workspace,
+            &adapter,
+            &now,
+            &source_id,
+            &pst_path,
+            &folders,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => import_setup_failure(),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -326,7 +459,11 @@ pub fn run() {
             run_pipeline_diagnostics,
             get_prompt_workspace,
             save_prompt_override,
-            reset_prompt_override
+            reset_prompt_override,
+            get_sources,
+            add_source,
+            preview_pst_source,
+            import_pst_source
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

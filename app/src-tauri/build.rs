@@ -31,6 +31,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         manifest_path.clone(),
         pipeline_root.join("run_tests.py"),
         pipeline_root.join("scripts").join("smoke.py"),
+        pipeline_root.join("scripts").join("pst_adapter.py"),
     ] {
         println!("cargo:rerun-if-changed={}", watched.display());
     }
@@ -110,7 +111,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         }
     }
 
-    for relative in ["run_tests.py", "scripts/smoke.py"] {
+    for relative in ["run_tests.py", "scripts/smoke.py", "scripts/pst_adapter.py"] {
         if !pipeline_root.join(relative).is_file() {
             missing.push(relative.to_string());
         }

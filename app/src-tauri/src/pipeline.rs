@@ -25,6 +25,7 @@ pub const SITE_PACKAGES_REL: &str = "vendor/python/Lib/site-packages";
 pub const VENDOR_MANIFEST_REL: &str = "vendor/python/Lib/site-packages/.vendor-manifest.json";
 pub const RUN_TESTS_REL: &str = "run_tests.py";
 pub const SMOKE_SCRIPT_REL: &str = "scripts/smoke.py";
+pub const PST_ADAPTER_SCRIPT_REL: &str = "scripts/pst_adapter.py";
 pub const TESTS_DIR_REL: &str = "tests";
 pub const TEST_TIMEOUT: Duration = Duration::from_secs(120);
 pub const SMOKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -109,6 +110,10 @@ impl PipelinePaths {
 
     pub fn smoke_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("smoke.py")
+    }
+
+    pub fn pst_adapter_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("pst_adapter.py")
     }
 
     pub fn tests_dir(&self) -> PathBuf {
@@ -385,7 +390,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         }
     }
 
-    for relative in [RUN_TESTS_REL, SMOKE_SCRIPT_REL] {
+    for relative in [RUN_TESTS_REL, SMOKE_SCRIPT_REL, PST_ADAPTER_SCRIPT_REL] {
         if !paths.root().join(relative).is_file() {
             missing.push(relative.to_string());
         }
@@ -802,6 +807,41 @@ pub fn run_pipeline_smoke(
         } else {
             Some(problems.join(" "))
         },
+    })
+}
+
+/// Captured output of an additional pipeline script run through the bundled
+/// interpreter (used by the Source Adapter scripts).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptRunOutput {
+    pub exit_code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub timed_out: bool,
+}
+
+impl ScriptRunOutput {
+    /// The last safe `<ErrorClass> at <file>:<line>` line on stderr, if any.
+    pub fn safe_failure_line(&self) -> Option<String> {
+        extract_safe_failure_line(&self.stderr)
+    }
+}
+
+/// Run a pipeline script by absolute path through the embedded interpreter,
+/// with isolated environment variables and piped stdout/stderr.
+pub fn run_pipeline_script(
+    paths: &PipelinePaths,
+    script: &Path,
+    args: &[OsString],
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<ScriptRunOutput, RunError> {
+    let output = run_python_script(paths, script, args, None, workspace, timeout)?;
+    Ok(ScriptRunOutput {
+        exit_code: output.status_code,
+        stdout: output.stdout,
+        stderr: output.stderr,
+        timed_out: output.timed_out,
     })
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
+import MailSources from "./MailSources";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
 import { useProviderProfiles } from "./useProviderProfiles";
@@ -151,7 +152,7 @@ function App() {
   const [workspace, setWorkspace] = useState<SetupSnapshot | null>(null);
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
-  const [section, setSection] = useState<"settings" | "diagnostics">("settings");
+  const [section, setSection] = useState<"settings" | "sources" | "diagnostics">("settings");
 
   useEffect(() => {
     let active = true;
@@ -239,6 +240,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "sources" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "sources" ? "page" : undefined}
+                onClick={() => setSection("sources")}
+              >
+                Mail sources
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "settings" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "settings" ? "page" : undefined}
@@ -278,7 +291,18 @@ function App() {
       </aside>
 
       <main className="content">
-        {section === "diagnostics" ? (
+        {section === "sources" ? (
+          workspace?.setupComplete ? (
+            <MailSources />
+          ) : (
+            <section className="card sources-empty" data-testid="sources-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Mail sources</h2>
+                <p>Finish Workspace setup before adding a mail source.</p>
+              </div>
+            </section>
+          )
+        ) : section === "diagnostics" ? (
           <Diagnostics />
         ) : (
           <>

@@ -1,0 +1,206 @@
+import { useEffect, useState } from "react";
+
+import AddSource from "./AddSource";
+import { tauriSourceApi } from "./sourceApi";
+import type { SourceApi } from "./sourceApi";
+import type { SourcesView } from "./types";
+import "./sources.css";
+
+function errorMessage(error: unknown): string {
+  if (typeof error === "string") {
+    return error;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+}
+
+export interface MailSourcesProps {
+  api?: SourceApi;
+}
+
+export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) {
+  const [view, setView] = useState<SourcesView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    api
+      .getSources()
+      .then((loaded) => {
+        if (active) {
+          setView(loaded);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(errorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+    // The injected api object is stable for a mounted screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  return (
+    <section
+      className="sources-panel"
+      aria-labelledby="sources-title"
+      data-testid="mail-sources"
+    >
+      <header className="sources-head">
+        <p className="eyebrow">Mail sources</p>
+        <h1 id="sources-title">Mail sources</h1>
+        <p className="sources-lede">
+          One source is one mail account or export. Outlook (classic desktop) converts Sent
+          mail into plain <code>.eml</code> files in your Private Zone. Every email records
+          which source it came from, and the original export is never modified.
+        </p>
+      </header>
+
+      {adding ? (
+        <AddSource
+          api={api}
+          providers={view?.providers ?? []}
+          onViewChange={(next) => setView(next)}
+          onClose={() => setAdding(false)}
+        />
+      ) : (
+        <>
+          {loading ? (
+            <p className="sources-loading" role="status" data-testid="sources-loading">
+              Loading mail sources…
+            </p>
+          ) : null}
+
+          {loadError ? (
+            <section
+              className="card result-card result-failure"
+              role="alert"
+              data-testid="sources-load-error"
+            >
+              <h2>Mail sources could not load</h2>
+              <p className="failure-message">{loadError}</p>
+            </section>
+          ) : null}
+
+          {view?.problem ? (
+            <div className="sources-problem" role="status" data-testid="sources-problem">
+              {view.problem}
+            </div>
+          ) : null}
+
+          {!loading && view && !view.problem && view.sources.length === 0 ? (
+            <section className="card sources-empty" data-testid="sources-empty">
+              <div className="sources-empty-copy">
+                <h2>No mail sources yet</h2>
+                <p>
+                  Add your Outlook Sent Items export to convert your sent mail into{" "}
+                  <code>.eml</code> files in the Private Zone.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setAdding(true)}
+              >
+                Add source
+              </button>
+            </section>
+          ) : null}
+
+          {view && view.sources.length > 0 ? (
+            <>
+              <div className="sources-toolbar">
+                <p>
+                  {view.sources.length} {view.sources.length === 1 ? "source" : "sources"} in
+                  this Workspace. Metadata lives in <code>data/safe/sources.json</code>.
+                </p>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => setAdding(true)}
+                >
+                  Add source
+                </button>
+              </div>
+              <ul className="source-list" data-testid="source-list">
+                {view.sources.map((source) => (
+                  <li
+                    key={source.sourceId}
+                    className="card source-card"
+                    data-testid={`source-${source.sourceId}`}
+                  >
+                    <div className="source-card-top">
+                      <div>
+                        <h2>{source.label}</h2>
+                        <p className="source-type">{source.typeLabel}</p>
+                      </div>
+                      <span
+                        className={`badge ${
+                          source.status === "imported" ? "badge-imported" : "badge-registered"
+                        }`}
+                      >
+                        {source.status === "imported" ? "Imported" : "Not imported"}
+                      </span>
+                    </div>
+                    <dl className="source-facts">
+                      <div>
+                        <dt>Source id</dt>
+                        <dd>
+                          <code>{source.sourceId}</code>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Added</dt>
+                        <dd>{source.createdAt}</dd>
+                      </div>
+                      {source.importCounts ? (
+                        <div>
+                          <dt>Last import</dt>
+                          <dd>
+                            {source.importCounts.imported} imported ·{" "}
+                            {source.importCounts.skipped} skipped ·{" "}
+                            {source.importCounts.dropped} dropped
+                          </dd>
+                        </div>
+                      ) : null}
+                      {source.emlDirectory ? (
+                        <div>
+                          <dt>Converted mail</dt>
+                          <dd>
+                            <code>{source.emlDirectory}</code>
+                          </dd>
+                        </div>
+                      ) : null}
+                      {source.manifestPath ? (
+                        <div>
+                          <dt>Manifest</dt>
+                          <dd>
+                            <code>{source.manifestPath}</code>
+                          </dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}

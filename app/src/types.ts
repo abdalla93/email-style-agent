@@ -256,3 +256,112 @@ export type PromptOutcome =
   | { kind: "updated"; view: PromptWorkspaceView }
   | { kind: "invalid"; field: string; message: string }
   | { kind: "failed"; message: string };
+
+export interface SourceProviderOption {
+  id: string;
+  label: string;
+  description: string;
+  available: boolean;
+  availabilityNote: string | null;
+}
+
+export interface SourceImportCounts {
+  imported: number;
+  skipped: number;
+  dropped: number;
+}
+
+export type SourceStatus = "registered" | "imported";
+
+export interface SourceView {
+  sourceId: string;
+  type: string;
+  typeLabel: string;
+  label: string;
+  createdAt: string;
+  status: SourceStatus;
+  importCounts: SourceImportCounts | null;
+  lastImportedAt: string | null;
+  emlDirectory: string | null;
+  manifestPath: string | null;
+}
+
+export interface SourcesView {
+  providers: SourceProviderOption[];
+  sources: SourceView[];
+  problem: string | null;
+}
+
+export type AddSourceOutcome =
+  | { kind: "added"; source: SourceView; view: SourcesView }
+  | { kind: "invalid"; field: string; message: string }
+  | { kind: "unsupported_provider"; provider: string; message: string }
+  | { kind: "failed"; message: string };
+
+export interface PstFolderInfo {
+  folder: string;
+  totalMessages: number;
+  fromMatchMessages: number;
+  candidate: boolean;
+}
+
+export interface PstPreview {
+  pstFileName: string;
+  configuredAddressCount: number;
+  folders: PstFolderInfo[];
+  candidateFolderCount: number;
+  candidateMessageCount: number;
+}
+
+export type SourceErrorCode =
+  | "pst_not_found"
+  | "invalid_pst"
+  | "empty_pst"
+  | "setup_missing"
+  | "setup_invalid"
+  | "no_configured_addresses"
+  | "no_folders_selected"
+  | "unknown_folder"
+  | "not_sent_folder"
+  | "invalid_source_id"
+  | "unknown_source"
+  | "unsupported_source_type"
+  | "adapter_unavailable"
+  | "adapter_missing"
+  | "adapter_failed"
+  | "timeout"
+  | "malformed_output"
+  | "store_failed"
+  | "sources_store_corrupt";
+
+export type PstPreviewOutcome =
+  | { kind: "ready"; preview: PstPreview }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export interface PstImportResult {
+  sourceId: string;
+  imported: number;
+  skipped: number;
+  dropped: number;
+  skipReasons: Record<string, number>;
+  dropReasons: Record<string, number>;
+  folders: string[];
+  emlDirectory: string;
+  manifestPath: string;
+}
+
+export type PstImportOutcome =
+  | { kind: "imported"; result: PstImportResult; view: SourcesView }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
