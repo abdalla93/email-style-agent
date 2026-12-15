@@ -197,6 +197,7 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
     );
     fs::create_dir_all(temp_root.join("scripts")).expect("create scripts dir");
     fs::copy(real_root.join("run_tests.py"), temp_root.join("run_tests.py")).expect("copy runner");
+    fs::write(temp_root.join("embedding_models.json"), "{}\n").expect("write catalog stub");
     fs::copy(
         real_root.join("scripts").join("safe_print.py"),
         temp_root.join("scripts").join("safe_print.py"),
@@ -211,6 +212,10 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
         "scripts/redact_audit.py",
         "scripts/run_pilot.py",
         "scripts/run_full.py",
+        "scripts/embedding_models.py",
+        "scripts/build_index.py",
+        "scripts/retrieve.py",
+        "scripts/embedding_smoke.py",
     ] {
         fs::write(temp_root.join(relative), "# placeholder for gate test\n").expect("write stub");
     }

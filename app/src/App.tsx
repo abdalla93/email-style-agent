@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
+import IndexScreen from "./IndexScreen";
 import MailSources from "./MailSources";
 import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
@@ -155,7 +156,7 @@ function App() {
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
   const [section, setSection] = useState<
-    "settings" | "sources" | "pilot" | "review" | "diagnostics"
+    "settings" | "sources" | "pilot" | "review" | "index" | "diagnostics"
   >("settings");
 
   useEffect(() => {
@@ -280,6 +281,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "index" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "index" ? "page" : undefined}
+                onClick={() => setSection("index")}
+              >
+                Index
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "settings" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "settings" ? "page" : undefined}
@@ -349,6 +362,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Redaction review</h2>
                 <p>Finish Workspace setup before reviewing redaction.</p>
+              </div>
+            </section>
+          )
+        ) : section === "index" ? (
+          workspace?.setupComplete ? (
+            <IndexScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="index-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Hybrid index</h2>
+                <p>Finish Workspace setup before building the index.</p>
               </div>
             </section>
           )

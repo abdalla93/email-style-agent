@@ -2,6 +2,7 @@ pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
 pub mod free_model;
+pub mod index;
 pub mod nim;
 pub mod pilot;
 pub mod pipeline;
@@ -35,6 +36,7 @@ use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
 use sources::{
     AddSourceOutcome, PstImportOutcome, PstPreviewOutcome, SourceErrorCode, SourcesView,
 };
+use tauri::Emitter;
 
 /// Thin Tauri adapter: Settings profile read.
 #[tauri::command]
@@ -596,6 +598,159 @@ async fn import_pst_source(
     }
 }
 
+fn index_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before using the hybrid index.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before using the hybrid index.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+fn index_cache_dir_from_app(app: &tauri::AppHandle) -> std::path::PathBuf {
+    let fallback_base = app
+        .path()
+        .app_local_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("email-style-agent"));
+    index::resolve_model_cache_dir(None, &fallback_base)
+}
+
+/// Thin Tauri adapter: Index screen snapshot (model catalog, approval state,
+/// model cache readiness, built index state). Never downloads anything.
+#[tauri::command]
+fn get_index_snapshot(app: tauri::AppHandle) -> Result<index::IndexSnapshot, String> {
+    let workspace = index_workspace_from_app(&app)?;
+    let cache_dir = index_cache_dir_from_app(&app);
+    Ok(index::get_index_snapshot(&workspace, &cache_dir))
+}
+
+/// Thin Tauri adapter: explicit embedding model approval + download.
+#[tauri::command]
+async fn approve_embedding_model(app: tauri::AppHandle) -> index::EmbeddingDecisionOutcome {
+    let workspace = match index_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return index::embedding_failure_with_message(
+                index::IndexErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let cache_dir = index_cache_dir_from_app(&app);
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let progress_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        index::approve_embedding_model(&paths, &workspace, &cache_dir, &now, move |progress| {
+            let _ = progress_app.emit("index-progress", progress);
+        })
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => index::embedding_failure(index::IndexErrorCode::InvocationFailed),
+    }
+}
+
+/// Thin Tauri adapter: refuse embeddings, record the choice, and leave the
+/// app usable with a keyword-only index.
+#[tauri::command]
+fn refuse_embedding_model(app: tauri::AppHandle) -> index::EmbeddingDecisionOutcome {
+    let workspace = match index_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return index::embedding_failure_with_message(
+                index::IndexErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let cache_dir = index_cache_dir_from_app(&app);
+    let now = workspace::utc_timestamp_now();
+    index::refuse_embedding_model(&workspace, &cache_dir, &now)
+}
+
+/// Thin Tauri adapter: build the hybrid index over Safe Zone text.
+#[tauri::command]
+async fn build_index(app: tauri::AppHandle) -> index::BuildIndexOutcome {
+    let workspace = match index_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return index::build_failure_with_message(
+                index::IndexErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let cache_dir = index_cache_dir_from_app(&app);
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let progress_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        index::build_index(
+            &paths,
+            &workspace,
+            &cache_dir,
+            index::EmbedderMode::Real,
+            &now,
+            move |progress| {
+                let _ = progress_app.emit("index-progress", progress);
+            },
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => index::build_failure(index::IndexErrorCode::InvocationFailed),
+    }
+}
+
+/// Thin Tauri adapter: retrieval test box (filters, redacted exemplars, ids,
+/// assembled context). Retrieval always excludes holdout rows.
+#[tauri::command]
+async fn retrieve_index(
+    app: tauri::AppHandle,
+    request: index::RetrieveRequest,
+) -> index::RetrieveOutcome {
+    let workspace = match index_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return index::retrieve_failure_with_message(
+                index::IndexErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let cache_dir = index_cache_dir_from_app(&app);
+    let paths = pipeline_paths(&app);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        index::retrieve_index(
+            &paths,
+            &workspace,
+            &cache_dir,
+            &request,
+            index::EmbedderMode::Real,
+            None,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => index::retrieve_failure(index::IndexErrorCode::InvocationFailed),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -625,7 +780,12 @@ pub fn run() {
             get_redaction_review,
             add_private_name,
             rerun_redaction,
-            approve_checkpoint1
+            approve_checkpoint1,
+            get_index_snapshot,
+            approve_embedding_model,
+            refuse_embedding_model,
+            build_index,
+            retrieve_index
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

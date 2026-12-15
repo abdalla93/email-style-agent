@@ -1,12 +1,14 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
-parse/redaction pilot with a "Run pilot" action and safe pilot report, and the native redaction
+parse/redaction pilot with a "Run pilot" action and safe pilot report, the native redaction
 review + Checkpoint 1 approval/full run (side-by-side viewer, unknown-name candidates with
-add-name re-run, approval gate, seeded ~10% thread holdout). Settings shows
+add-name re-run, approval gate, seeded ~10% thread holdout), and the Stage 3 hybrid index
+screen with explicit embedding-model approval, index build progress/result, and a retrieval
+test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context). Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -48,11 +50,16 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (71 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1)
+npm test                    # frontend Vitest UI tests (81 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (12 unit + 74 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, and review/full run)
+cargo test                  # headless core/workflow-contract tests (12 unit + 79 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, and hybrid index/retrieval)
 ```
+
+For dev runs that use the real embedding model, point the model cache outside the repository
+(for example `EMAIL_STYLE_AGENT_MODEL_CACHE=H:\work\email-target\model-cache`); the app default
+is a `model-cache` folder in the app local-data directory. The cache inside the Workspace or
+repository is rejected before any download.
 
 Keep Rust build output off the tight C: drive if needed by setting
 `CARGO_TARGET_DIR` (for example `H:\work\email-target\ticket-02`).
@@ -499,6 +506,70 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   click-through was not performed in this session; the workflow seam, embedded interpreter, and
   UI are covered by tests. Holdout selection holds out at least one thread when there are at
   least two threads, so very small Workspaces hold out more than 10% by count (~10% target).
+
+## Hybrid index + retrieval + embedding approval (ticket 09)
+
+- **Index screen:** the sidebar "Index" item opens `src/IndexScreen.tsx` (with
+  `src/indexApi.ts`, `src/index.css`). It shows the embedding approval state, the approval
+  dialog/cards, the Build index action with live progress (`get_index_snapshot`,
+  `approve_embedding_model`, `refuse_embedding_model`, `build_index`, `retrieve_index` Tauri
+  commands in `lib.rs`, all thin wrappers over `src-tauri/src/index.rs` workflow functions),
+  build result/error states, and the retrieval test box.
+- **Approval dialog:** before any download the dialog shows the preferred model name, download
+  size (e.g. 112.8 MiB weights / 129.1 MiB total, exact bytes), license, SHA-256 checksum, source
+  repo/revision/file, and the automatic fallback model's name/size/license/checksum, plus the
+  external model cache path. The user must click "Approve and download model" or "Refuse
+  embeddings"; the download only starts after approval. Approval runs
+  `pipeline/scripts/embedding_models.py prepare` through the embedded interpreter (custom
+  `intfloat/multilingual-e5-small` int8 ONNX via fastembed `add_custom_model`, falling back to
+  built-in `paraphrase-multilingual-MiniLM-L12-v2`), streams progress JSON lines as Tauri
+  `index-progress` events, verifies pinned file sizes/SHA-256, and records the selected model in
+  `profile/embeddings.json` (`choice: "approved"`, `selectedModelId`, `fallbackUsed`,
+  `decidedAt`, `cacheDir`). Failures map to clear error states and leave retry/refuse available.
+- **Refusal:** writes `profile/embeddings.json` with `choice: "refused"`, timestamp, and cache
+  dir; no model is downloaded. The screen explains embeddings are declined and keeps "Build
+  index" usable: the Rust workflow builds a keyword-only (BM25) index, and retrieval still works
+  with `vectorUsed: false` (semantic search off). An undecided Workspace likewise builds
+  keyword-only and never downloads during build; an approved choice whose cache files are
+  missing fails the build with `model_not_downloaded` (hint to re-approve/download or refuse).
+- **Model cache:** resolved by `EMAIL_STYLE_AGENT_MODEL_CACHE` (dev:
+  `H:\work\email-target\model-cache`) or the app local-data `model-cache` folder. The workflow
+  rejects a cache inside the Workspace or repository/pipeline tree (`cache_dir_invalid`) before
+  starting any download; tests use temp cache dirs outside the repo.
+- **Build/progress/result:** `build_index` streams progress events (`loading`, `embedding` with
+  `done/total`, `writing`) to the UI progress bar/status, then returns the safe report counts
+  (total/learning/holdout, FTS rows, embedding rows, embedder id/dims/keyword-only, builtAt) and
+  refreshes the snapshot (index path `data/safe/index.sqlite`, aggregate sidecar
+  `data/safe/stats/index_meta.json`). The pipeline only reads Safe Zone redacted datasets and
+  never includes Private Zone content.
+- **Retrieval test:** filters for language (`en`/`ar`/`mixed`), type, recipient, query, and k;
+  results show the counts (candidates/BM25/vector/selected), vector on/off status, token usage vs
+  budget, and each redacted exemplar with id, metadata, BM25/vector ranks, RRF/recency/source/
+  final scores, RTL-aware fields, approved-draft badge, and the assembled context in
+  `<untrusted_email id="...">` wrappers. Holdout rows are always excluded. Empty results and
+  pipeline/command failure states are shown clearly.
+- **Rust workflow seam tests:** `src-tauri/tests/hybrid_index_contract.rs` (5 tests) uses a temp
+  Workspace, the real embedded interpreter in deterministic fake-embedder mode, and Private Zone
+  sentinel values to assert: snapshot model facts and undecided state; full build + retrieval
+  with hard language/type/recipient filters, holdout exclusion, ranks/weights, 40% approved-draft
+  cap, token budget, `<untrusted_email>` wrapping, progress events, and no Private Zone sentinel
+  in the assembled context, results, Safe Zone, or index bytes; refusal recording + keyword-only
+  build/retrieval; cache-location rejection and build-never-downloads (`model_not_downloaded`);
+  and clear error states (`workspace_missing`, `no_emails`, `index_missing`, `invalid_language`,
+  `invalid_query`, `missing_bundle`). No network/model download is used in tests.
+- **Vitest UI tests:** `src/IndexScreen.test.tsx` (10 tests) covers the approval dialog facts and
+  no-download-before-approval, approval progress + ready/fallback state, approval failure and
+  snapshot refresh, refusal + keyword-only build, build progress/result/failure/request error,
+  retrieval filters + exemplars/ids/context, empty/keyword-only/failure/request errors, load
+  error retry, and sidebar navigation.
+- **Verification:** pipeline tests 88 total (25 new hybrid tests), Rust 12 unit + 79 contract
+  tests (5 new), Vitest 81 tests (10 new), and `npm run build` pass. A live desktop click-through
+  of the Index screen was not performed in this session; the workflow seam, embedded interpreter,
+  and UI are covered by tests. The real-model smoke was run manually via
+  `pipeline/scripts/embedding_smoke.py` against `H:\work\email-target\model-cache`: the custom
+  e5-small int8 model loaded and was selected (no fallback), scoring 6/6 top-1 (MRR 1.0) on
+  synthetic en/ar/mixed queries; the built-in MiniLM fallback loaded and scored 5/6 top-1
+  (MRR 0.9167). Tiny synthetic query set — indicative only.
 
 ## Notes
 

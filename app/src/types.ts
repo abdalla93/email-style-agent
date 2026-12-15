@@ -586,3 +586,198 @@ export type CheckpointOutcome =
       message: string;
       hint: string;
     };
+
+export interface EmbeddingFileInfo {
+  path: string;
+  size: number;
+  sha256: string;
+}
+
+export interface EmbeddingModelInfo {
+  key: string;
+  id: string;
+  name: string;
+  displayName: string;
+  fastembedName: string;
+  dimensions: number;
+  license: string;
+  licenseNote: string;
+  sizeBytes: number;
+  downloadSizeBytes: number;
+  checksumSha256: string;
+  repo: string;
+  revision: string;
+  modelFile: string;
+  queryPrefix: string;
+  passagePrefix: string;
+  sourceUrl: string;
+  files: EmbeddingFileInfo[];
+}
+
+export interface IndexModelsView {
+  primary: EmbeddingModelInfo;
+  fallback: EmbeddingModelInfo;
+}
+
+export type EmbeddingChoice = "undecided" | "approved" | "refused";
+
+export interface EmbeddingApprovalView {
+  choice: EmbeddingChoice;
+  decidedAt: string | null;
+  selectedModelId: string | null;
+  selectedModelName: string | null;
+  selectedModelKey: string | null;
+  fallbackUsed: boolean;
+  status: string | null;
+  errorCode: string | null;
+  modelReady: boolean;
+  cacheDir: string;
+}
+
+export interface IndexStateView {
+  exists: boolean;
+  path: string;
+  builtAt: string | null;
+  totalEmails: number;
+  learningEmails: number;
+  holdoutEmails: number;
+  embeddingRows: number;
+  keywordOnly: boolean;
+  embedderModelId: string | null;
+  embedderModelName: string | null;
+  dimensions: number;
+  problem: string | null;
+}
+
+export interface IndexSnapshot {
+  models: IndexModelsView;
+  approval: EmbeddingApprovalView;
+  cacheDir: string;
+  index: IndexStateView;
+  workspacePath: string;
+}
+
+export type IndexErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "invalid_model"
+  | "model_not_downloaded"
+  | "model_prepare_failed"
+  | "embedding_failed"
+  | "index_missing"
+  | "index_corrupt"
+  | "invalid_language"
+  | "invalid_query"
+  | "cache_dir_invalid"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface IndexFailure {
+  code: IndexErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type EmbeddingDecisionOutcome =
+  | { status: "approved"; snapshot: IndexSnapshot }
+  | { status: "refused"; snapshot: IndexSnapshot }
+  | ({ status: "failure" } & IndexFailure);
+
+export interface IndexEmbedderInfo {
+  modelId: string;
+  modelName: string;
+  dimensions: number;
+  keywordOnly: boolean;
+}
+
+export interface IndexBuildReport {
+  schema: number;
+  index: string;
+  indexMeta: string;
+  builtAt: string;
+  totalEmails: number;
+  learningEmails: number;
+  holdoutEmails: number;
+  ftsRows: number;
+  embeddingRows: number;
+  skipped: number;
+  languageCounts: Record<string, number>;
+  sourceCounts: Record<string, number>;
+  embedder: IndexEmbedderInfo;
+}
+
+export type BuildIndexOutcome =
+  | { status: "built"; result: IndexBuildReport; snapshot: IndexSnapshot }
+  | ({ status: "failure" } & IndexFailure);
+
+export interface RetrieveRequest {
+  lang: string;
+  query: string;
+  type?: string | null;
+  recipient?: string | null;
+  k?: number | null;
+}
+
+export interface RetrievedExemplar {
+  id: string;
+  lang: string;
+  type: string | null;
+  recipientCategory: string | null;
+  recipientAlias: string | null;
+  tone: string | null;
+  date: string | null;
+  source: string;
+  weight: number;
+  threadId: string | null;
+  sourceId: string | null;
+  isHoldout: boolean;
+  bm25Rank: number | null;
+  vectorRank: number | null;
+  rrfScore: number;
+  recencyWeight: number;
+  sourceWeight: number;
+  finalScore: number;
+  subject: string;
+  greeting: string;
+  body: string;
+  signoff: string;
+  wrapped: string;
+}
+
+export interface RetrieveResult {
+  query: string;
+  filters: { lang: string; type: string | null; recipient: string | null };
+  k: number;
+  excludeHoldout: boolean;
+  rrfK: number;
+  tokenBudget: number;
+  halfLifeDays: number;
+  vectorUsed: boolean;
+  embedder: IndexEmbedderInfo;
+  counts: { candidates: number; bm25: number; vector: number; selected: number };
+  results: RetrievedExemplar[];
+  context: string;
+  estimatedTokens: number;
+  vectorSkipped?: string;
+}
+
+export type RetrieveOutcome =
+  | { status: "ok"; result: RetrieveResult }
+  | ({ status: "failure" } & IndexFailure);
+
+export interface IndexProgress {
+  stage: string;
+  done?: number | null;
+  total?: number | null;
+  doneBytes?: number | null;
+  totalBytes?: number | null;
+  model?: string | null;
+  file?: string | null;
+  fileIndex?: number | null;
+  fileCount?: number | null;
+  holdout?: number | null;
+}

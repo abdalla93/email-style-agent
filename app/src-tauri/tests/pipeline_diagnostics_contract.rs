@@ -127,6 +127,7 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         .expect("write fake manifest");
     }
     fs::write(root.join("run_tests.py"), "# fake runner\n").expect("write fake runner");
+    fs::write(root.join("embedding_models.json"), "{}\n").expect("write fake catalog");
     fs::create_dir_all(root.join("scripts")).expect("create fake scripts");
     for script in [
         "smoke.py",
@@ -137,6 +138,10 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "redact_audit.py",
         "run_pilot.py",
         "run_full.py",
+        "embedding_models.py",
+        "build_index.py",
+        "retrieve.py",
+        "embedding_smoke.py",
     ] {
         fs::write(root.join("scripts").join(script), "# fake pipeline script\n")
             .expect("write fake script");

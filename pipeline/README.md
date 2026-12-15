@@ -10,7 +10,8 @@ network connection at runtime.
 ```
 pipeline/
 ├── run_tests.py              # stdlib test runner (safe output + PIPELINE_RESULT JSON)
-├── requirements.txt          # build-time vendored wheels (libpff-python, mail-parser-reply, bs4, dateutil)
+├── requirements.txt          # build-time vendored wheels (libpff-python, mail-parser-reply, bs4, dateutil, numpy, fastembed, onnxruntime)
+├── embedding_models.json     # shared model catalog (name, size, license, SHA-256, pinned revision, prefixes)
 ├── scripts/
 │   ├── safe_print.py         # shared safe output + error wrapper (Ground Rule 3)
 │   ├── smoke.py              # FTS5 + Workspace roundtrip smoke script
@@ -21,6 +22,11 @@ pipeline/
 │   ├── redact_audit.py       # Safe Zone residual audit + private side_by_side.html
 │   ├── run_pilot.py          # Stage 2 pilot (~50 random emails) report (redacted samples only)
 │   ├── run_full.py           # Stage 2 full run: all Sources, seeded ~10% thread holdout, audit
+│   ├── hybrid_common.py      # Stage 3: Arabic search normalization, RRF, recency, tokens, wrapping
+│   ├── embedding_models.py   # Stage 3: model catalog, verified downloads/prepare, fastembed loaders, fake embedder
+│   ├── build_index.py        # Stage 3: Safe Zone -> data/safe/index.sqlite (FTS5 + embeddings)
+│   ├── retrieve.py           # Stage 3: hybrid retrieval, filters, RRF, cap, budget, <untrusted_email>
+│   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
 │   ├── vendor_python.py      # fetch/extract CPython 3.13.17 embeddable + enable site-packages
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
 ├── tests/                    # synthetic-fixture unit tests only
@@ -36,6 +42,7 @@ pipeline/
 │   ├── test_redact.py             # redaction patterns/candidates/audit tests
 │   ├── test_stage2_pipeline.py    # end-to-end pilot report/error/no-leak tests
 │   ├── test_full_run.py           # full run/holdout determinism/name-add re-run/no-leak tests
+│   ├── test_hybrid_index.py       # Arabic normalization, RRF math, filters, cap, budget, wrapping, fake embedder
 │   └── test_*.py
 └── vendor/                   # gitignored build output
     └── python/               # python.exe, python313._pth, Lib/site-packages
@@ -69,8 +76,13 @@ python pipeline/scripts/vendor_wheels.py
 - Ticket 07 adds `mail-parser-reply==1.36  # import: mailparser_reply` (MIT),
   `beautifulsoup4==4.15.0  # import: bs4` (MIT), and
   `python-dateutil==4.0.0  # import: dateutil` (Apache-2.0) for Stage 2 parsing.
-- Later tickets add wheels (for example `numpy`, `fastembed`) to
-  `requirements.txt` with an import annotation and re-run `vendor_wheels.py`.
+- Ticket 09 adds `numpy==2.3.4  # import: numpy` (BSD-3-Clause),
+  `fastembed==0.9.1  # import: fastembed` (Apache-2.0), and
+  `onnxruntime==1.32.0  # import: onnxruntime` (MIT) for the Stage 3 hybrid
+  index/retrieval. Embedding model weights are **not** vendored and model
+  caches never live in the repository or Workspace: they are downloaded only
+  after explicit user approval into an external cache directory (for dev set
+  `EMAIL_STYLE_AGENT_MODEL_CACHE=H:\work\email-target\model-cache`).
 
 Both scripts are build-time tools; the bundled interpreter never runs pip.
 `app/src-tauri/build.rs` and the Rust pipeline tests fail with a clear missing
@@ -87,7 +99,7 @@ The runner prints only safe per-test ids/statuses and a final machine-readable
 line:
 
 ```
-PIPELINE_RESULT {"failed": 0, "passed": 63, "schema": 1, "skipped": 0, "tests": [...], "total": 63}
+PIPELINE_RESULT {"failed": 0, "passed": 88, "schema": 1, "skipped": 0, "tests": [...], "total": 88}
 ```
 
 Exit code is 0 only when at least one test ran and none failed. Failure
@@ -238,6 +250,119 @@ pipeline\vendor\python\python.exe pipeline\scripts\run_pilot.py `
   seeded holdout determinism, multi-source full runs, name-map add re-run with
   stable placeholders and cleared candidates, error states, and safe-print
   no-leak behavior.
+
+## Stage 3 hybrid index and retrieval (ticket 09)
+
+The Stage 3 scripts are deterministic, local-only, read **only** the Safe Zone
+redacted datasets (`data/safe/emails_redacted.jsonl` and
+`data/safe/holdout_redacted.jsonl`), never read or print Private Zone content,
+and use `safe_print.run_safely`:
+
+```powershell
+# Build the hybrid index with the deterministic fake embedder (tests) or real model cache
+pipeline\vendor\python\python.exe pipeline\scripts\build_index.py `
+  --workspace <Workspace> --embedder fake --now 2026-12-15T00:00:00Z --progress
+pipeline\vendor\python\python.exe pipeline\scripts\build_index.py `
+  --workspace <Workspace> --embedder real --cache-dir H:\work\email-target\model-cache
+pipeline\vendor\python\python.exe pipeline\scripts\build_index.py `
+  --workspace <Workspace> --embedder keyword-only
+
+# Retrieval test
+pipeline\vendor\python\python.exe pipeline\scripts\retrieve.py `
+  --workspace <Workspace> --lang en --type reply --recipient rcpt_client_a `
+  --query "quarterly invoice" --k 8 --exclude-holdout --embedder fake
+pipeline\vendor\python\python.exe pipeline\scripts\retrieve.py `
+  --workspace <Workspace> --lang en --query "quarterly invoice" --k 8 `
+  --embedder real --cache-dir H:\work\email-target\model-cache
+```
+
+- **Index schema (`data/safe/index.sqlite`):** `emails` stores metadata columns
+  `id, lang, type, recipient_category, recipient_alias, tone, date,
+  source, weight, thread_id, is_holdout, source_id` (the newer analysis columns
+  remain NULL until later analysis tickets fill them), redacted text fields,
+  `search_text`, and L2-normalized float32 `embedding` BLOBs with
+  `embedding_dim`. A `meta` key/value table stores schema version, build time,
+  embedder model id/name, dimensions, keyword-only flag, and counts. A sidecar
+  aggregate summary is written to `data/safe/stats/index_meta.json` (under
+  `stats/`, which the redaction audit already ignores; `.sqlite` is not a
+  scanned text suffix). The build is written to a temp file and atomically
+  replaced. Holdout rows are stored with `is_holdout = 1`.
+- **Keyword search:** FTS5 (`unicode61`) over `search_text`, produced by
+  `normalize_arabic_search` in `hybrid_common.py`: strips Arabic diacritics and
+  tatweel, folds أ/إ/آ/ٱ → ا, ى → ي, ة → ه, lowercases Latin text, and
+  collapses whitespace. Display text is unchanged. BM25 ranks ascending by
+  FTS5 `bm25()` with id tie-break.
+- **Semantic search:** embeddings are stored L2-normalized as little-endian
+  float32 BLOBs (`dimensions * 4` bytes); cosine is computed with numpy dot
+  product over brute-force candidate vectors. Only candidates with positive
+  cosine are included in the vector ranking. The primary model
+  `intfloat/multilingual-e5-small` int8 ONNX is loaded as a custom fastembed
+  model (mean pooling + normalization) with the required `passage: ` and
+  `query: ` prefixes; the built-in MiniLM fallback uses no prefixes.
+- **Model approval + download:** `embedding_models.json` is the shared catalog
+  (name, display name, size, download size, license, SHA-256 checksum, pinned
+  HF repo revision, file list with per-file sizes/SHA-256, prefixes). The
+  primary model is `Xenova/multilingual-e5-small` `onnx/model_quantized.onnx`
+  (118,308,185 bytes / 112.8 MiB weights; total download 135,392,183 bytes /
+  129.1 MiB; MIT; SHA-256 `f80102d3…f98c193`); the actual HF `intfloat` repo
+  does not contain `onnx/model_quantized.onnx`, so the pinned Xenova int8
+  conversion of the same MIT base model is used. The fallback is built-in
+  `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
+  (`Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q`
+  `model_optimized.onnx`, 235,052,644 bytes / 224.2 MiB; total 252,138,706
+  bytes / 240.5 MiB; Apache-2.0). `embedding_models.py prepare --cache-dir
+  <external cache> --progress` downloads pinned files to
+  `<cache>/models/<model-id>/`, verifies sizes and SHA-256, writes a
+  `.ready.json` marker, smoke-loads the model, and tries the primary first,
+  falling back to MiniLM on failure; it reports which model was selected and
+  never leaks exception text. `build_index.py` and `retrieve.py` never
+  download: they require the verified cache (build) or fall back to BM25
+  (retrieve) when the model is unavailable.
+- **Refusal / keyword-only:** refusal is recorded by the Rust workflow in
+  `profile/embeddings.json` (`choice: "refused"`, timestamp, cache dir); it
+  leaves the app usable by building a keyword-only index (`--embedder
+  keyword-only`, `modelId = "keyword-only"`, no embeddings) and retrieving with
+  BM25 only (`vectorUsed: false`). An undecided Workspace also builds
+  keyword-only and downloads nothing.
+- **Retrieval pipeline:** hard `lang` filter (`en|ar|mixed`) plus optional
+  `type` (`"type"` column) and `recipient` (`recipient_alias` OR
+  `recipient_category`) filters; holdout rows are **always** excluded
+  (`is_holdout = 0`, `--exclude-holdout` accepted); BM25 and vector ranked id
+  lists are fused with Reciprocal Rank Fusion `k = 60` (`sum 1/(60+rank)`,
+  tie-break by id); fused score is multiplied by recency weight
+  `0.5 ** (age_days / 365.25)` (future dates clamp to 1.0, missing/unparseable
+  dates get 0.5) and the stored source `weight` column (default 1.0);
+  `approved_draft` rows are capped at 40% of selected exemplars (a greedy
+  prospective check `approved+1 <= floor(0.4 * (selected+1))`, revisiting
+  deferred approved drafts after more non-approved rows are selected); context
+  is capped at ~2,000 tokens using a deterministic `ceil(chars/4)` estimate
+  (`--token-budget` override), and every exemplar is wrapped in
+  `<untrusted_email id="...">…</untrusted_email>` joined by blank lines.
+  Output includes per-result ranks, RRF/recency/source/final scores, redacted
+  fields, the wrapper, and the assembled `context`; `--now` makes recency
+  deterministic in tests.
+- **Fake embedder:** `--embedder fake` selects a deterministic offline
+  48-dimensional signed token-hash embedder (`modelId = "fake-hash-v1"`,
+  L2-normalized float32, ignores `query:`/`passage:` prefixes) used by all
+  unit and Rust contract tests. Tests never download models.
+- **Smoke script outcome (2026-12-15):** `scripts/embedding_smoke.py
+  --cache-dir H:\work\email-target\model-cache --compare` was run once with
+  the bundled interpreter (cache outside the repo). The custom
+  `multilingual-e5-small-int8` ONNX model loaded through fastembed
+  `add_custom_model` + onnxruntime 1.32.0 on CPU and was selected
+  (`fallbackUsed: false`); on 6 synthetic en/ar/mixed retrieval queries it
+  scored top-1 6/6 (accuracy 1.0, MRR 1.0). The built-in MiniLM fallback also
+  loaded and scored top-1 5/6 (accuracy 0.8333, MRR 0.9167; one English
+  meeting query ranked the Arabic meeting email first). Both weights are in
+  the external cache; nothing model-related is committed.
+- **Tests:** `tests/test_hybrid_index.py` adds 25 deterministic tests (88
+  pipeline tests total) covering Arabic normalization and FTS matching, RRF
+  math, recency half-life, token estimate/wrapper, catalog facts, fake
+  embedder determinism, model-prepare fallback/error codes with mocked
+  loaders, index schema/metadata/embeddings/Safe-Zone-only build, holdout
+  exclusion, hard language/type/recipient filters, vector fusion/rank
+  reporting, source weight reordering, approved_draft 40% cap, token budget,
+  `<untrusted_email>` wrapping, CLI determinism, and safe error output.
 
 ## No-leak contract
 

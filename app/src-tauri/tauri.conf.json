@@ -29,6 +29,7 @@
     "targets": "all",
     "resources": {
       "../../pipeline/run_tests.py": "pipeline/run_tests.py",
+      "../../pipeline/embedding_models.json": "pipeline/embedding_models.json",
       "../../pipeline/scripts": "pipeline/scripts",
       "../../pipeline/tests": "pipeline/tests",
       "../../pipeline/vendor/python": "pipeline/vendor/python"

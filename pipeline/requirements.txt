@@ -22,6 +22,12 @@ mail-parser-reply==1.36  # import: mailparser_reply
 beautifulsoup4==4.15.0  # import: bs4
 python-dateutil==4.0.0  # import: dateutil
 
-# Later tickets add their wheels here, for example:
-#   numpy==2.3.4             # import: numpy
-#   fastembed==0.9.1         # import: fastembed
+# Active wheels (Stage 3 hybrid index/retrieval, ticket 09):
+# numpy (BSD-3-Clause): L2-normalized float32 embeddings + cosine similarity.
+# fastembed (Apache-2.0): local ONNX embedding runtime (e5-small int8 custom /
+#   paraphrase-multilingual-MiniLM-L12-v2 fallback; models download only after
+#   explicit user approval into a cache outside the repo).
+# onnxruntime (MIT): inference backend used by fastembed.
+numpy==2.3.4  # import: numpy
+fastembed==0.9.1  # import: fastembed
+onnxruntime==1.32.0  # import: onnxruntime
