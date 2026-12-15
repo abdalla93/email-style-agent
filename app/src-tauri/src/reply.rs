@@ -152,6 +152,22 @@ pub struct ReplyAnalysis {
 pub struct ReplyTypeInfo {
     pub id: String,
     pub label: String,
+    /// Canonical email-type taxonomy id reused by ticket 18 / email types
+    /// (`payment`, `scheduling`, `follow_up`, `request`, `acknowledgement`,
+    /// `general`). Keeps reply classification aligned with indexed type tags.
+    pub email_type: String,
+}
+
+/// Map a reply_* id to the canonical email-type taxonomy used by email_types.py.
+pub fn canonical_email_type_for_reply(reply_id: &str) -> &'static str {
+    match reply_id {
+        "reply_payment" => "payment",
+        "reply_schedule" => "scheduling",
+        "reply_followup" => "follow_up",
+        "reply_request" => "request",
+        "reply_acknowledgement" => "acknowledgement",
+        _ => "general",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -768,6 +784,7 @@ pub fn classify_reply_type(redacted_incoming: &str, analysis: &ReplyAnalysis) ->
     };
     ReplyTypeInfo {
         id: id.to_string(),
+        email_type: canonical_email_type_for_reply(id).to_string(),
         label: label.to_string(),
     }
 }
@@ -1355,18 +1372,16 @@ mod tests {
             ReplyLanguage::En,
         )
         .expect("parsed");
-        assert_eq!(
-            classify_reply_type("please confirm the invoice tomorrow", &analysis).id,
-            "reply_payment"
-        );
+        let payment = classify_reply_type("please confirm the invoice tomorrow", &analysis);
+        assert_eq!(payment.id, "reply_payment");
+        assert_eq!(payment.email_type, "payment");
         let schedule = parse_analysis_text(
             "Sender category: manager\nLanguage: en\nTone: neutral\nQuestions/requests:\n- meet at 3\nDeadlines:\n- none\nClarifying question: NONE",
             ReplyLanguage::En,
         )
         .expect("parsed");
-        assert_eq!(
-            classify_reply_type("can we schedule a meeting", &schedule).id,
-            "reply_schedule"
-        );
+        let scheduling = classify_reply_type("can we schedule a meeting", &schedule);
+        assert_eq!(scheduling.id, "reply_schedule");
+        assert_eq!(scheduling.email_type, "scheduling");
     }
 }

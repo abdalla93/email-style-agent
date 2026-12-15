@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import AnalysisScreen from "./AnalysisScreen";
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
+import EmailTypesScreen from "./EmailTypesScreen";
 import IndexScreen from "./IndexScreen";
 import MailSources from "./MailSources";
 import PilotReport from "./PilotReport";
@@ -166,6 +167,7 @@ function App() {
     | "index"
     | "analysis"
     | "recipients"
+    | "types"
     | "reply"
     | "diagnostics"
   >("settings");
@@ -328,6 +330,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "types" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "types" ? "page" : undefined}
+                onClick={() => setSection("types")}
+              >
+                Email types
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "reply" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "reply" ? "page" : undefined}
@@ -442,6 +456,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Recipients</h2>
                 <p>Finish Workspace setup before working with recipient categories.</p>
+              </div>
+            </section>
+          )
+        ) : section === "types" ? (
+          workspace?.setupComplete ? (
+            <EmailTypesScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="types-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Email types</h2>
+                <p>Finish Workspace setup before analyzing email types.</p>
               </div>
             </section>
           )

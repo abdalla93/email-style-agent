@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -13,7 +13,9 @@ Reply intake screen (paste/import/drop, local redaction to Private Zone inbox + 
 preview, injection warning, Composer analysis fields, optional clarifying question, reply type
 and tone-filtered exemplars), and the Stage 4 Analyze screen with deterministic stats dashboards
 (incl. Arabic script habits), thin-data warnings, a full/quick analysis action, and separate
-English/Arabic Style Profile viewers. Settings shows
+English/Arabic Style Profile viewers, plus the Email types screen (types × language × count ×
+Variations, weights summary, avoid phrases, verbatim signature templates, and optional Composer
+labeling). Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -55,10 +57,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (104 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze, Recipients)
+npm test                    # frontend Vitest UI tests (112 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze, Recipients, Email types)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (16 unit + 92 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 4 stats/Style Profiles, and Recipient Categories/people notes)
+cargo test                  # headless core/workflow-contract tests (16 unit + 96 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 4 stats/Style Profiles, Recipient Categories/people notes, and Email types/variations/weights/avoid/signatures)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -654,6 +656,83 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   tests (114) pass. A live desktop click-through was not
   performed in this session; the workflow seam, embedded interpreter, and UI
   are covered by tests.
+
+## Email types × variations + weights + avoid/signatures (ticket 12)
+
+- **Pipeline script:** `pipeline/scripts/email_types.py` (with deterministic
+  rules/seeds in `pipeline/scripts/email_types_common.py`) clusters Safe Zone
+  learning emails (`data/safe/emails_redacted.jsonl`; holdout/Private Zone raw
+  mail are never read for clustering) into canonical email types `payment`,
+  `scheduling`, `follow_up`, `request`, `acknowledgement`, `general` per
+  language bucket (`en`, `ar`, `mixed` strictly separate), with up to 3
+  Variations each (structural length/greeting/sign-off/question/list key;
+  rarer groups merged into the nearest kept variation). Writes
+  `profile/email_types/<type>_<lang>.md` with when-used, count/share %,
+  top-3 Variations (name, one-line description, share, skeleton, p10–p90
+  length range, 2–3 example ids), and `Thin: yes/no` at `<8` emails. Tone is
+  deterministic (`angry > urgent > friendly > neutral`). See
+  `pipeline/README.md` for the full `weights.json` schema and rules.
+- **Weights / avoid / signatures:** `profile/weights.json` (schema 1) is
+  initialized from observed Variation shares (`weight == observedShare`,
+  sums to 1 per type × language) with `defaults.minShare = 0.1`,
+  `smoothing = "laplace"`, `picks: 0`, and `recipientCategories: {}` ready for
+  Stage 8 learning updates. `profile/avoid_phrases.txt` is seeded with generic
+  AI-sounding English + Arabic openers/closers and removes any phrase found in
+  the user's Safe Zone learning mail (normalized match), listing removed ones in
+  state. `profile/signature_en.txt` / `signature_ar.txt` contain the most
+  frequent real closing block verbatim with placeholders kept
+  (`source: safe_zone`), or a locally redacted fallback from Private Zone
+  `identity_sources.json` (`source: private_redacted`); if none exists the file
+  is empty (`found: false`) — templates are never generated.
+- **Index tags + reply alignment:** `analyze` updates `data/safe/index.sqlite`
+  in place with canonical `type` + `tone` and applies the canonical
+  `profile/recipients_state.json` category map when present, otherwise
+  preserves existing `recipient_category`; `build_index.py` re-applies
+  `profile/email_types_state.json` `emailTags` on every rebuild so tags survive
+  rebuilds. Ticket 17 reply ids map to canonical types (`reply_payment →
+  payment`, `reply_schedule → scheduling`, `reply_followup → follow_up`,
+  `reply_request → request`, `reply_acknowledgement → acknowledgement`,
+  `reply_general → general`) and are exposed in state `replyTypeMap` plus
+  `ReplyTypeInfo.emailType` so ticket 18 can reuse the same canonical type
+  taxonomy.
+- **Workflow seam (`src-tauri/src/email_types.rs`):**
+  `get_email_types_snapshot` reads only Safe Zone profile/state files
+  (types/variations, weights summary, avoid phrases, signature templates,
+  reply map, Composer labels status); `run_email_types` verifies the bundle,
+  runs `email_types.py --action analyze`, then optionally (UI checkbox, default
+  off) calls the writer-only Composer once per language using the resolved
+  Analysis prompt template with only that language's deterministic Safe Zone
+  context and `<untrusted_email>`-wrapped redacted examples. Labels are
+  strictly validated (known type/variation ids, single-line length caps) and
+  applied via `apply-labels`; failures/invalid labels degrade to deterministic
+  labels with `composerLabels.status = "fallback"` and a safe note. Tauri
+  commands `get_email_types_snapshot` and `run_email_types` in `lib.rs` are
+  thin wrappers; `pipeline::verify_bundle` / `build.rs` now also require
+  `scripts/email_types.py` and `scripts/email_types_common.py`.
+- **UI:** new `src/EmailTypesScreen.tsx` (with `src/emailTypesApi.ts`,
+  `src/emailTypes.css`) adds the sidebar "Email types" entry via minimal
+  additive edits to `src/App.tsx` and `src/types.ts`: types × language ×
+  count × Variations table with thin badges, weights summary table, avoid
+  phrases list + removed list, signature template cards (RTL `dir="auto"`,
+  explicit never-generated empty message), reply-type alignment note,
+  Analyze/Re-analyze action with optional Composer labeling toggle, result
+  summary/fallback note, loading/empty/problem/load-error/request-error/failure
+  states.
+- **Tests:** pipeline `test_email_types.py` (12 tests; 126 pipeline tests
+  total), Rust `src-tauri/tests/email_types_contract.rs` (4 workflow-seam
+  tests through the real embedded interpreter, FakeComposer, synthetic
+  fixtures, and Private Zone sentinel leak guards: end-to-end files/weights/
+  avoid/signatures/index tags + rebuild retrieval; Composer labels apply and
+  failure/invalid fallback with per-language prompt separation; Private Zone
+  signature fallback redaction; error/corrupt-state/empty-snapshot states),
+  Vitest `src/EmailTypesScreen.test.tsx` (8 tests: table/variations/weights/
+  avoid/signatures, empty+analyze with Composer toggle, fallback result,
+  failure/request/busy states, load-error retry, problem/weights banners,
+  empty signature message, sidebar navigation; 112 Vitest tests total).
+  `npm run build`, `cargo test` (16 unit + 96 contract), and pipeline tests
+  (126) pass. A live desktop click-through and a live Composer labeling call
+  were not performed in this session; the workflow seam, embedded interpreter,
+  and UI are covered by tests with FakeComposer.
 
 ## Reply intake and analysis (ticket 17)
 

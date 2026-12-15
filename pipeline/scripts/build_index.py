@@ -53,6 +53,7 @@ META_REL = "data/safe/stats/index_meta.json"
 LEARNING_REL = "data/safe/emails_redacted.jsonl"
 HOLDOUT_REL = "data/safe/holdout_redacted.jsonl"
 RECIPIENTS_STATE_REL = "profile/recipients_state.json"
+EMAIL_TYPES_STATE_REL = "profile/email_types_state.json"
 SCHEMA_VERSION = 1
 EMBED_BATCH_SIZE = 16
 
@@ -175,10 +176,41 @@ def _load_category_map(workspace: Path) -> dict[str, str]:
     return mapping
 
 
+def _load_email_tags(workspace: Path) -> dict[str, dict[str, str | None]]:
+    """Read canonical type/tone tags from profile/email_types_state.json.
+
+    The state file is Safe Zone data (ids + type/tone tags only). Missing or
+    unreadable state simply yields no overrides so existing callers/tests keep
+    working with record-level fields.
+    """
+    path = workspace / EMAIL_TYPES_STATE_REL
+    if not path.is_file():
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(state, dict):
+        return {}
+    raw_tags = state.get("emailTags")
+    if not isinstance(raw_tags, dict):
+        return {}
+    tags: dict[str, dict[str, str | None]] = {}
+    for record_id, entry in raw_tags.items():
+        if not isinstance(record_id, str) or not isinstance(entry, dict):
+            continue
+        tags[record_id] = {
+            "type": _optional_text(entry.get("type")),
+            "tone": _optional_text(entry.get("tone")),
+        }
+    return tags
+
+
 def _normalize_record(
     record: dict[str, Any],
     is_holdout: int,
     category_map: dict[str, str] | None = None,
+    email_tags: dict[str, dict[str, str | None]] | None = None,
 ) -> dict[str, Any]:
     lang = str(
         record.get("language") or record.get("lang") or "unknown"
@@ -191,6 +223,13 @@ def _normalize_record(
     if category_map and recipient_alias and recipient_alias in category_map:
         recipient_category = category_map[recipient_alias]
     tone = _optional_text(record.get("tone"))
+    record_id = str(record.get("id") or "").strip()
+    tag = (email_tags or {}).get(record_id)
+    if tag:
+        if tag.get("type"):
+            email_type = tag["type"]
+        if tag.get("tone"):
+            tone = tag["tone"]
     date = _optional_text(record.get("date"))
     source = _optional_text(record.get("source")) or "email"
     raw_weight = record.get("weight", 1.0)
@@ -318,8 +357,9 @@ def build_index(
     built_at = now_dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     category_map = _load_category_map(workspace)
+    email_tags = _load_email_tags(workspace)
     rows = [
-        _normalize_record(record, holdout, category_map)
+        _normalize_record(record, holdout, category_map, email_tags)
         for record, holdout in raw_rows
     ]
     learning_count = sum(1 for row in rows if row["is_holdout"] == 0)

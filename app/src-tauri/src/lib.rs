@@ -2,6 +2,7 @@ pub mod analysis;
 pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
+pub mod email_types;
 pub mod free_model;
 pub mod index;
 pub mod nim;
@@ -973,6 +974,66 @@ async fn assign_recipient_category(
     }
 }
 
+fn email_types_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before analyzing email types.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before analyzing email types.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Email types snapshot (types × language × counts ×
+/// Variations, weights summary, avoid phrases, signature templates). Reads
+/// Safe Zone profile files only.
+#[tauri::command]
+fn get_email_types_snapshot(app: tauri::AppHandle) -> Result<email_types::EmailTypesSnapshot, String> {
+    let workspace = email_types_workspace_from_app(&app)?;
+    Ok(email_types::get_email_types_snapshot(&workspace))
+}
+
+/// Thin Tauri adapter: cluster email types/variations, write type files,
+/// initialize weights, seed avoid phrases minus used, extract signatures, tag
+/// the index, and optionally refine labels with the writer-only Composer.
+#[tauri::command]
+async fn run_email_types(
+    app: tauri::AppHandle,
+    use_composer: Option<bool>,
+) -> email_types::EmailTypesOutcome {
+    let workspace = match email_types_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return email_types::failure_with_message(
+                email_types::EmailTypesErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let use_composer = use_composer.unwrap_or(false);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let composer = OpenCodeComposer::default();
+        email_types::run_email_types(&composer, &paths, &workspace, use_composer, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => email_types::unexpected_failure(),
+    }
+}
+
 /// Thin Tauri adapter: load the last saved redacted reply intake state.
 #[tauri::command]
 fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
@@ -1063,6 +1124,8 @@ pub fn run() {
             confirm_recipient_category,
             rename_recipient_category,
             assign_recipient_category,
+            get_email_types_snapshot,
+            run_email_types,
             get_reply_intake,
             submit_reply
         ])

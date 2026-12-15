@@ -27,6 +27,8 @@ pipeline/
 │   ├── build_index.py        # Stage 3: Safe Zone -> data/safe/index.sqlite (FTS5 + embeddings)
 │   ├── retrieve.py           # Stage 3: hybrid retrieval, filters, RRF, cap, budget, <untrusted_email>
 │   ├── stats.py              # Stage 4: deterministic aggregates, Arabic script habits, thin flags, stratified samples
+│   ├── email_types_common.py # Stage 4: canonical email types/variations/tone rules, reply-type map, avoid seeds
+│   ├── email_types.py        # Stage 4: types × variations files, weights, avoid phrases, signatures, index tags
 │   ├── recipient_common.py   # Stage 4: shared category inference/domain-type/style/pattern helpers
 │   ├── recipients.py         # Stage 4: recipient category inference, state, recipients.md, index tags
 │   ├── people.py             # Stage 4: per-Recipient-Alias people notes (local identity resolution only)
@@ -50,6 +52,7 @@ pipeline/
 │   ├── test_full_run.py           # full run/holdout determinism/name-add re-run/no-leak tests
 │   ├── test_hybrid_index.py       # Arabic normalization, RRF math, filters, cap, budget, wrapping, fake embedder
 │   ├── test_stats.py              # Stage 4 aggregates, Arabic habits, thin noise, seeded stratified sampling
+│   ├── test_email_types.py        # Stage 4 email types/variations, thin <8, weights, avoid seeding, signatures, index tags
 │   ├── test_recipients.py         # Stage 4 recipient categories, confirm/rename, index tags, people notes, no-leak
 
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
@@ -425,6 +428,128 @@ pipeline\vendor\python\python.exe pipeline\scripts\stats.py `
   thin thresholds at 39/40/149/150, seeded stratified sampling determinism/coverage/
   language separation/quick provisional mode, aggregate-only/no-private-leak checks, and
   safe error output.
+
+## Stage 4 email types × variations + weights + avoid/signatures (ticket 12)
+
+`scripts/email_types.py` (with shared deterministic rules in
+`scripts/email_types_common.py`) clusters **Safe Zone learning** emails
+(`data/safe/emails_redacted.jsonl`; holdout and Private Zone raw mail are never
+read for clustering) into canonical email types and up to three Variations per
+type × language (`en`, `ar`, and `mixed` are always separate buckets — never
+mixed):
+
+```powershell
+pipeline\vendor\python\python.exe pipeline\scripts\email_types.py `
+  --workspace <Workspace> --action analyze --now 2026-12-15T00:00:00Z
+
+# Apply validated Composer labels (or record a deterministic fallback):
+pipeline\vendor\python\python.exe pipeline\scripts\email_types.py `
+  --workspace <Workspace> --action apply-labels `
+  --labels-file <json> --composer-status applied --calls 2 --now 2026-12-15T00:00:00Z
+```
+
+- **Canonical types + reply alignment:** `payment` (Payment / invoice),
+  `scheduling` (Scheduling / meeting), `follow_up` (Follow-up / status),
+  `request` (Request / information), `acknowledgement` (Acknowledgement /
+  thanks), and `general` (fallback). Classification is deterministic keyword
+  scoring with fixed priority `payment > scheduling > follow_up > request >
+  acknowledgement > general`, mirroring `reply.rs`; tone is deterministic
+  `angry > urgent > friendly > neutral`. Ticket 17 reply ids map to canonical
+  types as `reply_payment → payment`, `reply_schedule → scheduling`,
+  `reply_followup → follow_up`, `reply_request → request`,
+  `reply_acknowledgement → acknowledgement`, `reply_general → general`. The map
+  is stored as `replyTypeMap` in state and returned by the pipeline; Rust
+  `ReplyTypeInfo` also carries `emailType` so ticket 18 can reuse the same
+  canonical type tags (`--type payment`, etc.) consistently.
+- **Variations:** each type × language groups emails by deterministic
+  structural features (length bucket short <40 / medium <150 / long,
+  greeting kind, sign-off kind, question present, bulleted list) and keeps the
+  top 3 groups by count; rarer groups merge into the nearest kept group by
+  feature distance so shares always sum to 1. Each variation has a stable id
+  `<type>__<lang>__<length>-<greeting>-<signoff>-<q|s>-<list|prose>`, a
+  deterministic name/description, a skeleton (greeting pattern → body shape →
+  sign-off pattern), p10–p90 word range, and 2–3 example ids (closest to the
+  median length; fewer when the cluster is smaller).
+- **Type files:** for each type × language `profile/email_types/<type>_<lang>.md`
+  contains when the user uses it, count/share % of that language, top-3
+  Variations (name, one-line description, share, skeleton, p10–p90 length
+  range, example ids), and `Thin: yes/no` at `<8` emails.
+- **Weights schema (`profile/weights.json`, schema 1):** initialized from
+  observed Variation shares and ready for later learning updates:
+
+  ```json
+  {
+    "schema": 1,
+    "updatedAt": "2026-12-15T00:00:00Z",
+    "source": "observed_shares",
+    "defaults": {
+      "minShare": 0.1,
+      "smoothing": "laplace",
+      "updateRule": "Pick: raise the chosen Variation weight (Laplace-smoothed), lower the others, never below minShare; keep recipientCategories overrides per category."
+    },
+    "types": {
+      "<type>": {
+        "<lang>": {
+          "totalEmails": 8,
+          "variations": {
+            "<variationId>": {
+              "name": "...",
+              "weight": 0.625,
+              "observedShare": 0.625,
+              "count": 5,
+              "picks": 0,
+              "recipientCategories": {}
+            }
+          }
+        }
+      }
+    }
+  }
+  ```
+
+  `weight` initially equals `observedShare` and sums to 1 per type × language;
+  `picks` and `recipientCategories` are reserved for Stage 8 learning updates
+  (raise chosen variation, lower others, never below `defaults.minShare`).
+- **Index tagging + rebuilds:** `analyze` updates existing
+  `data/safe/index.sqlite` rows in place with canonical `type` and `tone`,
+  applying the canonical `profile/recipients_state.json` category map when
+  available and otherwise preserving existing `recipient_category` tags.
+  `build_index.py` reads `profile/email_types_state.json` `emailTags` on every
+  rebuild, so type/tone tags (and recipient categories) survive rebuilds.
+  Holdout rows are not clustered or tagged.
+- **Avoid phrases (`profile/avoid_phrases.txt`):** one phrase per line, seeded
+  with generic AI-sounding English and Arabic openers/closers (see
+  `AVOID_PHRASES` in `email_types_common.py`). Any phrase the user demonstrably
+  uses in Safe Zone learning mail (normalized case/diacritics/whitespace
+  substring match, at least one occurrence) is removed; extra existing lines
+  are preserved unless used. Removed phrases are listed in state
+  `avoidPhrases.removed`.
+- **Signature templates (`profile/signature_en.txt` / `signature_ar.txt`):**
+  extracted verbatim from the user's most frequent real closing block
+  (sign-off line + signature lines) per language; placeholders such as
+  `<ME>`/`<ORG_1>` are kept unchanged (`source: "safe_zone"`). When the
+  redacted dataset has no signature lines, the script falls back locally to
+  Private Zone `identity_sources.json` `signature_lines`, redacting each line
+  with the existing `redact.py` context/placeholders before writing
+  (`source: "private_redacted"`). When no real signature exists the file is
+  empty and `found: false` — templates are never generated. Raw Private Zone
+  values are never printed, written to Safe Zone/profile artifacts, or echoed.
+- **Optional Composer labeling:** the Rust workflow
+  (`src-tauri/src/email_types.rs`) runs `analyze`, then (only when requested)
+  one writer-only Composer call per language using the resolved Analysis
+  prompt template with that language's deterministic Safe Zone context and
+  `<untrusted_email>`-wrapped redacted examples only. Returned labels are
+  strictly validated (known type/variation ids, single-line length limits) and
+  applied via `apply-labels` (`composerLabels.status = "applied"`); Composer
+  failures or invalid labels leave deterministic labels in place and record
+  `status = "fallback"` with a safe note. FakeComposer is used in all tests.
+- **Tests:** `tests/test_email_types.py` adds 12 synthetic-fixture tests
+  (126 pipeline tests total) covering per-language clustering, top-3
+  variation merging, thin flags at 7 vs 8 emails, weights schema/shares,
+  avoid seeding minus used (case/diacritics/whitespace), verbatim signature
+  templates + Private Zone redaction fallback + never-generated empties,
+  index tagging/rebuild survival/preserved categories, label apply/reject,
+  holdout exclusion, error states, and sentinel no-leak checks.
 
 ## Stage 4 recipient categories + people notes (ticket 11)
 
