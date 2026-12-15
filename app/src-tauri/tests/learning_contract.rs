@@ -900,6 +900,15 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
         "2026-12-15T12:02:00Z",
     );
     let final_result = completed(final_outcome);
+    let wire = serde_json::to_value(&final_result).expect("learning result wire json");
+    assert!(
+        wire.get("final")
+            .and_then(|value| value.get("finalId"))
+            .and_then(|value| value.as_str())
+            .is_some(),
+        "frontend contract expects the Final result under `final`"
+    );
+    assert!(wire.get("finalResult").is_none());
     assert_eq!(composer.call_count(), composer_calls_after_generate);
     assert_eq!(final_result.action, "final");
     assert!(!final_result.summary.contains('\n'));

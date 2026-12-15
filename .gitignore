@@ -6,7 +6,7 @@ target/
 *.pdb
 
 # Portable build outputs / local model caches (never commit binaries or models)
-portable/
+/portable/
 model-cache/
 email-portable/
 

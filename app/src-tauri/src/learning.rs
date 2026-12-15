@@ -375,7 +375,7 @@ pub struct LearningResult {
     pub lesson: Option<LearningLessonView>,
     #[serde(default)]
     pub edit: Option<LearningEditResult>,
-    #[serde(default)]
+    #[serde(rename = "final", default)]
     pub final_result: Option<LearningFinalResult>,
 }
 
@@ -391,7 +391,7 @@ fn parse_learning_result(value: Value) -> Result<LearningResult, ()> {
             let parsed: LearningFinalResult =
                 serde_json::from_value(final_value).map_err(|_| ())?;
             let wrapped = serde_json::to_value(parsed).map_err(|_| ())?;
-            object.insert("finalResult".to_string(), wrapped);
+            object.insert("final".to_string(), wrapped);
         }
     }
     serde_json::from_value(Value::Object(object)).map_err(|_| ())
