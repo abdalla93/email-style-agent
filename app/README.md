@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -8,7 +8,10 @@ parse/redaction pilot with a "Run pilot" action and safe pilot report, the nativ
 review + Checkpoint 1 approval/full run (side-by-side viewer, unknown-name candidates with
 add-name re-run, approval gate, seeded ~10% thread holdout), and the Stage 3 hybrid index
 screen with explicit embedding-model approval, index build progress/result, and a retrieval
-test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context). Settings shows
+test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context), plus the
+Reply intake screen (paste/import/drop, local redaction to Private Zone inbox + redacted
+preview, injection warning, Composer analysis fields, optional clarifying question, reply type
+and tone-filtered exemplars). Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -50,10 +53,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (81 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index)
+npm test                    # frontend Vitest UI tests (87 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (12 unit + 79 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, and hybrid index/retrieval)
+cargo test                  # headless core/workflow-contract tests (16 unit + 85 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, and reply intake)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -570,6 +573,52 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   e5-small int8 model loaded and was selected (no fallback), scoring 6/6 top-1 (MRR 1.0) on
   synthetic en/ar/mixed queries; the built-in MiniLM fallback loaded and scored 5/6 top-1
   (MRR 0.9167). Tiny synthetic query set — indicative only.
+
+## Reply intake and analysis (ticket 17)
+
+- **Pipeline script:** `pipeline/scripts/redact_incoming.py` reads
+  `data/private/inbox/incoming.txt` (Private Zone), sanitizes (shared
+  `parse.py` decoding/invisible-bidi stripping/visible HTML/`.eml` body
+  extraction), injection-scans, redacts through the shared `redact.py`
+  context/registry so placeholders stay consistent with the Private Zone
+  `data/private/maps/placeholder_map.json`, audits the preview (non-zero hits
+  blocks output with `audit_hits`), and prints one safe JSON line with only the
+  redacted `<untrusted_email id="incoming">`-wrapped preview, a one-line
+  injection warning when flagged, and aggregate counts/paths. Raw incoming text
+  is never printed or stored in the Safe Zone.
+- **Rust workflow seam (`src-tauri/src/reply.rs`):** `submit_reply` handles
+  empty/whitespace input with zero Composer calls and leaves the inbox
+  untouched. Otherwise it writes raw text ONLY to
+  `data/private/inbox/incoming.txt`, runs `redact_incoming.py`, builds the
+  writer-only analysis prompt from the redacted wrapped preview only, calls the
+  Composer (FakeComposer in tests), parses the returned 2-3 line analysis into
+  sender category, language, tone (`friendly|neutral|angry|urgent`), every
+  question/request, every deadline, and an optional single clarifying question
+  (only when present; `NONE` variants are skipped), classifies the reply type
+  deterministically, retrieves same-language exemplars using the incoming tone
+  and reply type via `retrieve.py` (fake embedder in tests; missing index is
+  handled gracefully as `no_index` and never mixes languages), and persists
+  only redacted intake state at `data/safe/reply/intake.json` for ticket 18.
+  Thin Tauri commands `submit_reply` and `get_reply_intake` wrap the workflow;
+  `pipeline::verify_bundle` also requires `scripts/redact_incoming.py`.
+- **UI:** new `src/ReplyScreen.tsx` (with `src/replyApi.ts`,
+  `src/incomingFile.ts`, `src/reply.css`) adds the sidebar Reply entry via
+  minimal additive edits to `src/App.tsx` and `src/types.ts`: paste textarea,
+  drop zone, `.txt`/`.eml` file import behind the testable `IncomingFileAdapter`,
+  loading/empty/error states, redacted preview with injection warning, analysis
+  card fields with clarifying question when present, reply type and exemplar
+  cards, and missing-index notice.
+- **Tests:** Python `pipeline/tests/test_reply_intake.py` (10 synthetic tests;
+  99 pipeline tests total), Rust `src-tauri/tests/reply_intake_contract.rs`
+  (6 workflow-seam contract tests using temp Workspaces, the real embedded
+  interpreter, FakeComposer, and fake embedder mode: captured prompts contain
+  no raw sentinels, empty input makes zero Composer calls, analysis fields and
+  clarifying-question rule parsed, reply type/tone/language retrieval never
+  mixes languages, missing index graceful, errors clear), and Vitest
+  `src/ReplyScreen.test.tsx` (6 UI tests: loading/preview/warning/analysis/
+  clarifying/exemplars, clear analysis + no-index, empty/server-empty,
+  failure/request errors, file import/drop adapter errors, mount loading/load
+  error/sidebar navigation; 87 UI tests total).
 
 ## Notes
 

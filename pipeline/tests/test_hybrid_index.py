@@ -754,6 +754,57 @@ class RetrievalTests(unittest.TestCase):
                 ["em_en_invoice"],
             )
 
+    def test_tone_filter_is_optional_and_enforced_when_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = make_workspace(Path(tmp))
+            write_datasets(
+                workspace,
+                [
+                    make_record(
+                        "em_tone_urgent",
+                        "Synthetic urgent invoice summary request.",
+                        tone="urgent",
+                    ),
+                    make_record(
+                        "em_tone_friendly",
+                        "Synthetic friendly invoice summary hello.",
+                        tone="friendly",
+                    ),
+                    make_record("em_tone_none", "Synthetic invoice without tone."),
+                ],
+            )
+            build = build_cli(workspace)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            urgent = retrieve_cli(
+                workspace,
+                "--query",
+                "synthetic invoice summary",
+                "--tone",
+                "urgent",
+                "--k",
+                "10",
+            )
+            self.assertEqual(urgent.returncode, 0, urgent.stderr)
+            payload = parse_json_output(urgent)
+            self.assertEqual(payload["filters"]["tone"], "urgent")
+            self.assertEqual(
+                [row["id"] for row in payload["results"]],
+                ["em_tone_urgent"],
+            )
+            no_tone = retrieve_cli(
+                workspace,
+                "--query",
+                "synthetic invoice summary",
+                "--k",
+                "10",
+            )
+            self.assertEqual(no_tone.returncode, 0, no_tone.stderr)
+            ids = [row["id"] for row in parse_json_output(no_tone)["results"]]
+            self.assertEqual(
+                set(ids),
+                {"em_tone_urgent", "em_tone_friendly", "em_tone_none"},
+            )
+
     def test_vector_fusion_uses_rrf_and_reports_ranks_and_weights(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = make_workspace(Path(tmp))
