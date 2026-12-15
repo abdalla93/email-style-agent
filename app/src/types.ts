@@ -1088,6 +1088,7 @@ export interface ReplyAnalysis {
 export interface ReplyTypeInfo {
   id: string;
   label: string;
+  emailType?: string;
 }
 
 export interface ReplyExemplar {
@@ -1247,3 +1248,131 @@ export interface RecipientsFailure {
 export type RecipientsOutcome =
   | { status: "updated"; snapshot: RecipientsSnapshot }
   | ({ status: "failure" } & RecipientsFailure);
+
+export interface EmailTypeVariationView {
+  id: string;
+  name: string;
+  description: string;
+  share: number;
+  count: number;
+  skeleton: string;
+  lengthP10: number;
+  lengthP90: number;
+  exampleIds: string[];
+}
+
+export interface EmailTypeLanguageView {
+  language: string;
+  count: number;
+  share: number;
+  thin: boolean;
+  whenUsed: string;
+  markdownPath: string;
+  variations: EmailTypeVariationView[];
+}
+
+export interface EmailTypeView {
+  id: string;
+  label: string;
+  languages: Record<string, EmailTypeLanguageView>;
+}
+
+export interface WeightEntryView {
+  typeId: string;
+  language: string;
+  variationId: string;
+  name: string;
+  weight: number;
+  observedShare: number;
+  count: number;
+  picks: number;
+}
+
+export interface WeightsSummaryView {
+  path: string;
+  hasFile: boolean;
+  schema: number;
+  updatedAt: string | null;
+  minShare: number;
+  smoothing: string;
+  entries: WeightEntryView[];
+  problem: string | null;
+}
+
+export interface AvoidPhrasesView {
+  path: string;
+  phrases: string[];
+  removed: string[];
+  count: number;
+}
+
+export interface SignatureView {
+  language: string;
+  path: string;
+  found: boolean;
+  template: string;
+  count: number;
+  source: string;
+}
+
+export interface ComposerLabelsView {
+  status: string;
+  calls: number;
+  note: string | null;
+}
+
+export interface EmailTypesSnapshot {
+  workspacePath: string;
+  hasState: boolean;
+  statePath: string;
+  weightsPath: string;
+  avoidPhrasesPath: string;
+  generatedAt: string | null;
+  updatedAt: string | null;
+  problem: string | null;
+  thinBelowEmails: number;
+  totalEmails: number;
+  languages: Record<string, number>;
+  types: EmailTypeView[];
+  typeFiles: string[];
+  weights: WeightsSummaryView;
+  avoidPhrases: AvoidPhrasesView;
+  signatures: Record<string, SignatureView>;
+  replyTypeMap: Record<string, string>;
+  composerLabels: ComposerLabelsView;
+}
+
+export interface EmailTypesResult {
+  generatedAt: string;
+  updatedAt: string;
+  composerCalls: number;
+  labelsStatus: string;
+  typesCount: number;
+  typeFiles: string[];
+  indexUpdated: number;
+  composerNote: string | null;
+}
+
+export type EmailTypesErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "state_missing"
+  | "state_invalid"
+  | "invalid_labels"
+  | "prompt_invalid"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface EmailTypesFailure {
+  code: EmailTypesErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type EmailTypesOutcome =
+  | { status: "analyzed"; result: EmailTypesResult; snapshot: EmailTypesSnapshot }
+  | ({ status: "failure" } & EmailTypesFailure);

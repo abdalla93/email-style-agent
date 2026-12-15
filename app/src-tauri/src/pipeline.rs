@@ -36,6 +36,8 @@ pub const EMBEDDING_MODELS_SCRIPT_REL: &str = "scripts/embedding_models.py";
 pub const BUILD_INDEX_SCRIPT_REL: &str = "scripts/build_index.py";
 pub const RETRIEVE_SCRIPT_REL: &str = "scripts/retrieve.py";
 pub const STATS_SCRIPT_REL: &str = "scripts/stats.py";
+pub const EMAIL_TYPES_SCRIPT_REL: &str = "scripts/email_types.py";
+pub const EMAIL_TYPES_COMMON_SCRIPT_REL: &str = "scripts/email_types_common.py";
 pub const RECIPIENTS_SCRIPT_REL: &str = "scripts/recipients.py";
 pub const PEOPLE_SCRIPT_REL: &str = "scripts/people.py";
 pub const RECIPIENT_COMMON_SCRIPT_REL: &str = "scripts/recipient_common.py";
@@ -170,6 +172,10 @@ impl PipelinePaths {
 
     pub fn stats_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("stats.py")
+    }
+
+    pub fn email_types_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("email_types.py")
     }
 
     pub fn recipients_script(&self) -> PathBuf {
@@ -482,6 +488,8 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         BUILD_INDEX_SCRIPT_REL,
         RETRIEVE_SCRIPT_REL,
         STATS_SCRIPT_REL,
+        EMAIL_TYPES_SCRIPT_REL,
+        EMAIL_TYPES_COMMON_SCRIPT_REL,
         RECIPIENTS_SCRIPT_REL,
         PEOPLE_SCRIPT_REL,
         RECIPIENT_COMMON_SCRIPT_REL,
