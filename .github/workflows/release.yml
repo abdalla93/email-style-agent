@@ -13,6 +13,11 @@ concurrency:
   group: portable-release-latest
   cancel-in-progress: false
 
+env:
+  RELEASE_TAG: latest
+  RELEASE_TITLE: Email Style Agent — Windows portable (latest)
+  RELEASE_ASSET_NAME: email-style-agent-portable-win-x64.zip
+
 jobs:
   release:
     name: Verify, build, smoke-test, and publish latest
@@ -96,7 +101,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $releaseRoot = $env:RELEASE_ROOT
           $dest = Join-Path $releaseRoot "email-style-agent-portable"
-          $zip = Join-Path $releaseRoot "email-style-agent-portable-win-x64.zip"
+          $zip = Join-Path $releaseRoot $env:RELEASE_ASSET_NAME
           if (Test-Path -LiteralPath $releaseRoot) { Remove-Item -LiteralPath $releaseRoot -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
 
@@ -137,7 +142,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $releaseRoot = $env:RELEASE_ROOT
-          $zip = Join-Path $releaseRoot "email-style-agent-portable-win-x64.zip"
+          $zip = Join-Path $releaseRoot $env:RELEASE_ASSET_NAME
           $extractRoot = Join-Path $releaseRoot "extract"
           if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) { throw "Portable zip not found: $zip" }
           if (Test-Path -LiteralPath $extractRoot) { Remove-Item -LiteralPath $extractRoot -Recurse -Force }
@@ -192,9 +197,12 @@ jobs:
           SMOKE_PASSED: ${{ steps.smoke.outputs.passed }}
         run: |
           $ErrorActionPreference = "Stop"
-          $tag = "latest"
-          $assetName = "email-style-agent-portable-win-x64.zip"
-          $title = "Email Style Agent — Windows portable (latest)"
+          $tag = $env:RELEASE_TAG
+          $assetName = $env:RELEASE_ASSET_NAME
+          $title = $env:RELEASE_TITLE
+          if ([string]::IsNullOrWhiteSpace($tag) -or [string]::IsNullOrWhiteSpace($assetName) -or [string]::IsNullOrWhiteSpace($title)) {
+            throw "Release identity environment variables (RELEASE_TAG, RELEASE_ASSET_NAME, RELEASE_TITLE) must be set"
+          }
           $releaseRoot = $env:RELEASE_ROOT
           $zipPath = Join-Path $releaseRoot $assetName
           $portableRoot = Join-Path (Join-Path $releaseRoot "extract") "email-style-agent-portable"
@@ -239,7 +247,7 @@ jobs:
 
           $notesPath = Join-Path $releaseRoot "release-notes.md"
           $notesLines = @(
-            "# Email Style Agent — Windows portable (latest)"
+            "# $title"
             ""
             "- Source commit: $sourceSha"
             "- Build (UTC): $builtUtc"
@@ -272,24 +280,24 @@ jobs:
           $previousErrorAction = $ErrorActionPreference
           $ErrorActionPreference = "Continue"
           try {
-            $tagOutput = & git tag -f latest $sourceSha 2>&1
+            $tagOutput = & git tag -f $tag $sourceSha 2>&1
             $tagCode = $LASTEXITCODE
           } finally {
             $ErrorActionPreference = $previousErrorAction
           }
           if ($tagCode -ne 0) {
             $tagText = (($tagOutput | ForEach-Object { "$_" }) -join "`n")
-            throw "git tag -f latest $sourceSha failed with exit code $tagCode`n$tagText"
+            throw "git tag -f $tag $sourceSha failed with exit code $tagCode`n$tagText"
           }
           $previousErrorAction = $ErrorActionPreference
           $ErrorActionPreference = "Continue"
           try {
-            $pushOutput = & git push --force origin refs/tags/latest 2>&1
+            $pushOutput = & git push --force origin "refs/tags/$tag" 2>&1
             $pushCode = $LASTEXITCODE
           } finally {
             $ErrorActionPreference = $previousErrorAction
           }
           $pushText = (($pushOutput | ForEach-Object { "$_" }) -join "`n")
-          if ($pushCode -ne 0) { throw "git push --force origin refs/tags/latest failed with exit code $pushCode`n$pushText" }
+          if ($pushCode -ne 0) { throw "git push --force origin refs/tags/$tag failed with exit code $pushCode`n$pushText" }
           Write-Host $pushText
           Write-Host "Published release '$tag' from commit $sourceSha"

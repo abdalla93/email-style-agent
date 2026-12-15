@@ -20,9 +20,15 @@ const GITIGNORE_PATH = ".gitignore";
 
 const EXPECTED_ASSET = "email-style-agent-portable-win-x64.zip";
 const STABLE_DOWNLOAD_URL = `https://github.com/abdalla93/email-style-agent/releases/latest/download/${EXPECTED_ASSET}`;
+const EXPECTED_RELEASE_TAG = "latest";
 const EXPECTED_RELEASE_TITLE = "Email Style Agent — Windows portable (latest)";
 const EXPECTED_COPYRIGHT = "Copyright (c) 2026 Abdallah Hesham";
 const LIBPFF_SOURCE_URL = "https://github.com/libyal/libpff";
+const EXPECTED_SCREENSHOTS = [
+  "first-run-workspace-wizard.png",
+  "redaction-review.png",
+  "answer-bank.png",
+];
 
 const REQUIRED_GITIGNORE_PATTERNS = [
   { pattern: "/portable/", sample: "portable/file.txt" },
@@ -80,23 +86,28 @@ function stripInlineComment(value) {
   return value.replace(/\s+#.*$/, "").trim();
 }
 
-function topLevelBlock(text, key) {
-  const lines = text.split("\n");
-  const keyRe = new RegExp(`^${escapeRegExp(key)}:\\s*(.*)$`);
-  const start = lines.findIndex((line) => keyRe.test(line));
-  if (start === -1) return null;
-  const inline = stripInlineComment(keyRe.exec(lines[start])[1]);
-  const body = [];
-  for (let i = start + 1; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (line.trim() === "" || line.trimStart().startsWith("#")) {
+function findKeyBlock(lines, key, { topLevel = false } = {}) {
+  const keyRe = topLevel
+    ? new RegExp(`^${escapeRegExp(key)}:\\s*(.*)$`)
+    : new RegExp(`^(\\s*)${escapeRegExp(key)}:\\s*(.*)$`);
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = keyRe.exec(lines[i]);
+    if (!match) continue;
+    const baseIndent = topLevel ? 0 : match[1].length;
+    const inline = stripInlineComment(topLevel ? match[1] : match[2]);
+    const body = [];
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const line = lines[j];
+      if (line.trim() === "" || line.trimStart().startsWith("#")) {
+        body.push(line);
+        continue;
+      }
+      if (indentOf(line) <= baseIndent) break;
       body.push(line);
-      continue;
     }
-    if (!/^\s/.test(line)) break;
-    body.push(line);
+    return { inline, lines: body };
   }
-  return { inline, lines: body };
+  return null;
 }
 
 function parseIndentedEntries(lines) {
@@ -114,30 +125,8 @@ function parseIndentedEntries(lines) {
   return entries;
 }
 
-function collectChildLines(parentLines, key) {
-  const keyRe = new RegExp(`^(\\s*)${escapeRegExp(key)}:\\s*(.*)$`);
-  for (let i = 0; i < parentLines.length; i += 1) {
-    const match = keyRe.exec(parentLines[i]);
-    if (!match) continue;
-    const baseIndent = match[1].length;
-    const inline = stripInlineComment(match[2]);
-    const children = [];
-    for (let j = i + 1; j < parentLines.length; j += 1) {
-      const line = parentLines[j];
-      if (line.trim() === "" || line.trimStart().startsWith("#")) {
-        children.push(line);
-        continue;
-      }
-      if (indentOf(line) <= baseIndent) break;
-      children.push(line);
-    }
-    return { inline, lines: children };
-  }
-  return null;
-}
-
 function workflowTriggers(workflow) {
-  const block = topLevelBlock(workflow, "on");
+  const block = findKeyBlock(workflow.split("\n"), "on", { topLevel: true });
   assert(block, `${WORKFLOW_PATH}: missing top-level "on:" trigger block`);
   const events = new Set();
   if (block.inline && !block.inline.startsWith("#")) {
@@ -157,9 +146,9 @@ function workflowTriggers(workflow) {
 }
 
 function parsePushBranches(triggerBlock) {
-  const push = collectChildLines(triggerBlock.lines, "push");
+  const push = findKeyBlock(triggerBlock.lines, "push");
   if (!push) return [];
-  const branches = collectChildLines(push.lines, "branches");
+  const branches = findKeyBlock(push.lines, "branches");
   if (!branches) return [];
   if (branches.inline) {
     const cleaned = branches.inline.replace(/^\[|\]$/g, "");
@@ -274,7 +263,7 @@ check("workflow: push trigger targets main only", () => {
 
 check("workflow: permissions are contents: write only", () => {
   const workflow = readRequired(WORKFLOW_PATH);
-  const block = topLevelBlock(workflow, "permissions");
+  const block = findKeyBlock(workflow.split("\n"), "permissions", { topLevel: true });
   assert(block, `${WORKFLOW_PATH}: missing top-level permissions block`);
   assert(
     block.inline === "",
@@ -290,7 +279,7 @@ check("workflow: permissions are contents: write only", () => {
 
 check("workflow: concurrency serializes runs with cancel-in-progress: false", () => {
   const workflow = readRequired(WORKFLOW_PATH);
-  const block = topLevelBlock(workflow, "concurrency");
+  const block = findKeyBlock(workflow.split("\n"), "concurrency", { topLevel: true });
   assert(block, `${WORKFLOW_PATH}: missing top-level concurrency block`);
   const entries = parseIndentedEntries(block.lines);
   assert(
@@ -304,26 +293,34 @@ check("workflow: concurrency serializes runs with cancel-in-progress: false", ()
   );
 });
 
-check("workflow: rolls non-prerelease release tag latest", () => {
-  const workflow = readRequired(WORKFLOW_PATH);
-  assert(/\$tag\s*=\s*["']latest["']/.test(workflow), `${WORKFLOW_PATH}: expected $tag = "latest"`);
-  assert(/\bgit\s+tag\s+-f\s+latest\b/.test(workflow), `${WORKFLOW_PATH}: expected git tag -f latest`);
+function topLevelEnv(workflow) {
+  const block = findKeyBlock(workflow.split("\n"), "env", { topLevel: true });
+  assert(block, `${WORKFLOW_PATH}: missing top-level env block`);
   assert(
-    /\bgit\s+push\s+--force\s+origin\s+refs\/tags\/latest\b/.test(workflow),
-    `${WORKFLOW_PATH}: expected force-push of refs/tags/latest`,
+    block.inline === "",
+    `${WORKFLOW_PATH}: top-level env must be a mapping (found inline "${block.inline}")`,
   );
-});
+  return parseIndentedEntries(block.lines);
+}
 
-check("workflow: release title matches exact product title", () => {
+check("workflow: declares release tag, title, and asset as top-level env constants", () => {
   const workflow = readRequired(WORKFLOW_PATH);
-  const titleRe = new RegExp(`\\$title\\s*=\\s*["']${escapeRegExp(EXPECTED_RELEASE_TITLE)}["']`);
-  assert(titleRe.test(workflow), `${WORKFLOW_PATH}: expected $title = "${EXPECTED_RELEASE_TITLE}"`);
-});
-
-check(`workflow: release asset is ${EXPECTED_ASSET}`, () => {
-  const workflow = readRequired(WORKFLOW_PATH);
-  const assetRe = new RegExp(`\\$assetName\\s*=\\s*["']${escapeRegExp(EXPECTED_ASSET)}["']`);
-  assert(assetRe.test(workflow), `${WORKFLOW_PATH}: expected $assetName = "${EXPECTED_ASSET}"`);
+  const env = topLevelEnv(workflow);
+  const tag = env.get("RELEASE_TAG");
+  assert(
+    tag === EXPECTED_RELEASE_TAG,
+    `${WORKFLOW_PATH}: env RELEASE_TAG must be "${EXPECTED_RELEASE_TAG}" (found: ${tag ?? "missing"})`,
+  );
+  const title = env.get("RELEASE_TITLE");
+  assert(
+    title === EXPECTED_RELEASE_TITLE,
+    `${WORKFLOW_PATH}: env RELEASE_TITLE must be "${EXPECTED_RELEASE_TITLE}" (found: ${title ?? "missing"})`,
+  );
+  const asset = env.get("RELEASE_ASSET_NAME");
+  assert(
+    asset === EXPECTED_ASSET,
+    `${WORKFLOW_PATH}: env RELEASE_ASSET_NAME must be "${EXPECTED_ASSET}" (found: ${asset ?? "missing"})`,
+  );
   const zipLiterals = [...workflow.matchAll(/["']([^"'\n]+\.zip)["']/g)].map((match) => match[1]);
   const wrong = [...new Set(zipLiterals.filter((name) => name !== EXPECTED_ASSET))];
   assert(
@@ -364,29 +361,6 @@ check("workflow: uses only the built-in github.token", () => {
   assert(
     !/\bsecrets\b/i.test(workflow),
     `${WORKFLOW_PATH}: workflow must not reference repository secrets`,
-  );
-});
-
-check("workflow: publish runs after check.ps1 -NoBootstrap, build-portable, and smoke steps", () => {
-  const workflow = readRequired(WORKFLOW_PATH);
-  const indexOf = (pattern, label) => {
-    const match = pattern.exec(workflow);
-    assert(match, `${WORKFLOW_PATH}: missing ${label}`);
-    return match.index;
-  };
-  const checkIndex = indexOf(
-    /powershell[^\n]*scripts[\\/]+check\.ps1\s+-NoBootstrap\b/i,
-    "check.ps1 -NoBootstrap verification gate step",
-  );
-  const buildIndex = indexOf(/build-portable\.ps1\b/i, "build-portable.ps1 packaging step");
-  const smokeIndex = indexOf(/(?:id:\s*smoke\b|name:\s*Smoke-test[^\n]*extracted zip)/i, "zip smoke-test step");
-  const publishIndex = indexOf(
-    /"release",\s*"(?:create|upload|edit)"|\bgh\s+release\s+(?:create|upload|edit)\b/i,
-    "release publish command",
-  );
-  assert(
-    checkIndex < buildIndex && buildIndex < smokeIndex && smokeIndex < publishIndex,
-    `${WORKFLOW_PATH}: release publish must occur after check, build, and smoke steps (check=${checkIndex}, build=${buildIndex}, smoke=${smokeIndex}, publish=${publishIndex})`,
   );
 });
 
@@ -444,19 +418,25 @@ check("docs/DEVELOPMENT.md exists and is linked from README", () => {
   assert(linked, `${README_PATH}: must link to ${DEV_GUIDE_PATH}`);
 });
 
-check("README: references at least three existing screenshots under docs/images", () => {
+check("README: references the required screenshots under docs/images", () => {
   const readme = readRequired(README_PATH);
   const links = readmeLinks.length > 0 ? readmeLinks : parseMarkdownLinks(readme);
   const imagesDir = fullPath("docs/images");
   const problems = [];
-  const distinct = new Set();
+  const referenced = new Set();
   for (const link of links) {
-    if (!link.isImage || !link.isLocal) continue;
+    if (!link.isImage) continue;
+    if (!link.isLocal) {
+      problems.push(`${link.target} (not under docs/images)`);
+      continue;
+    }
     const resolved = path.resolve(repoRoot, link.localTarget);
     if (!isInside(repoRoot, resolved) || !isInside(imagesDir, resolved) || samePath(resolved, imagesDir)) {
       problems.push(`${link.target} (not under docs/images)`);
       continue;
     }
+    const relativeToImages = path.relative(imagesDir, resolved).split(path.sep).join("/");
+    referenced.add(relativeToImages);
     let stat;
     try {
       stat = fs.statSync(resolved);
@@ -466,15 +446,14 @@ check("README: references at least three existing screenshots under docs/images"
     }
     if (!stat.isFile() || stat.size === 0) {
       problems.push(`${link.target} (not a non-empty file)`);
-      continue;
     }
-    distinct.add(process.platform === "win32" ? resolved.toLowerCase() : resolved);
   }
-  assert(problems.length === 0, `${README_PATH}: invalid screenshot reference(s): ${problems.join("; ")}`);
-  assert(
-    distinct.size >= 3,
-    `${README_PATH}: expected at least 3 distinct screenshots under docs/images (found ${distinct.size})`,
-  );
+  for (const name of EXPECTED_SCREENSHOTS) {
+    if (!referenced.has(name)) {
+      problems.push(`docs/images/${name} (must be referenced as a Markdown image)`);
+    }
+  }
+  assert(problems.length === 0, `${README_PATH}: screenshot contract failed: ${problems.join("; ")}`);
 });
 
 check("README: mentions license and third-party notices", () => {

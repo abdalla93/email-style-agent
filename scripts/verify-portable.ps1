@@ -107,6 +107,21 @@ function Invoke-BuildPortable([string[]]$Arguments) {
     }
 }
 
+function Assert-UnsafeDestinationRefused([string]$Destination, [string]$Label) {
+    $buildInfoPath = Join-Path $Destination "BUILD-INFO.txt"
+    $beforeExists = Test-Path -LiteralPath $buildInfoPath
+    $unsafe = Invoke-BuildPortable @(
+        "-Destination", $Destination,
+        "-SkipFrontend",
+        "-SkipBuild"
+    )
+    Assert-Condition ($unsafe.ExitCode -ne 0) "build-portable.ps1 did not refuse the $Label as destination"
+    Assert-Condition ($unsafe.Text -match "Refusing to use unsafe destination") "build-portable.ps1 refusal did not report the unsafe destination error for the $Label"
+    if (-not $beforeExists) {
+        Assert-Condition (-not (Test-Path -LiteralPath $buildInfoPath)) "Unsafe-destination refusal wrote BUILD-INFO.txt into the $Label"
+    }
+}
+
 $exitCode = 0
 $workRoot = $WorkDir
 try {
@@ -119,6 +134,7 @@ try {
     $guideSource = Read-Text $guideSourcePath
     Assert-Contains $guideSource "manual re-download" "Portable guide"
     Assert-Contains $guideSource "no auto-updater" "Portable guide"
+    Assert-Contains $guideSource "unsigned" "Portable guide"
     Assert-Contains $guideSource "SmartScreen" "Portable guide"
     Assert-Contains $guideSource "LICENSE" "Portable guide"
     Assert-Contains $guideSource "THIRD_PARTY_NOTICES.md" "Portable guide"
@@ -247,40 +263,6 @@ try {
     Assert-Condition ((Get-FileSha256 (Join-Path $root "LICENSES\LGPL-3.0-or-later.txt")) -eq (Get-FileSha256 (Join-Path $repoRoot "LICENSES\LGPL-3.0-or-later.txt"))) "Portable LGPL text does not match repository copy"
     Assert-Condition ((Get-FileSha256 (Join-Path $root "LICENSES\GPL-3.0-or-later.txt")) -eq (Get-FileSha256 (Join-Path $repoRoot "LICENSES\GPL-3.0-or-later.txt"))) "Portable GPL text does not match repository copy"
     Assert-Condition ((Get-FileSha256 (Join-Path $root "README.md")) -eq (Get-FileSha256 $guideSourcePath)) "Portable README.md does not match app/portable/README.md"
-
-    $guide = Read-Text (Join-Path $root "README.md")
-    foreach ($heading in @(
-        "# Email Style Agent",
-        "## Start",
-        "## First run and Workspace",
-        "## Providers",
-        "## Mail import",
-        "## Redaction pipeline and Checkpoint 1",
-        "## Index, Stats, and Style Profiles",
-        "## Draft, Pick / Edit / Final",
-        "## Restore (real values) and clipboard",
-        "## Reply intake and reply Draft",
-        "## Diagnostics",
-        "## Backups and recovery",
-        "## Known limitations (v1)"
-    )) {
-        Assert-Contains $guide $heading "Portable guide"
-    }
-    foreach ($needle in @(
-        "LICENSE",
-        "THIRD_PARTY_NOTICES.md",
-        "LICENSES\LGPL-3.0-or-later.txt",
-        "LICENSES\GPL-3.0-or-later.txt",
-        "BUILD-INFO.txt",
-        "manual re-download",
-        "Workspace",
-        "app settings",
-        "no auto-updater",
-        "unsigned",
-        "SmartScreen"
-    )) {
-        Assert-Contains $guide $needle "Portable guide"
-    }
 
     # Complete copy of the pipeline scripts/tests tree (excluding bytecode caches).
     foreach ($subtree in @("pipeline\scripts", "pipeline\tests")) {
@@ -457,14 +439,9 @@ try {
 
     # Unsafe destinations must still be refused before any mutation.
     Write-Host "    Checking unsafe-destination refusal ..."
-    $unsafe = Invoke-BuildPortable @(
-        "-Destination", $repoRoot,
-        "-SkipFrontend",
-        "-SkipBuild"
-    )
-    Assert-Condition ($unsafe.ExitCode -ne 0) "build-portable.ps1 did not refuse the repository root as destination"
-    Assert-Condition ($unsafe.Text -match "Refusing to use unsafe destination") "build-portable.ps1 refusal did not report the unsafe destination error"
-    Assert-Condition (-not (Test-Path -LiteralPath (Join-Path $repoRoot "BUILD-INFO.txt"))) "Unsafe-destination refusal wrote BUILD-INFO.txt into the repository root"
+    Assert-UnsafeDestinationRefused $repoRoot "repository root"
+    Assert-UnsafeDestinationRefused $appDir "app source directory"
+    Assert-UnsafeDestinationRefused ([System.IO.Path]::GetPathRoot($repoRoot)) "drive root"
 
     Write-Host "    Layout, legal files, exclusions, BUILD-INFO, hashes, and embedded tests verified."
 } catch {

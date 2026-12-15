@@ -45,6 +45,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Get-FolderSizeBytes([string]$Path) {
+    $sum = (Get-ChildItem -LiteralPath $Path -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum
+    if ($null -eq $sum) { return [int64]0 }
+    return [int64]$sum
+}
+
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $appDir = (Resolve-Path (Join-Path $scriptDir "..")).Path
 $repoRoot = (Resolve-Path (Join-Path $appDir "..")).Path
@@ -52,10 +58,12 @@ $pipelineDir = Join-Path $repoRoot "pipeline"
 $pythonExe = Join-Path $pipelineDir "vendor\python\python.exe"
 $manifestPath = Join-Path $pipelineDir "vendor\python\Lib\site-packages\.vendor-manifest.json"
 $portableReadme = Join-Path $appDir "portable\README.md"
-$licenseFile = Join-Path $repoRoot "LICENSE"
-$noticesFile = Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"
-$lgplFile = Join-Path $repoRoot "LICENSES\LGPL-3.0-or-later.txt"
-$gplFile = Join-Path $repoRoot "LICENSES\GPL-3.0-or-later.txt"
+$legalFiles = @(
+    @{ Source = Join-Path $repoRoot "LICENSE"; Destination = "LICENSE" }
+    @{ Source = Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"; Destination = "THIRD_PARTY_NOTICES.md" }
+    @{ Source = Join-Path $repoRoot "LICENSES\LGPL-3.0-or-later.txt"; Destination = "LICENSES\LGPL-3.0-or-later.txt" }
+    @{ Source = Join-Path $repoRoot "LICENSES\GPL-3.0-or-later.txt"; Destination = "LICENSES\GPL-3.0-or-later.txt" }
+)
 
 # Validate the destination before doing any build work or touching disk.
 if ([string]::IsNullOrWhiteSpace($Destination)) {
@@ -92,9 +100,9 @@ if (-not (Test-Path $pythonExe) -or -not (Test-Path $manifestPath)) {
 if (-not (Test-Path $portableReadme)) {
     throw "Missing portable user guide: $portableReadme"
 }
-foreach ($legalFile in @($licenseFile, $noticesFile, $lgplFile, $gplFile)) {
-    if (-not (Test-Path -LiteralPath $legalFile -PathType Leaf)) {
-        throw "Missing required legal file: $legalFile"
+foreach ($legalFile in $legalFiles) {
+    if (-not (Test-Path -LiteralPath $legalFile.Source -PathType Leaf)) {
+        throw "Missing required legal file: $($legalFile.Source)"
     }
 }
 
@@ -161,12 +169,14 @@ Write-Host "Assembling portable folder at $destFull ..."
 Copy-Item -LiteralPath $builtExe -Destination (Join-Path $destFull "email-style-agent.exe")
 Copy-Item -LiteralPath $builtPipeline -Destination (Join-Path $destFull "pipeline") -Recurse
 Copy-Item -LiteralPath $portableReadme -Destination (Join-Path $destFull "README.md")
-Copy-Item -LiteralPath $licenseFile -Destination (Join-Path $destFull "LICENSE")
-Copy-Item -LiteralPath $noticesFile -Destination (Join-Path $destFull "THIRD_PARTY_NOTICES.md")
-$licensesDir = Join-Path $destFull "LICENSES"
-New-Item -ItemType Directory -Force -Path $licensesDir | Out-Null
-Copy-Item -LiteralPath $lgplFile -Destination (Join-Path $licensesDir "LGPL-3.0-or-later.txt")
-Copy-Item -LiteralPath $gplFile -Destination (Join-Path $licensesDir "GPL-3.0-or-later.txt")
+foreach ($legalFile in $legalFiles) {
+    $legalDestination = Join-Path $destFull $legalFile.Destination
+    $legalParent = Split-Path -Parent $legalDestination
+    if (-not (Test-Path -LiteralPath $legalParent)) {
+        New-Item -ItemType Directory -Force -Path $legalParent | Out-Null
+    }
+    Copy-Item -LiteralPath $legalFile.Source -Destination $legalDestination
+}
 
 $startScript = @'
 @echo off
@@ -200,8 +210,7 @@ try {
 
 $buildInfoPath = Join-Path $destFull "BUILD-INFO.txt"
 $builtUtc = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", [System.Globalization.CultureInfo]::InvariantCulture)
-$baseBytes = [int64]((Get-ChildItem -LiteralPath $destFull -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum)
-$totalBytes = $baseBytes
+$totalBytes = Get-FolderSizeBytes $destFull
 $totalMiB = "0.0"
 for ($attempt = 0; $attempt -lt 12; $attempt++) {
     $totalMiB = ([math]::Round($totalBytes / 1MB, 1)).ToString([System.Globalization.CultureInfo]::InvariantCulture)
@@ -217,13 +226,13 @@ for ($attempt = 0; $attempt -lt 12; $attempt++) {
         "Model weights: not included (downloaded only after approval in the Index screen)"
     )
     Set-Content -LiteralPath $buildInfoPath -Value $info -Encoding UTF8
-    $actualBytes = [int64]((Get-ChildItem -LiteralPath $destFull -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum)
+    $actualBytes = Get-FolderSizeBytes $destFull
     if ($actualBytes -eq $totalBytes) {
         break
     }
     $totalBytes = $actualBytes
 }
-$finalBytes = [int64]((Get-ChildItem -LiteralPath $destFull -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum)
+$finalBytes = Get-FolderSizeBytes $destFull
 if ($finalBytes -ne $totalBytes) {
     throw "Could not reconcile BUILD-INFO.txt total size ($totalBytes reported, $finalBytes actual)"
 }
@@ -273,9 +282,9 @@ Write-Host "  email-style-agent.exe  ($([math]::Round((Get-Item (Join-Path $dest
 Write-Host "  pipeline/              (embedded Python 3.13.17 + wheels + scripts + tests)"
 Write-Host "  Start Email Style Agent.cmd"
 Write-Host "  README.md"
-Write-Host "  LICENSE"
-Write-Host "  THIRD_PARTY_NOTICES.md"
-Write-Host "  LICENSES\              (LGPL-3.0-or-later.txt, GPL-3.0-or-later.txt)"
+foreach ($legalFile in $legalFiles) {
+    Write-Host "  $($legalFile.Destination)"
+}
 Write-Host "  BUILD-INFO.txt"
 Write-Host "  Total: $totalMiB MiB ($totalBytes bytes)"
 Write-Host "  SHA-256: $exeHash"

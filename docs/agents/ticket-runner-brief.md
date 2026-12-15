@@ -18,9 +18,10 @@ and `docs/adr/`. Don't restate those in prompts or reports — point at them.
 
 ## Verification and TDD
 - `scripts/check.ps1` is the single verification gate: pipeline tests, `cargo fmt --check`, `cargo clippy --all-targets
-  -- -D warnings`, `cargo test`, `npm test`, `npm run build`, ticket-graph lint, vocabulary lint. It auto-bootstraps if
-  needed. A git pre-commit hook runs it (enable once with `git config core.hooksPath .githooks`; bypass WIP commits only
-  with `SKIP_CHECK=1`).
+  -- -D warnings`, `cargo test`, `npm test`, `npm run build`, portable package verification
+  (`scripts/verify-portable.ps1`), ticket-graph lint, vocabulary lint, and the release/docs contract check
+  (`scripts/check-release-contract.mjs`). It auto-bootstraps if needed. A git pre-commit hook runs it (enable once with
+  `git config core.hooksPath .githooks`; bypass WIP commits only with `SKIP_CHECK=1`).
 - Load the `tdd` skill and write tests first where the harness allows. Tests use the workflow contract seam
   (`FakeComposer`, fake embedder mode, temp Workspace, real embedded Python); never download models, call live network
   providers, or touch real mail in tests. Add tests for new behavior and keep existing suites green — do not weaken or

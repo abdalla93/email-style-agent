@@ -184,7 +184,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-portable.ps1
 
 `verify-portable.ps1` is part of `scripts/check.ps1`. It builds the real zip in a temporary work directory, extracts it, and checks the single top-level folder, required files and layout, legal files and hashes, `BUILD-INFO.txt` fields and hashes/sizes, absence of caches/Workspace/settings/keys/model weights, the extracted embedded interpreter's pipeline test suite, and refusal of unsafe destinations. Useful flags: `-WorkDir <path>`, `-KeepWorkDir`. It uses an `H:` work directory when available, otherwise the system temp directory.
 
-The portable user guide source is [app/portable/README.md](../app/portable/README.md); update it when user-facing behavior, update wording, or limitations change. `verify-portable.ps1` checks that the zip copy matches the source and that required headings/terms are present.
+The portable user guide source is [app/portable/README.md](../app/portable/README.md); update it when user-facing behavior, update wording, or limitations change. `verify-portable.ps1` checks that the zip copy matches the source and that required license/update/disclaimer terms are present.
 
 ## License and third-party notices
 
