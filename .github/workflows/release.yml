@@ -87,6 +87,9 @@ jobs:
         shell: pwsh
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
+          # Stage 2 contract tests each run the full embedded pipeline suite (~60s);
+          # serialize libtest so 4-vCPU runners stay under the 120s per-run timeout.
+          RUST_TEST_THREADS: "1"
         run: |
           $ErrorActionPreference = "Stop"
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -NoBootstrap
