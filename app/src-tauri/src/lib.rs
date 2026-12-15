@@ -8,6 +8,7 @@ pub mod pilot;
 pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
+pub mod reply;
 pub mod review;
 pub mod sources;
 pub mod testing;
@@ -751,6 +752,74 @@ async fn retrieve_index(
     }
 }
 
+fn reply_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Complete Workspace setup before using Reply.".to_string()));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before using Reply.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: load the last saved redacted reply intake state.
+#[tauri::command]
+fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
+    match reply_workspace_from_app(&app) {
+        Ok(workspace) => reply::load_reply_intake(&workspace),
+        Err(message) => reply::failure_with_message(
+            reply::ReplyErrorCode::WorkspaceMissing,
+            message,
+        ),
+    }
+}
+
+/// Thin Tauri adapter: save incoming text to the Private Zone inbox, redact
+/// locally, analyze with the Composer (redacted preview only), classify the
+/// reply type, and retrieve same-language exemplars.
+#[tauri::command]
+async fn submit_reply(app: tauri::AppHandle, text: String) -> reply::ReplyOutcome {
+    let workspace = match reply_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return reply::failure_with_message(
+                reply::ReplyErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let cache_dir = index_cache_dir_from_app(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let composer = OpenCodeComposer::default();
+        reply::submit_reply(
+            &paths,
+            &workspace,
+            &composer,
+            &text,
+            index::EmbedderMode::Real,
+            Some(&cache_dir),
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => reply::unexpected_failure(),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -785,7 +854,9 @@ pub fn run() {
             approve_embedding_model,
             refuse_embedding_model,
             build_index,
-            retrieve_index
+            retrieve_index,
+            get_reply_intake,
+            submit_reply
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

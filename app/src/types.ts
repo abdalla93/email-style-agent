@@ -781,3 +781,96 @@ export interface IndexProgress {
   fileCount?: number | null;
   holdout?: number | null;
 }
+
+export type ReplyLanguage = "en" | "ar" | "mixed";
+
+export type ReplyTone = "friendly" | "neutral" | "angry" | "urgent";
+
+export interface ReplyAnalysis {
+  text: string;
+  senderCategory: string;
+  language: ReplyLanguage;
+  tone: ReplyTone;
+  questionsRequests: string[];
+  deadlines: string[];
+  clarifyingQuestion: string | null;
+}
+
+export interface ReplyTypeInfo {
+  id: string;
+  label: string;
+}
+
+export interface ReplyExemplar {
+  id: string;
+  lang: string;
+  type: string | null;
+  tone: string | null;
+  recipientCategory: string | null;
+  recipientAlias: string | null;
+  date: string | null;
+  source: string;
+  subject: string;
+  greeting: string;
+  body: string;
+  signoff: string;
+  wrapped: string;
+}
+
+export type ReplyRetrievalStatus = "ok" | "empty" | "no_index" | "unavailable";
+
+export interface ReplyRetrieval {
+  status: ReplyRetrievalStatus;
+  reason: string | null;
+  lang: string;
+  tone: string;
+  type: string | null;
+  typeApplied: boolean;
+  toneApplied: boolean;
+  context: string;
+  exemplars: ReplyExemplar[];
+}
+
+export interface ReplyPaths {
+  inbox: string;
+  intakeState: string;
+  placeholderMap: string;
+}
+
+export interface ReplyIntakeResult {
+  schema: number;
+  savedAt: string;
+  redactedPreview: string;
+  injectionFlagged: boolean;
+  injectionWarning: string | null;
+  detectedLanguage: ReplyLanguage;
+  analysis: ReplyAnalysis;
+  replyType: ReplyTypeInfo;
+  retrieval: ReplyRetrieval;
+  paths: ReplyPaths;
+}
+
+export type ReplyErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "incoming_too_large"
+  | "redaction_failed"
+  | "audit_hits"
+  | "composer_failed"
+  | "analysis_unreadable"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface ReplyFailure {
+  code: ReplyErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type ReplyOutcome =
+  | { status: "analyzed"; result: ReplyIntakeResult }
+  | { status: "empty"; message: string }
+  | ({ status: "failure" } & ReplyFailure);

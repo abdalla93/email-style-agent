@@ -10,7 +10,7 @@ within the ~2,000-token context budget, and wraps every exemplar in
 
 Usage:
     python scripts/retrieve.py --workspace <dir> --lang en
-        [--type X] [--recipient Y] [--query "..."] [--k 8]
+        [--type X] [--recipient Y] [--tone Z] [--query "..."] [--k 8]
         [--exclude-holdout] [--embedder real|fake|keyword-only]
         [--cache-dir <dir>] [--now <ISO>] [--token-budget 2000]
         [--half-life-days 365.25]
@@ -71,6 +71,7 @@ def _filter_clause(
     lang: str,
     email_type: str | None,
     recipient: str | None,
+    tone: str | None = None,
 ) -> tuple[str, list[Any]]:
     clauses = ["is_holdout = 0", "lang = ?"]
     params: list[Any] = [lang]
@@ -80,6 +81,9 @@ def _filter_clause(
     if recipient:
         clauses.append("(recipient_alias = ? OR recipient_category = ?)")
         params.extend([recipient, recipient])
+    if tone:
+        clauses.append("tone = ?")
+        params.append(tone)
     return " AND ".join(clauses), params
 
 
@@ -89,6 +93,7 @@ def _empty_response(
     lang: str,
     email_type: str | None,
     recipient: str | None,
+    tone: str | None = None,
     k: int,
     rrf_k: int,
     token_budget: int,
@@ -101,7 +106,7 @@ def _empty_response(
     response: dict[str, Any] = {
         "status": "ok",
         "query": query,
-        "filters": {"lang": lang, "type": email_type, "recipient": recipient},
+        "filters": {"lang": lang, "type": email_type, "recipient": recipient, "tone": tone},
         "k": k,
         "excludeHoldout": True,
         "rrfK": rrf_k,
@@ -202,6 +207,7 @@ def retrieve(
     query: str = "",
     email_type: str | None = None,
     recipient: str | None = None,
+    tone: str | None = None,
     k: int = 8,
     exclude_holdout: bool = True,
     embedder: Any = None,
@@ -247,6 +253,8 @@ def retrieve(
     type_filter = type_filter or None
     recipient_filter = str(recipient).strip() if recipient is not None else ""
     recipient_filter = recipient_filter or None
+    tone_filter = str(tone).strip().lower() if tone is not None else ""
+    tone_filter = tone_filter or None
     query_text = "" if query is None else str(query)
 
     try:
@@ -272,7 +280,7 @@ def retrieve(
             "keywordOnly": keyword_only_meta,
         }
         where_sql, filter_params = _filter_clause(
-            normalized_lang, type_filter, recipient_filter
+            normalized_lang, type_filter, recipient_filter, tone_filter
         )
         try:
             candidate_rows = connection.execute(
@@ -288,6 +296,7 @@ def retrieve(
                 lang=normalized_lang,
                 email_type=type_filter,
                 recipient=recipient_filter,
+                tone=tone_filter,
                 k=k_value,
                 rrf_k=int(rrf_k),
                 token_budget=budget,
@@ -362,6 +371,7 @@ def retrieve(
             lang=normalized_lang,
             email_type=type_filter,
             recipient=recipient_filter,
+            tone=tone_filter,
             k=k_value,
             rrf_k=int(rrf_k),
             token_budget=budget,
@@ -477,6 +487,7 @@ def retrieve(
             "lang": normalized_lang,
             "type": type_filter,
             "recipient": recipient_filter,
+            "tone": tone_filter,
         },
         "k": k_value,
         "excludeHoldout": True,
@@ -507,6 +518,7 @@ def parse_args(argv: list[str] | None) -> dict[str, Any]:
         "lang": None,
         "type": None,
         "recipient": None,
+        "tone": None,
         "query": "",
         "k": 8,
         "exclude_holdout": True,
@@ -521,6 +533,7 @@ def parse_args(argv: list[str] | None) -> dict[str, Any]:
         "--lang": "lang",
         "--type": "type",
         "--recipient": "recipient",
+        "--tone": "tone",
         "--query": "query",
         "--k": "k",
         "--embedder": "embedder",
@@ -578,6 +591,7 @@ def main(argv: list[str] | None) -> int:
         query=options["query"],
         email_type=options["type"],
         recipient=options["recipient"],
+        tone=options["tone"],
         k=options["k"],
         exclude_holdout=options["exclude_holdout"],
         embedder=embedder,
