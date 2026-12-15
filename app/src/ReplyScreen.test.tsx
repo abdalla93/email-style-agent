@@ -8,6 +8,7 @@ import type { IncomingFileAdapter } from "./incomingFile";
 import ReplyScreen from "./ReplyScreen";
 import type { ReplyApi } from "./replyApi";
 import type {
+  DraftSnapshot,
   FreeModelProfile,
   ReplyIntakeResult,
   ReplyOutcome,
@@ -104,6 +105,24 @@ function makeResult(overrides: Partial<ReplyIntakeResult> = {}): ReplyIntakeResu
   };
 }
 
+function makeDraftSnapshot(): DraftSnapshot {
+  return {
+    workspacePath: "D:\\EmailWorkspace",
+    drafts: [],
+    pendingDraftId: null,
+    types: [],
+    languages: ["en", "ar", "mixed"],
+    recipientCategories: [],
+    recipientAliases: [],
+    paths: {
+      draftsDir: "drafts",
+      pending: "feedback/pending.json",
+      privateDraftsDir: "data/private/drafts",
+    },
+    problem: null,
+  };
+}
+
 function makeApi(overrides: Partial<ReplyApi> = {}): ReplyApi {
   return {
     getIntake: vi.fn().mockResolvedValue({
@@ -114,6 +133,18 @@ function makeApi(overrides: Partial<ReplyApi> = {}): ReplyApi {
       status: "analyzed",
       result: makeResult(),
     } satisfies ReplyOutcome),
+    getDraftSnapshot: vi.fn().mockResolvedValue(makeDraftSnapshot()),
+    generateReplyDraft: vi.fn().mockResolvedValue({
+      status: "failure",
+      code: "intake_missing",
+      title: "No reply intake yet",
+      message: "Analyze an incoming email first.",
+      hint: "Choose Draft reply after analysis.",
+    }),
+    previewQuestionSuggestions: vi.fn().mockResolvedValue({
+      status: "suggested",
+      view: { language: "en", recipient: "client", questions: [], note: null },
+    }),
     ...overrides,
   };
 }
@@ -410,6 +441,9 @@ describe("ReplyScreen", () => {
           status: "empty",
           message: "No reply intake yet. Paste or drop an incoming email to begin.",
         });
+      }
+      if (command === "get_draft_snapshot") {
+        return Promise.resolve(makeDraftSnapshot());
       }
       return Promise.reject(new Error(`unexpected command: ${command}`));
     }) as typeof invoke);

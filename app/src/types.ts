@@ -1677,6 +1677,8 @@ export interface DraftView {
   proposedType: string | null;
   notes: string[];
   paths: DraftPathsView;
+  /** Present only on `mode: "reply"` Drafts (ticket 18). */
+  reply?: ReplyDraftInfoView | null;
 }
 
 export interface DraftTypeOptionView {
@@ -1833,6 +1835,94 @@ export type RestoreCopyOutcome =
 export type RestoreSaveOutcome =
   | { status: "saved"; preview: RestorePreviewView; path: string; savedAt: string }
   | ({ status: "failure" } & RestoreFailure);
+
+export interface ReplyIncomingSummary {
+  type: string;
+  tone: string;
+  senderCategory: string;
+}
+
+export interface ReplyOptionCoverageView {
+  index: number;
+  passed: boolean;
+  answered: number;
+  total: number;
+  unanswered: number[];
+  issues: CheckIssueView[];
+}
+
+export interface ReplyCoverageSummaryView {
+  passed: boolean;
+  totalQuestions: number;
+  answeredQuestions: number;
+  options: ReplyOptionCoverageView[];
+  summary: string;
+}
+
+export interface ReplyDraftInfoView {
+  incomingSummary: ReplyIncomingSummary;
+  replyType: ReplyTypeInfo;
+  incomingLanguage: string;
+  effectiveLanguage: string;
+  languageOverridden: boolean;
+  coverage: ReplyCoverageSummaryView;
+}
+
+export interface ReplyDraftInput {
+  language?: string | null;
+  acceptedSuggestions?: AcceptedSuggestion[];
+}
+
+export type ReplyDraftErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "intake_missing"
+  | "intake_invalid"
+  | "invalid_request"
+  | "prompt_invalid"
+  | "composer_unavailable"
+  | "composer_not_signed_in"
+  | "composer_limit"
+  | "empty_output"
+  | "malformed_output"
+  | "invalid_options"
+  | "timeout"
+  | "invocation_failed"
+  | "checks_failed"
+  | "store_failed";
+
+export interface ReplyDraftFailure {
+  code: ReplyDraftErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type ReplyDraftOutcome =
+  | { status: "generated"; draft: DraftView; snapshot: DraftSnapshot }
+  | { status: "invalid"; field: string; message: string }
+  | ({ status: "failure" } & ReplyDraftFailure);
+
+export interface ReplyQuestionSuggestionView {
+  index: number;
+  text: string;
+  needsFact: boolean;
+  suggestions: AnswerSuggestionView[];
+  historyLine: string | null;
+  note: string | null;
+}
+
+export interface ReplyQuestionSuggestionsView {
+  language: string;
+  recipient: string;
+  questions: ReplyQuestionSuggestionView[];
+  note: string | null;
+}
+
+export type ReplyQuestionSuggestionsOutcome =
+  | { status: "suggested"; view: ReplyQuestionSuggestionsView }
+  | { status: "invalid"; field: string; message: string }
+  | ({ status: "failure" } & ReplyDraftFailure);
 
 export interface DraftHistoryExchangeView {
   date: string;
