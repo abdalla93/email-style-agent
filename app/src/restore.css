@@ -1,0 +1,346 @@
+.restore-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-block: 24px;
+  padding-inline: 16px;
+  background: rgba(18, 24, 21, 0.55);
+  overflow-y: auto;
+}
+
+.restore-dialog {
+  width: min(980px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.restore-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.restore-header h2 {
+  margin-block: 2px 6px;
+}
+
+.restore-close {
+  flex: none;
+}
+
+.restore-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.restore-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.restore-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding-block: 3px;
+  padding-inline: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.restore-badge-private {
+  background: #fdf3df;
+  border-color: var(--warning-line);
+  color: var(--warning-ink);
+}
+
+.restore-badge-manual {
+  background: #fdecea;
+  border-color: #f2b8b5;
+  color: #a5281b;
+}
+
+.restore-notes {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.restore-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.restore-tab {
+  display: grid;
+  gap: 2px;
+  text-align: start;
+  padding-block: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.restore-tab:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.restore-tab:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.restore-tab-active {
+  border-color: var(--accent, #2f6f5e);
+  box-shadow: 0 0 0 1px var(--accent, #2f6f5e);
+  background: var(--accent-soft, #e3efe8);
+}
+
+.restore-tab-label {
+  font-weight: 600;
+}
+
+.restore-body {
+  display: grid;
+  gap: 16px;
+}
+
+.restore-section {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.restore-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.restore-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.restore-placeholder-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.restore-placeholder {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.restore-placeholder-manual {
+  border-color: var(--warning-line);
+  background: #fffaf0;
+}
+
+.restore-placeholder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.restore-token {
+  font-weight: 700;
+  background: #fff3bf;
+  color: #5c4400;
+  border-radius: 3px;
+  padding-inline: 4px;
+  padding-block: 1px;
+}
+
+.restore-kind {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.restore-candidates {
+  display: grid;
+  gap: 6px;
+}
+
+.restore-candidate {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-block: 8px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.restore-candidate input {
+  margin-block-start: 3px;
+}
+
+.restore-candidate-keep {
+  background: var(--surface);
+}
+
+.restore-candidate-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.restore-candidate-value {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.restore-candidate-provenance {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.restore-preview-section {
+  background: var(--surface);
+}
+
+.restore-preview-loading {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.restore-preview {
+  display: grid;
+  gap: 10px;
+}
+
+.restore-preview-subject {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.restore-preview-body {
+  margin: 0;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.restore-ready {
+  padding-block: 8px;
+  padding-inline: 10px;
+  border: 1px solid #b9dcc9;
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 12.5px;
+}
+
+.restore-manual-note {
+  margin: 0;
+  padding-block: 8px;
+  padding-inline: 10px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  font-size: 12.5px;
+}
+
+.restore-actions {
+  padding-bottom: 20px;
+}
+
+.restore-success {
+  margin: 0;
+  padding-block: 9px;
+  padding-inline: 11px;
+  border: 1px solid #b9dcc9;
+  border-radius: var(--radius-md);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.restore-failure {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .restore-overlay {
+    padding-block: 10px;
+    padding-inline: 8px;
+  }
+
+  .restore-dialog {
+    max-height: calc(100vh - 20px);
+    padding: 16px;
+  }
+}

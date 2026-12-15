@@ -3,6 +3,9 @@ import type { FormEvent, ReactNode } from "react";
 
 import { tauriDraftApi } from "./draftApi";
 import type { DraftApi } from "./draftApi";
+import RestoreDialog from "./RestoreDialog";
+import { tauriRestoreApi } from "./restoreApi";
+import type { RestoreApi } from "./restoreApi";
 import type {
   AcceptedSuggestion,
   DraftFailure,
@@ -106,7 +109,13 @@ function FailureCard({ failure }: { failure: DraftFailure }) {
   );
 }
 
-function OptionCard({ option }: { option: DraftOptionView }) {
+function OptionCard({
+  option,
+  onRestore,
+}: {
+  option: DraftOptionView;
+  onRestore: (optionIndex: number) => void;
+}) {
   const { checks } = option;
   return (
     <article
@@ -182,11 +191,27 @@ function OptionCard({ option }: { option: DraftOptionView }) {
           )}
         </ul>
       </div>
+      <div className="profile-actions">
+        <button
+          type="button"
+          className="secondary-button"
+          data-testid={`restore-open-${option.index}`}
+          onClick={() => onRestore(option.index)}
+        >
+          Restore real values…
+        </button>
+      </div>
     </article>
   );
 }
 
-function DraftDetail({ draft }: { draft: DraftView }) {
+function DraftDetail({
+  draft,
+  onRestore,
+}: {
+  draft: DraftView;
+  onRestore: (optionIndex: number) => void;
+}) {
   const { request, checks, options } = draft;
   return (
     <div className="draft-detail" data-testid="draft-detail">
@@ -307,7 +332,7 @@ function DraftDetail({ draft }: { draft: DraftView }) {
 
       <div className="draft-options-grid" data-testid="draft-options">
         {options.map((option) => (
-          <OptionCard key={option.index} option={option} />
+          <OptionCard key={option.index} option={option} onRestore={onRestore} />
         ))}
       </div>
     </div>
@@ -330,11 +355,14 @@ export interface DraftScreenProps {
    * picker above the Generate button. No picker is built in ticket 14.
    */
   renderSuggestions?: (seam: DraftSuggestionSeam) => ReactNode;
+  /** Restore dialog adapter (injectable for Vitest headless tests). */
+  restoreApi?: RestoreApi;
 }
 
 export default function DraftScreen({
   api = tauriDraftApi,
   renderSuggestions,
+  restoreApi = tauriRestoreApi,
 }: DraftScreenProps) {
   const [snapshot, setSnapshot] = useState<DraftSnapshot | null>(null);
   const [initializing, setInitializing] = useState(true);
@@ -351,6 +379,7 @@ export default function DraftScreen({
   const [failure, setFailure] = useState<DraftFailure | null>(null);
   const [invalid, setInvalid] = useState<{ field: string; message: string } | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const [restoreOptionIndex, setRestoreOptionIndex] = useState<number | null>(null);
 
   function applyDraftToForm(draft: DraftView) {
     setType(draft.request.type);
@@ -404,6 +433,7 @@ export default function DraftScreen({
     setFailure(null);
     setInvalid(null);
     setRequestError(null);
+    setRestoreOptionIndex(null);
   }
 
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
@@ -424,6 +454,7 @@ export default function DraftScreen({
       if (outcome.status === "generated") {
         setSnapshot(outcome.snapshot);
         setActiveDraft(outcome.draft);
+        setRestoreOptionIndex(null);
       } else if (outcome.status === "invalid") {
         setInvalid({ field: outcome.field, message: outcome.message });
       } else {
@@ -711,9 +742,19 @@ export default function DraftScreen({
             </section>
           ) : null}
 
-          {activeDraft && !generating ? <DraftDetail draft={activeDraft} /> : null}
+          {activeDraft && !generating ? (
+            <DraftDetail draft={activeDraft} onRestore={setRestoreOptionIndex} />
+          ) : null}
         </div>
       </div>
+      {activeDraft && restoreOptionIndex !== null ? (
+        <RestoreDialog
+          draftId={activeDraft.id}
+          initialOptionIndex={restoreOptionIndex}
+          api={restoreApi}
+          onClose={() => setRestoreOptionIndex(null)}
+        />
+      ) : null}
     </div>
   );
 }

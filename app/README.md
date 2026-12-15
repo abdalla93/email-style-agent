@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -14,7 +14,10 @@ preview, injection warning, Composer analysis fields, optional clarifying questi
 and tone-filtered exemplars), plus the Stage 6 Draft screen (Draft Request form with auto-redacted
 typed context and per-field send-as-typed toggle, top-3 weighted Variations, exactly 3 Options with
 Voice Check + Fact Check badges before display, fix/recheck loop, highlighted/listed placeholders,
-saved Drafts + feedback/pending.json restore, and a suggestions-picker seam for ticket 15), and the
+saved Drafts + feedback/pending.json restore, and a suggestions-picker seam for ticket 15), the Stage 6/7
+Restore dialog (same-Recipient-Alias candidates with provenance, manual-fill markers, app-only real-value
+preview, Windows clipboard copy behind a Clipboard trait, and Private Zone save with hard
+no-Composer/no-Safe-Zone-write invariants), and the
 Stage 4 Analyze screen with deterministic stats dashboards
 (incl. Arabic script habits), thin-data warnings, a full/quick analysis action, and separate
 English/Arabic Style Profile viewers, plus the Email types screen (types × language × count ×
@@ -63,10 +66,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (130 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Draft, Analyze, Recipients, Email types, Answer bank)
+npm test                    # frontend Vitest UI tests (141 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (20 unit + 109 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 6 Draft + checks, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
+cargo test                  # headless core/workflow-contract tests (23 unit + 116 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -952,6 +955,47 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   workflow seam, embedded interpreter, and UI are covered by tests with
   FakeComposer/fake embedder.
 
+## Restore dialog + clipboard (ticket 16)
+
+- **Rust workflow seam (`src-tauri/src/restore.rs`):** `get_restore_snapshot` lists the chosen Draft's
+  unresolved placeholders per Option and, for each one, candidate real values with provenance. Values
+  come from the Private Zone `data/private/facts.json`
+  (`answerBank[entryId][recipientAlias][placeholder]` with `value/kind/count/firstUsed/lastUsed/source`)
+  and `data/private/maps/placeholder_map.json`; a mapping value is only offered when it was actually
+  used with the same Recipient Alias in redacted mail, or when the placeholder came from this Draft's
+  own redacted request context, or for the user's own `<ME>` name. Values used only with another
+  Recipient Alias are never listed. Placeholders with no candidate are marked `manualFill`.
+  `preview_restore` is pure read-only and returns the app-only restored subject/body/text plus remaining
+  and manual-fill placeholders; it only accepts listed candidate values for that placeholder.
+  `copy_restore` sends the exact text through the `Clipboard` trait (`WindowsClipboard` uses the Win32
+  clipboard API; `FakeClipboard` is the headless test adapter). `save_restore` is the only write path
+  and writes `<draft_id>_option_<n>.txt` under `data/private/restored/` only. Restore never imports or
+  calls the Composer, never builds a prompt, and never writes the Safe Zone, `drafts/`, or `feedback/`.
+  Thin Tauri commands `get_restore_snapshot`, `preview_restore`, `copy_restore`, and `save_restore` in
+  `lib.rs` are wrappers. No new pipeline helper was needed: the lookup rules operate on existing private
+  facts/mappings, and tests still run the real embedded interpreter to redact the Draft context, run
+  Voice/Fact checks, and generate private facts through `answer_bank.py`.
+- **UI:** new `src/RestoreDialog.tsx` (with `src/restoreApi.ts`, `src/restore.css`) adds a "Restore real
+  values…" action on every Draft Option in `src/DraftScreen.tsx` (minimal additive edits; no ticket-14
+  refactor). The modal shows the Draft/Recipient summary, notes, Option tabs, per-placeholder candidate
+  radios with provenance, explicit Manual fill badges/hints, an app-only restored preview (subject/body,
+  remaining and manual-fill warnings), Copy and Save actions with busy/success/failure/request-error
+  states, retry for snapshot load/step failures, and Close/Escape. Real values appear only inside this
+  dialog and the Private Zone restored file; the main Draft view stays redacted.
+- **Tests:** Rust `src-tauri/tests/restore_contract.rs` (4 workflow-seam tests with a temp Workspace,
+  the real embedded interpreter, FakeComposer, FakeClipboard, two aliases, and sentinel values: same-alias
+  facts/mapping candidates with provenance and cross-alias rejection in both directions; preview/copy/save
+  with zero new Composer calls/prompts and byte-identical Safe Zone/drafts/feedback files (save adds only
+  the Private Zone restored file); clipboard exact-text and placeholder-intact copy; manual-fill;
+  clipboard/save/error states; alias-less Drafts never show alias-scoped values; main Draft snapshot and
+  non-private files contain no real values) plus 3 unit tests; Vitest `src/RestoreDialog.test.tsx`
+  (6 tests: Draft entry point/candidates/provenance/manual-fill and main-view isolation, selection ->
+  local preview and Option switching, placeholder-intact copy and copy busy/success/failure/request errors,
+  Save success/failure/request errors, snapshot load/failure/retry/problem/notes/empty placeholders, and
+  preview failure/Escape close; 141 Vitest tests total). The real `WindowsClipboard` Win32 implementation
+  was exercised once manually (clipboard read-back) in addition to the fake-adapter contract tests. A live
+  desktop click-through of the dialog was not performed in this session.
+
 ## Suggestions picker + history line (ticket 15)
 
 - **Pipeline rules:** `suggest.py --request <redacted context>` now applies the
@@ -970,7 +1014,7 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   `get_draft_suggestions` redacts the typed context locally via
   `redact_field.py`, runs `suggest.py --request` + `history.py`, returns at most
   5 Suggestions with provenance plus the one-line `Previous with this
-  recipient: ...` line when it exists (missing Answer Bank → empty + note).
+  recipient: ...` line when it exists (missing Answer Bank -> empty + note).
   `apply_suggestion_answers` validates selected Suggestions (MASKED must be a
   placeholder-only same-recipient answer), classifies custom answers,
   persists normalized accepted/custom values in `feedback/pending.json`
@@ -994,17 +1038,17 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   for policy/reason/commitment/availability/payment-term topics, always-present
   custom answer input per group, Apply answers with loading/applied/
   never-store-rejected/error states.
-- **Tests:** pipeline 164 tests (5 new `test_suggestion_picker.py`), Rust 20
-  unit + 112 contract tests (3 new `suggestion_picker_contract.rs` using temp
+- **Tests:** pipeline 164 tests (5 new `test_suggestion_picker.py`), Rust 23
+  unit + 116 contract tests (3 new `suggestion_picker_contract.rs` using temp
   Workspaces, real embedded interpreter, FakeComposer, and Private Zone
   sentinels asserting accepted/custom values in prompts and all 3 Options,
   pending.json contents, and MASKED/NEVER STORE real values never in prompts/
-  Safe Zone), Vitest 135 tests (5 new `SuggestionPicker.test.tsx` covering
-  groups/caps, multi-select, custom answer, history line, apply and Draft
-  generation, error states, and App wiring), `npm run build`, `cargo test`,
-  and pipeline tests pass. A live desktop click-through was not performed in
-  this session; the workflow seam, embedded interpreter, and UI are covered by
-  tests.
+  Safe Zone; plus ticket 16 Restore tests), Vitest 141 tests (5 new
+  `SuggestionPicker.test.tsx` covering groups/caps, multi-select, custom
+  answer, history line, apply and Draft generation, error states, and App
+  wiring), `npm run build`, `cargo test`, and pipeline tests pass. A live
+  desktop click-through was not performed in this session; the workflow seam,
+  embedded interpreter, and UI are covered by tests.
 
 ## Notes
 

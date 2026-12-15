@@ -1739,6 +1739,101 @@ export type DraftOutcome =
   | { status: "invalid"; field: string; message: string }
   | ({ status: "failure" } & DraftFailure);
 
+export interface RestoreSelectionView {
+  placeholder: string;
+  value: string;
+}
+
+export interface RestoreCandidateView {
+  value: string;
+  kind: string;
+  count: number;
+  firstUsed: string;
+  lastUsed: string;
+  source: string;
+  entryId: string | null;
+  topic: string | null;
+  provenance: string;
+}
+
+export interface RestorePlaceholderView {
+  placeholder: string;
+  kind: string;
+  candidates: RestoreCandidateView[];
+  manualFill: boolean;
+}
+
+export interface RestoreOptionView {
+  index: number;
+  variationLabel: string;
+  subject: string;
+  body: string;
+  placeholders: RestorePlaceholderView[];
+}
+
+export interface RestoreSnapshotPathsView {
+  restoredDir: string;
+  facts: string;
+  placeholderMap: string;
+}
+
+export interface RestoreSnapshot {
+  draftId: string;
+  draftMode: string;
+  recipientAlias: string | null;
+  recipientCategory: string | null;
+  recipientLabel: string;
+  options: RestoreOptionView[];
+  paths: RestoreSnapshotPathsView;
+  notes: string[];
+  problem: string | null;
+}
+
+export interface RestorePreviewView {
+  draftId: string;
+  optionIndex: number;
+  subject: string;
+  body: string;
+  text: string;
+  applied: RestoreSelectionView[];
+  remainingPlaceholders: string[];
+  manualFill: string[];
+}
+
+export type RestoreErrorCode =
+  | "workspace_missing"
+  | "invalid_draft_id"
+  | "draft_not_found"
+  | "draft_invalid"
+  | "invalid_option"
+  | "invalid_selection"
+  | "private_data_invalid"
+  | "clipboard_failed"
+  | "save_failed";
+
+export interface RestoreFailure {
+  code: RestoreErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type RestoreSnapshotOutcome =
+  | { status: "snapshot"; snapshot: RestoreSnapshot }
+  | ({ status: "failure" } & RestoreFailure);
+
+export type RestorePreviewOutcome =
+  | { status: "previewed"; preview: RestorePreviewView }
+  | ({ status: "failure" } & RestoreFailure);
+
+export type RestoreCopyOutcome =
+  | { status: "copied"; preview: RestorePreviewView; clipboard: string }
+  | ({ status: "failure" } & RestoreFailure);
+
+export type RestoreSaveOutcome =
+  | { status: "saved"; preview: RestorePreviewView; path: string; savedAt: string }
+  | ({ status: "failure" } & RestoreFailure);
+
 export interface DraftHistoryExchangeView {
   date: string;
   topic: string;

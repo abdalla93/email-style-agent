@@ -15,6 +15,7 @@ pub mod prompts;
 pub mod provider_profiles;
 pub mod recipients;
 pub mod reply;
+pub mod restore;
 pub mod review;
 pub mod sources;
 pub mod testing;
@@ -1234,6 +1235,129 @@ async fn generate_draft(
     }
 }
 
+fn restore_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Complete Workspace setup before using Restore.".to_string()));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before using Restore.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Restore snapshot for a saved Draft (same-Recipient-Alias
+/// candidates from the Private Zone + provenance). Read-only; never reads or
+/// calls the Composer and never writes the Safe Zone.
+#[tauri::command]
+fn get_restore_snapshot(
+    app: tauri::AppHandle,
+    draft_id: String,
+) -> restore::RestoreSnapshotOutcome {
+    match restore_workspace_from_app(&app) {
+        Ok(workspace) => restore::get_restore_snapshot(&workspace, &draft_id),
+        Err(message) => restore::snapshot_failure_with_message(
+            restore::RestoreErrorCode::WorkspaceMissing,
+            message,
+        ),
+    }
+}
+
+/// Thin Tauri adapter: local, app-only Restore preview from chosen values.
+/// Pure read; no Composer call, no prompt, and no file write.
+#[tauri::command]
+async fn preview_restore(
+    app: tauri::AppHandle,
+    draft_id: String,
+    option_index: u32,
+    selections: Vec<restore::RestoreSelection>,
+) -> restore::RestorePreviewOutcome {
+    let workspace = match restore_workspace_from_app(&app) {
+        Ok(workspace) => workspace,
+        Err(message) => {
+            return restore::preview_failure_with_message(
+                restore::RestoreErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        restore::preview_restore(&workspace, &draft_id, option_index, &selections)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => restore::unexpected_preview_failure(),
+    }
+}
+
+/// Thin Tauri adapter: copy restored text to the real Windows clipboard behind
+/// the Clipboard trait. No Composer call and no file write.
+#[tauri::command]
+async fn copy_restore(
+    app: tauri::AppHandle,
+    draft_id: String,
+    option_index: u32,
+    selections: Vec<restore::RestoreSelection>,
+) -> restore::RestoreCopyOutcome {
+    let workspace = match restore_workspace_from_app(&app) {
+        Ok(workspace) => workspace,
+        Err(message) => {
+            return restore::copy_failure_with_message(
+                restore::RestoreErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let clipboard = restore::WindowsClipboard;
+        restore::copy_restore(&clipboard, &workspace, &draft_id, option_index, &selections)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => restore::unexpected_copy_failure(),
+    }
+}
+
+/// Thin Tauri adapter: save restored text under the Private Zone restored area.
+/// No Composer call and no Safe Zone write.
+#[tauri::command]
+async fn save_restore(
+    app: tauri::AppHandle,
+    draft_id: String,
+    option_index: u32,
+    selections: Vec<restore::RestoreSelection>,
+) -> restore::RestoreSaveOutcome {
+    let workspace = match restore_workspace_from_app(&app) {
+        Ok(workspace) => workspace,
+        Err(message) => {
+            return restore::save_failure_with_message(
+                restore::RestoreErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        restore::save_restore(&workspace, &draft_id, option_index, &selections, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => restore::unexpected_save_failure(),
+    }
+}
+
 /// Thin Tauri adapter: Stage 6 suggestion picker preview. Redacts the typed
 /// context locally, runs suggest.py + history.py over the Safe Zone Answer
 /// Bank, and returns at most 5 undetermined-only Suggestions plus the
@@ -1401,6 +1525,10 @@ pub fn run() {
             preview_answer_suggestions,
             get_draft_snapshot,
             generate_draft,
+            get_restore_snapshot,
+            preview_restore,
+            copy_restore,
+            save_restore,
             preview_draft_suggestions,
             apply_draft_suggestion_answers,
             get_reply_intake,
