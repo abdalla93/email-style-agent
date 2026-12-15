@@ -24,6 +24,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
+# Structural lints intentionally allowed: Tauri wire view models are large value enums and
+# workflow signatures mirror the command surface; shrinking/boxing them is not worth the churn.
+[lints.clippy]
+large_enum_variant = "allow"
+result_large_err = "allow"
+too_many_arguments = "allow"
+
 # Keep dev/test builds light on disk and avoid PDB contention on Windows.
 [profile.dev]
 debug = 0

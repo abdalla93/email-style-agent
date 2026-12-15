@@ -12,8 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::index::{
-    BuildIndexOutcome, EmbedderMode, RetrieveOutcome, RetrieveRequest, build_index,
-    retrieve_index,
+    BuildIndexOutcome, EmbedderMode, RetrieveOutcome, RetrieveRequest, build_index, retrieve_index,
 };
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::recipients::{
@@ -137,13 +136,7 @@ fn formal_body(topic: &str) -> String {
     )
 }
 
-fn make_record(
-    id: &str,
-    alias: &str,
-    greeting: &str,
-    body: &str,
-    signoff: &str,
-) -> Value {
+fn make_record(id: &str, alias: &str, greeting: &str, body: &str, signoff: &str) -> Value {
     json!({
         "id": id,
         "thread_id": format!("thr_{id}"),
@@ -237,7 +230,10 @@ fn updated(outcome: RecipientsOutcome) -> email_style_agent_lib::recipients::Rec
 fn failure_code(outcome: RecipientsOutcome) -> (RecipientsErrorCode, String) {
     match outcome {
         RecipientsOutcome::Failure {
-            code, message, title, hint,
+            code,
+            message,
+            title,
+            hint,
         } => (code, format!("{title} {message} {hint}")),
         other => panic!("expected failure outcome, got: {other:?}"),
     }
@@ -281,7 +277,12 @@ fn retrieve_category(
         RetrieveOutcome::Ok { result } => result
             .results
             .into_iter()
-            .map(|item| (item.recipient_alias.unwrap_or_default(), item.recipient_category))
+            .map(|item| {
+                (
+                    item.recipient_alias.unwrap_or_default(),
+                    item.recipient_category,
+                )
+            })
             .collect(),
         other => panic!("expected retrieval ok, got: {other:?}"),
     }
@@ -303,7 +304,10 @@ fn all_files_under(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn assert_no_private_leaks(workspace: &Path, snapshot: &email_style_agent_lib::recipients::RecipientsSnapshot) {
+fn assert_no_private_leaks(
+    workspace: &Path,
+    snapshot: &email_style_agent_lib::recipients::RecipientsSnapshot,
+) {
     let snapshot_json = serde_json::to_string(snapshot).expect("serialize snapshot");
     let markdown = fs::read_to_string(workspace.join(RECIPIENTS_MARKDOWN_REL)).unwrap_or_default();
     let state = fs::read_to_string(workspace.join(RECIPIENTS_STATE_REL)).unwrap_or_default();
@@ -339,7 +343,10 @@ fn assert_no_private_leaks(workspace: &Path, snapshot: &email_style_agent_lib::r
         );
     }
     for text in [&snapshot_json, &markdown, &state, &people] {
-        assert!(!text.contains('@'), "Safe Zone artifact contains an address-like @");
+        assert!(
+            !text.contains('@'),
+            "Safe Zone artifact contains an address-like @"
+        );
     }
 }
 
@@ -366,15 +373,29 @@ fn inference_rename_confirm_assign_people_and_index_tags_flow_end_to_end() {
     assert_eq!(snapshot.total_emails, 16);
     assert_eq!(snapshot.generated_at.as_deref(), Some(NOW));
     assert_eq!(snapshot.updated_at.as_deref(), Some(NOW));
-    assert!(snapshot.markdown.as_deref().unwrap_or("").contains("## manager"));
-    assert!(snapshot.standard_categories.iter().any(|item| item == "manager"));
+    assert!(
+        snapshot
+            .markdown
+            .as_deref()
+            .unwrap_or("")
+            .contains("## manager")
+    );
+    assert!(
+        snapshot
+            .standard_categories
+            .iter()
+            .any(|item| item == "manager")
+    );
     let categories: Vec<&str> = snapshot
         .categories
         .iter()
         .map(|category| category.label.as_str())
         .collect();
     for expected in ["manager", "client", "friend", "unknown"] {
-        assert!(categories.contains(&expected), "missing category {expected}");
+        assert!(
+            categories.contains(&expected),
+            "missing category {expected}"
+        );
     }
     let manager = snapshot
         .aliases
@@ -387,14 +408,24 @@ fn inference_rename_confirm_assign_people_and_index_tags_flow_end_to_end() {
     assert_eq!(manager.status, "ok");
     assert_eq!(manager.domain_type, "internal");
     assert!(!manager.confirmed);
-    assert!(manager.evidence.iter().any(|line| line.contains("Domain type: internal")));
+    assert!(
+        manager
+            .evidence
+            .iter()
+            .any(|line| line.contains("Domain type: internal"))
+    );
     let friend = snapshot
         .aliases
         .iter()
         .find(|item| item.alias == FRIEND_ALIAS)
         .expect("friend alias");
     assert_eq!(friend.category, "friend");
-    assert!(friend.evidence.iter().any(|line| line.contains("free-mail")));
+    assert!(
+        friend
+            .evidence
+            .iter()
+            .any(|line| line.contains("free-mail"))
+    );
     let thin = snapshot
         .aliases
         .iter()
@@ -417,8 +448,8 @@ fn inference_rename_confirm_assign_people_and_index_tags_flow_end_to_end() {
     let thin_notes = thin.notes.as_ref().expect("thin notes");
     assert_eq!(thin_notes.status, "thin");
 
-    let markdown = fs::read_to_string(workspace.join(RECIPIENTS_MARKDOWN_REL))
-        .expect("markdown written");
+    let markdown =
+        fs::read_to_string(workspace.join(RECIPIENTS_MARKDOWN_REL)).expect("markdown written");
     assert!(markdown.contains("# Recipient Categories"));
     assert!(markdown.contains("### How your style shifts"));
     assert!(markdown.contains(MANAGER_ALIAS));
@@ -430,9 +461,12 @@ fn inference_rename_confirm_assign_people_and_index_tags_flow_end_to_end() {
 
     // Index tags were updated in place by the inference/update path.
     let manager_hits = retrieve_category(&paths, &workspace, &cache, "manager");
-    assert!(manager_hits
-        .iter()
-        .any(|(alias, category)| alias == MANAGER_ALIAS && category.as_deref() == Some("manager")));
+    assert!(
+        manager_hits
+            .iter()
+            .any(|(alias, category)| alias == MANAGER_ALIAS
+                && category.as_deref() == Some("manager"))
+    );
     let friend_hits = retrieve_category(&paths, &workspace, &cache, "friend");
     assert!(friend_hits
         .iter()
@@ -441,11 +475,7 @@ fn inference_rename_confirm_assign_people_and_index_tags_flow_end_to_end() {
     // Rename manager -> boss: state, Markdown, and index tags update; rebuild
     // of the index re-applies the canonical category map.
     let renamed = updated(rename_recipient_category(
-        &paths,
-        &workspace,
-        "manager",
-        "boss",
-        NOW,
+        &paths, &workspace, "manager", "boss", NOW,
     ));
     let renamed_manager = renamed
         .aliases
@@ -456,23 +486,26 @@ fn inference_rename_confirm_assign_people_and_index_tags_flow_end_to_end() {
     let markdown = fs::read_to_string(workspace.join(RECIPIENTS_MARKDOWN_REL)).unwrap();
     assert!(markdown.contains("## boss"));
     assert!(!markdown.contains("## manager"));
-    let state: Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join(RECIPIENTS_STATE_REL)).unwrap(),
-    )
-    .expect("state json");
+    let state: Value =
+        serde_json::from_str(&fs::read_to_string(workspace.join(RECIPIENTS_STATE_REL)).unwrap())
+            .expect("state json");
     assert_eq!(state["categoryMap"]["manager"], "boss");
     assert_eq!(state["aliases"][MANAGER_ALIAS]["category"], "boss");
     let boss_hits = retrieve_category(&paths, &workspace, &cache, "boss");
-    assert!(boss_hits
-        .iter()
-        .any(|(alias, category)| alias == MANAGER_ALIAS && category.as_deref() == Some("boss")));
+    assert!(
+        boss_hits
+            .iter()
+            .any(|(alias, category)| alias == MANAGER_ALIAS && category.as_deref() == Some("boss"))
+    );
     assert_no_private_leaks(&workspace, &renamed);
 
     build_fake_index(&paths, &workspace, &cache);
     let rebuilt_hits = retrieve_category(&paths, &workspace, &cache, "boss");
-    assert!(rebuilt_hits
-        .iter()
-        .any(|(alias, category)| alias == MANAGER_ALIAS && category.as_deref() == Some("boss")));
+    assert!(
+        rebuilt_hits
+            .iter()
+            .any(|(alias, category)| alias == MANAGER_ALIAS && category.as_deref() == Some("boss"))
+    );
 
     // Confirm persists across reload; assign updates the alias and index tag.
     let confirmed = updated(confirm_recipient_category(&paths, &workspace, "boss", NOW));
@@ -583,10 +616,7 @@ fn error_states_empty_snapshot_and_private_leak_guards() {
         rename_recipient_category(&paths, &workspace, "manager", "boss", NOW),
         assign_recipient_alias_category(&paths, &workspace, MANAGER_ALIAS, "friend", NOW),
     ] {
-        assert_eq!(
-            failure_code(outcome).0,
-            RecipientsErrorCode::StateMissing
-        );
+        assert_eq!(failure_code(outcome).0, RecipientsErrorCode::StateMissing);
     }
 
     // Valid dataset -> inference; then validation errors are clear and safe.
@@ -655,7 +685,10 @@ fn error_states_empty_snapshot_and_private_leak_guards() {
         RecipientsErrorCode::StateInvalid
     );
     assert_eq!(
-        failure_code(confirm_recipient_category(&paths, &workspace, "manager", NOW)).0,
+        failure_code(confirm_recipient_category(
+            &paths, &workspace, "manager", NOW
+        ))
+        .0,
         RecipientsErrorCode::StateInvalid
     );
     assert_eq!(

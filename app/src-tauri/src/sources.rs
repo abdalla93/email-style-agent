@@ -174,7 +174,11 @@ struct ImportSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum AddSourceOutcome {
     Added {
         source: SourceView,
@@ -369,7 +373,11 @@ impl SourceErrorCode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum PstPreviewOutcome {
     Ready {
         preview: PstPreview,
@@ -383,7 +391,11 @@ pub enum PstPreviewOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum PstImportOutcome {
     Imported {
         result: PstImportResult,
@@ -434,7 +446,7 @@ fn load_store(workspace: &Path) -> Result<SourcesFile, String> {
             })?;
             if file.schema != SOURCES_SCHEMA {
                 return Err(
-                    "data/safe/sources.json uses an unsupported schema version.".to_string(),
+                    "data/safe/sources.json uses an unsupported schema version.".to_string()
                 );
             }
             let mut seen = BTreeSet::new();
@@ -519,10 +531,10 @@ fn next_source_id(store: &SourcesFile, prefix: &str) -> String {
     let marker = format!("src_{prefix}_");
     let mut highest = 0u32;
     for id in &existing {
-        if let Some(suffix) = id.strip_prefix(&marker) {
-            if let Ok(number) = suffix.parse::<u32>() {
-                highest = highest.max(number);
-            }
+        if let Some(suffix) = id.strip_prefix(&marker)
+            && let Ok(number) = suffix.parse::<u32>()
+        {
+            highest = highest.max(number);
         }
     }
     let mut next = highest + 1;
@@ -539,12 +551,7 @@ fn next_source_id(store: &SourcesFile, prefix: &str) -> String {
 /// `source_id` in `data/safe/sources.json`. Coming-later providers are
 /// rejected with a clear message; no schema change is needed for another
 /// Source of the same type (ids increment per provider prefix).
-pub fn add_source(
-    workspace: &Path,
-    now: &str,
-    source_type: &str,
-    label: &str,
-) -> AddSourceOutcome {
+pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -> AddSourceOutcome {
     if !workspace.is_dir() {
         return AddSourceOutcome::Failed {
             message: "The Workspace folder was not found. Finish Workspace setup first."
@@ -597,9 +604,7 @@ pub fn add_source(
     let mut store = match load_store(workspace) {
         Ok(store) => store,
         Err(problem) => {
-            return AddSourceOutcome::Failed {
-                message: problem,
-            };
+            return AddSourceOutcome::Failed { message: problem };
         }
     };
     let source_id = next_source_id(&store, provider_prefix(&provider.id));
@@ -643,7 +648,9 @@ fn adapter_error_parts(error: AdapterError) -> (SourceErrorCode, String, String,
             SourceErrorCode::Timeout,
             Some(format!("It did not finish within {seconds} seconds.")),
         ),
-        AdapterError::Malformed(detail) => outcome_error(SourceErrorCode::MalformedOutput, Some(detail)),
+        AdapterError::Malformed(detail) => {
+            outcome_error(SourceErrorCode::MalformedOutput, Some(detail))
+        }
         AdapterError::Invocation(detail) => {
             outcome_error(SourceErrorCode::AdapterFailed, Some(detail))
         }
@@ -659,8 +666,10 @@ pub fn preview_pst(
 ) -> PstPreviewOutcome {
     let trimmed = pst_path.trim();
     if trimmed.is_empty() {
-        let (code, title, message, hint) =
-            outcome_error(SourceErrorCode::PstNotFound, Some("Choose a .pst file to inspect.".to_string()));
+        let (code, title, message, hint) = outcome_error(
+            SourceErrorCode::PstNotFound,
+            Some("Choose a .pst file to inspect.".to_string()),
+        );
         return PstPreviewOutcome::Error {
             code,
             title,
@@ -830,12 +839,13 @@ fn run_adapter_script(
         return Err(AdapterError::MissingBundle(missing.message));
     }
     let script = paths.pst_adapter_script();
-    let output = pipeline::run_pipeline_script(paths, &script, &args, workspace, timeout)
-        .map_err(|err| match err {
+    let output = pipeline::run_pipeline_script(paths, &script, &args, workspace, timeout).map_err(
+        |err| match err {
             RunError::Invocation(message) => AdapterError::Invocation(message),
             RunError::Timeout { seconds } => AdapterError::Timeout { seconds },
             RunError::Malformed(message) => AdapterError::Malformed(message),
-        })?;
+        },
+    )?;
     if output.timed_out {
         return Err(AdapterError::Timeout {
             seconds: timeout.as_secs(),
@@ -956,7 +966,9 @@ impl SourceAdapter for PstSourceAdapter {
         }
         let value = run_adapter_script(&self.paths, args, workspace, self.import_timeout)?;
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed("The PST Adapter import result could not be parsed.".to_string())
+            AdapterError::Malformed(
+                "The PST Adapter import result could not be parsed.".to_string(),
+            )
         })?;
         if raw.status != "ok" {
             return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));

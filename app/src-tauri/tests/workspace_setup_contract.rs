@@ -9,10 +9,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::workspace::{
-    DetectedOs, DisplayNames, SetupEnvironment, SetupOutcome, SetupSnapshot, SetupStage,
-    SetupState, SetupStatus, SyncRootEnv, SyncRootKind, SYNC_OVERRIDE_PHRASE,
-    load_setup_snapshot, submit_setup_addresses, submit_setup_names,
-    submit_workspace_location, complete_setup, utc_timestamp_now,
+    DetectedOs, DisplayNames, SYNC_OVERRIDE_PHRASE, SetupEnvironment, SetupOutcome, SetupSnapshot,
+    SetupStage, SetupState, SetupStatus, SyncRootEnv, SyncRootKind, complete_setup,
+    load_setup_snapshot, submit_setup_addresses, submit_setup_names, submit_workspace_location,
+    utc_timestamp_now,
 };
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -220,10 +220,7 @@ fn fresh_creation_writes_two_zone_structure_and_completes_setup() {
     assert_eq!(state.stage, SetupStage::Complete);
     assert_eq!(state.status, SetupStatus::Completed);
     assert_eq!(state.timestamp, T3);
-    assert_eq!(
-        PathBuf::from(&state.workspace_path),
-        location
-    );
+    assert_eq!(PathBuf::from(&state.workspace_path), location);
 
     // Workspace areas: Private Zone, Safe Zone, profile, drafts, feedback, tests, prompts.
     for dir in [
@@ -253,8 +250,18 @@ fn fresh_creation_writes_two_zone_structure_and_completes_setup() {
     assert_eq!(facts_json, serde_json::json!({}));
 
     // Raw mail areas are empty: setup never reads or writes mail.
-    assert_eq!(fs::read_dir(location.join("data/private/raw")).unwrap().count(), 0);
-    assert_eq!(fs::read_dir(location.join("data/private/eml")).unwrap().count(), 0);
+    assert_eq!(
+        fs::read_dir(location.join("data/private/raw"))
+            .unwrap()
+            .count(),
+        0
+    );
+    assert_eq!(
+        fs::read_dir(location.join("data/private/eml"))
+            .unwrap()
+            .count(),
+        0
+    );
 
     // Ticket 05 owns AGENTS.md / opencode.json / commands; ticket 02 must not generate them.
     assert!(!location.join("AGENTS.md").exists());
@@ -362,8 +369,7 @@ fn sync_roots_are_blocked_until_the_user_types_the_explicit_override() {
         assert_eq!(root, expected_root);
         assert!(!rejected);
         assert!(
-            message.to_lowercase().contains("override")
-                || message.to_lowercase().contains("type"),
+            message.to_lowercase().contains("override") || message.to_lowercase().contains("type"),
             "blocked message should tell the user how to override: {message}"
         );
 
@@ -424,10 +430,14 @@ fn sync_roots_are_blocked_until_the_user_types_the_explicit_override() {
     ));
     let done = updated(complete_setup(&h.env, T3));
     assert!(done.setup_complete);
-    assert_eq!(done.state.as_ref().unwrap().sync_root.as_deref(), Some("OneDrive"));
-    assert!(h
-        .workspace("OneDrive - Personal/EmailWorkspace/data/private/raw")
-        .is_dir());
+    assert_eq!(
+        done.state.as_ref().unwrap().sync_root.as_deref(),
+        Some("OneDrive")
+    );
+    assert!(
+        h.workspace("OneDrive - Personal/EmailWorkspace/data/private/raw")
+            .is_dir()
+    );
 }
 
 #[test]
@@ -480,7 +490,10 @@ fn environment_sync_roots_are_blocked_even_when_the_folder_name_is_custom() {
         Some(SYNC_OVERRIDE_PHRASE),
     ));
     assert!(snap.state.as_ref().unwrap().sync_override);
-    assert_eq!(snap.state.as_ref().unwrap().sync_root.as_deref(), Some("OneDrive"));
+    assert_eq!(
+        snap.state.as_ref().unwrap().sync_root.as_deref(),
+        Some("OneDrive")
+    );
     assert!(ws.is_dir());
 }
 
@@ -493,13 +506,14 @@ fn invalid_locations_names_and_addresses_are_rejected_with_actionable_fields() {
         assert_eq!(field, "location");
         assert!(message.to_lowercase().contains("path"));
     }
-    let (field, message) =
-        invalid(submit_workspace_location(&h.env, T0, "relative/workspace", None));
+    let (field, message) = invalid(submit_workspace_location(
+        &h.env,
+        T0,
+        "relative/workspace",
+        None,
+    ));
     assert_eq!(field, "location");
-    assert!(
-        message.to_lowercase().contains("full")
-            || message.to_lowercase().contains("absolute")
-    );
+    assert!(message.to_lowercase().contains("full") || message.to_lowercase().contains("absolute"));
     assert!(!h.env.settings_path.exists());
 
     // Names require at least one of Latin or Arabic.
@@ -540,7 +554,11 @@ fn invalid_locations_names_and_addresses_are_rejected_with_actionable_fields() {
     assert_eq!(resumed.display_names.arabic, "منى");
 
     // Addresses: at least one, valid basic email shape, Unicode local parts allowed.
-    for bad in [vec![], vec!["".to_string()], vec!["not-an-email".to_string()]] {
+    for bad in [
+        vec![],
+        vec!["".to_string()],
+        vec!["not-an-email".to_string()],
+    ] {
         let (field, message) = invalid(submit_setup_addresses(&h.env, T2, bad));
         assert_eq!(field, "addresses");
         assert!(
@@ -557,11 +575,7 @@ fn invalid_locations_names_and_addresses_are_rejected_with_actionable_fields() {
         "a@@example.com",
         "a@.com",
     ] {
-        let (field, _) = invalid(submit_setup_addresses(
-            &h.env,
-            T2,
-            vec![bad.to_string()],
-        ));
+        let (field, _) = invalid(submit_setup_addresses(&h.env, T2, vec![bad.to_string()]));
         assert_eq!(field, "addresses", "{bad} should be rejected");
     }
     assert_eq!(
@@ -582,7 +596,10 @@ fn invalid_locations_names_and_addresses_are_rejected_with_actionable_fields() {
     assert_eq!(state.stage, SetupStage::Review);
     assert_eq!(
         state.addresses,
-        vec!["mona@example.com".to_string(), "منى@example.com".to_string()]
+        vec![
+            "mona@example.com".to_string(),
+            "منى@example.com".to_string()
+        ]
     );
 }
 
@@ -601,7 +618,8 @@ fn choosing_an_existing_workspace_resumes_or_opens_it_without_resetting_progress
             arabic: "ليلى".to_string(),
         },
     ));
-    let saved_before = fs::read_to_string(h.workspace("ExistingWorkspace/profile/setup_state.json")).unwrap();
+    let saved_before =
+        fs::read_to_string(h.workspace("ExistingWorkspace/profile/setup_state.json")).unwrap();
 
     // Simulate app-level settings being lost, then choosing the same folder again.
     fs::remove_file(&h.env.settings_path).unwrap();
@@ -610,12 +628,18 @@ fn choosing_an_existing_workspace_resumes_or_opens_it_without_resetting_progress
     let state = snap.state.as_ref().unwrap();
     assert_eq!(state.stage, SetupStage::Addresses, "resumes saved step");
     assert_eq!(state.display_names.latin, "Layla");
-    assert_eq!(state.timestamp, T1, "resume does not rewrite progress timestamp");
+    assert_eq!(
+        state.timestamp, T1,
+        "resume does not rewrite progress timestamp"
+    );
     assert_eq!(
         fs::read_to_string(h.workspace("ExistingWorkspace/profile/setup_state.json")).unwrap(),
         saved_before
     );
-    assert!(h.env.settings_path.exists(), "workspace path persisted again");
+    assert!(
+        h.env.settings_path.exists(),
+        "workspace path persisted again"
+    );
 
     // Finish, lose settings, choose the same folder: opens as completed, not recreated.
     updated(submit_setup_addresses(
@@ -639,17 +663,28 @@ fn corrupt_setup_state_is_reported_and_never_overwritten() {
     let state_file = location.join("profile/setup_state.json");
     fs::write(&state_file, "{ this is not json").unwrap();
 
-    let (field, message) =
-        invalid(submit_workspace_location(&h.env, T0, &location.to_string_lossy(), None));
+    let (field, message) = invalid(submit_workspace_location(
+        &h.env,
+        T0,
+        &location.to_string_lossy(),
+        None,
+    ));
     assert_eq!(field, "location");
     assert!(message.contains("setup_state.json"));
-    assert_eq!(fs::read_to_string(&state_file).unwrap(), "{ this is not json");
+    assert_eq!(
+        fs::read_to_string(&state_file).unwrap(),
+        "{ this is not json"
+    );
     assert!(!h.env.settings_path.exists());
 
     // If app settings already point at a corrupt workspace, reopening reports the problem.
     fs::create_dir_all(h.env.settings_path.parent().unwrap()).unwrap();
     let settings = serde_json::json!({ "workspacePath": location.to_string_lossy() });
-    fs::write(&h.env.settings_path, serde_json::to_string(&settings).unwrap()).unwrap();
+    fs::write(
+        &h.env.settings_path,
+        serde_json::to_string(&settings).unwrap(),
+    )
+    .unwrap();
     let snap = h.snapshot();
     assert!(snap.state.is_none());
     assert!(!snap.setup_complete);
@@ -663,7 +698,11 @@ fn missing_workspace_folder_from_settings_is_reported_as_a_problem() {
     let missing = h.workspace("GoneWorkspace");
     fs::create_dir_all(h.env.settings_path.parent().unwrap()).unwrap();
     let settings = serde_json::json!({ "workspacePath": missing.to_string_lossy() });
-    fs::write(&h.env.settings_path, serde_json::to_string(&settings).unwrap()).unwrap();
+    fs::write(
+        &h.env.settings_path,
+        serde_json::to_string(&settings).unwrap(),
+    )
+    .unwrap();
 
     let snap = h.snapshot();
     assert!(snap.state.is_none());
@@ -680,7 +719,8 @@ fn structure_creation_preserves_existing_facts_and_leaves_raw_mail_untouched() {
     let raw_dir = location.join("data/private/raw");
     fs::create_dir_all(&raw_dir).unwrap();
     let sentinel = raw_dir.join("sent-message.eml");
-    let sentinel_bytes = b"From: someone@example.com\r\nSubject: Sentinels are data, not mail read by setup\r\n";
+    let sentinel_bytes =
+        b"From: someone@example.com\r\nSubject: Sentinels are data, not mail read by setup\r\n";
     fs::write(&sentinel, sentinel_bytes).unwrap();
     let facts = location.join("data/private/facts.json");
     fs::write(&facts, "{\"existing\": true}\n").unwrap();
@@ -688,12 +728,18 @@ fn structure_creation_preserves_existing_facts_and_leaves_raw_mail_untouched() {
     let snap = complete_valid_setup(&h, "ExistingFilesWorkspace");
     assert!(snap.setup_complete);
     assert_eq!(fs::read(&sentinel).unwrap(), sentinel_bytes);
-    assert_eq!(fs::read_to_string(&facts).unwrap(), "{\"existing\": true}\n");
+    assert_eq!(
+        fs::read_to_string(&facts).unwrap(),
+        "{\"existing\": true}\n"
+    );
     let raw_entries: Vec<_> = fs::read_dir(&raw_dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert_eq!(raw_entries, vec![std::ffi::OsString::from("sent-message.eml")]);
+    assert_eq!(
+        raw_entries,
+        vec![std::ffi::OsString::from("sent-message.eml")]
+    );
     // No parsed/redacted mail artifacts were created by setup.
     assert!(!location.join("data/private/parsed_raw.jsonl").exists());
     assert!(!location.join("data/safe/emails_redacted.jsonl").exists());
@@ -751,9 +797,7 @@ fn wire_format_and_os_detection_are_explicit_for_the_frontend() {
 
 #[test]
 fn app_settings_preserve_workspace_path_and_active_profile_side_by_side() {
-    use email_style_agent_lib::provider_profiles::{
-        AppSettings, FileSettingsStore, SettingsStore,
-    };
+    use email_style_agent_lib::provider_profiles::{AppSettings, FileSettingsStore, SettingsStore};
 
     let h = Harness::new("shared-settings");
     let store = FileSettingsStore::new(h.env.settings_path.clone());
@@ -799,7 +843,11 @@ fn app_settings_preserve_workspace_path_and_active_profile_side_by_side() {
 #[test]
 fn generated_timestamps_are_rfc3339_utc_and_states_round_trip() {
     let now = utc_timestamp_now();
-    assert_eq!(now.len(), 20, "timestamp should look like 2026-12-15T09:00:00Z: {now}");
+    assert_eq!(
+        now.len(),
+        20,
+        "timestamp should look like 2026-12-15T09:00:00Z: {now}"
+    );
     assert!(now.ends_with('Z'));
     assert_eq!(&now[4..5], "-");
     assert_eq!(&now[7..8], "-");

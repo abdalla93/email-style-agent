@@ -426,10 +426,7 @@ fn non_private_text(workspace: &Path) -> String {
 
 fn assert_absent(text: &str, needles: &[&str], context: &str) {
     for needle in needles {
-        assert!(
-            !text.contains(needle),
-            "{context} leaked value: {needle}"
-        );
+        assert!(!text.contains(needle), "{context} leaked value: {needle}");
     }
 }
 
@@ -446,7 +443,11 @@ fn composer_text(text: &str) -> FakeResponse {
 }
 
 fn compose_reply(bodies: &[String; 3]) -> String {
-    let subjects = ["Delivery schedule update", "Signed copy request", "Timeline confirmation"];
+    let subjects = [
+        "Delivery schedule update",
+        "Signed copy request",
+        "Timeline confirmation",
+    ];
     let labels = ["Short casual note", "Standard formal note", "Detailed note"];
     let mut text = String::new();
     for index in 0..3 {
@@ -463,14 +464,18 @@ fn compose_reply(bodies: &[String; 3]) -> String {
     text
 }
 
-fn suggested(outcome: DraftSuggestionsOutcome) -> email_style_agent_lib::draft_suggestions::DraftSuggestionsView {
+fn suggested(
+    outcome: DraftSuggestionsOutcome,
+) -> email_style_agent_lib::draft_suggestions::DraftSuggestionsView {
     match outcome {
         DraftSuggestionsOutcome::Suggested { view } => view,
         other => panic!("expected Suggested, got: {other:?}"),
     }
 }
 
-fn applied(outcome: SuggestionAnswersOutcome) -> (
+fn applied(
+    outcome: SuggestionAnswersOutcome,
+) -> (
     Vec<AcceptedSuggestion>,
     Vec<AcceptedSuggestion>,
     Vec<email_style_agent_lib::draft_suggestions::RejectedSuggestionAnswer>,
@@ -516,7 +521,9 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
     let duration = view
         .suggestions
         .iter()
-        .find(|item| item.topic == "durations" && item.answer_pattern.contains("deliver the report"))
+        .find(|item| {
+            item.topic == "durations" && item.answer_pattern.contains("deliver the report")
+        })
         .expect("duration suggestion");
     assert_eq!(duration.sensitivity, "LOW");
     assert_eq!(duration.source, "same_recipient");
@@ -527,7 +534,13 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
     assert_eq!(duration.values[1].value, "within 5 weeks");
     assert_eq!(duration.values[1].count, 1);
     assert!(duration.changed);
-    assert!(duration.change_note.as_deref().unwrap_or("").contains("within 3 weeks"));
+    assert!(
+        duration
+            .change_note
+            .as_deref()
+            .unwrap_or("")
+            .contains("within 3 weeks")
+    );
     let quote = view
         .suggestions
         .iter()
@@ -537,14 +550,22 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
     assert!(!quote.values.is_empty());
     for value in &quote.values {
         assert!(!value.value.is_empty());
-        assert!(value.value.starts_with('<') && value.value.ends_with('>'), "{}", value.value);
+        assert!(
+            value.value.starts_with('<') && value.value.ends_with('>'),
+            "{}",
+            value.value
+        );
     }
     let history_line = view.history_line.as_deref().expect("history line");
     assert!(history_line.starts_with("Previous with this recipient:"));
     assert!(!view.history.is_empty());
     let serialized = serde_json::to_string(&view).unwrap();
     assert_absent(&serialized, PRIVATE_SENTINELS, "suggestion view JSON");
-    assert_absent(&non_private_text(&workspace), PRIVATE_SENTINELS, "workspace outside private");
+    assert_absent(
+        &non_private_text(&workspace),
+        PRIVATE_SENTINELS,
+        "workspace outside private",
+    );
 
     // 2. Facts already in the request suppress suggestions for those facts.
     let given = suggested(get_draft_suggestions(
@@ -558,13 +579,25 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
         ),
         NOW,
     ));
-    let topics: Vec<&str> = given.suggestions.iter().map(|item| item.topic.as_str()).collect();
+    let topics: Vec<&str> = given
+        .suggestions
+        .iter()
+        .map(|item| item.topic.as_str())
+        .collect();
     assert!(!topics.contains(&"quotes_prices"), "{topics:?}");
     assert!(!topics.contains(&"durations"), "{topics:?}");
     assert!(!topics.contains(&"policies"), "{topics:?}");
     let given_json = serde_json::to_string(&given).unwrap();
-    assert_absent(&given_json, PRIVATE_SENTINELS, "given-facts suggestion JSON");
-    assert_absent(&non_private_text(&workspace), PRIVATE_SENTINELS, "workspace outside private");
+    assert_absent(
+        &given_json,
+        PRIVATE_SENTINELS,
+        "given-facts suggestion JSON",
+    );
+    assert_absent(
+        &non_private_text(&workspace),
+        PRIVATE_SENTINELS,
+        "workspace outside private",
+    );
 
     // 3. MASKED never crosses Recipient Aliases; cross-recipient LOW is
     // pattern-level, labeled, and hides the other alias.
@@ -576,7 +609,12 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
         "Reply about the project quote price and refund policy.",
         NOW,
     ));
-    assert!(!manager.suggestions.iter().any(|item| item.topic == "quotes_prices"));
+    assert!(
+        !manager
+            .suggestions
+            .iter()
+            .any(|item| item.topic == "quotes_prices")
+    );
     let manager_json = serde_json::to_string(&manager).unwrap();
     assert!(!manager_json.contains("rcpt_client_a"));
     assert_absent(&manager_json, PRIVATE_SENTINELS, "manager suggestion JSON");
@@ -605,8 +643,17 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
         assert!(value.from_other_recipients);
         assert!(!value.used_with_recipient);
     }
-    assert!(!serde_json::to_string(&cross).unwrap().contains("rcpt_client_a"));
-    assert!(!cross.suggestions.iter().any(|item| item.topic == "quotes_prices"));
+    assert!(
+        !serde_json::to_string(&cross)
+            .unwrap()
+            .contains("rcpt_client_a")
+    );
+    assert!(
+        !cross
+            .suggestions
+            .iter()
+            .any(|item| item.topic == "quotes_prices")
+    );
 
     // 4. Older than 12 months is flagged "may be outdated".
     let outdated = suggested(get_draft_suggestions(
@@ -653,15 +700,29 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
     assert!(empty.suggestions.is_empty());
     assert!(empty.history.is_empty());
     assert!(empty.history_line.is_none());
-    assert!(empty.note.as_deref().unwrap_or("").contains("No Answer Bank"));
+    assert!(
+        empty
+            .note
+            .as_deref()
+            .unwrap_or("")
+            .contains("No Answer Bank")
+    );
 
     // 6. Validation and failure states do not echo private context.
-    let sentinel_context = format!("Reply about {PRIVATE_RAW_SENTINEL} and {PRIVATE_NAME_SENTINEL}.");
+    let sentinel_context =
+        format!("Reply about {PRIVATE_RAW_SENTINEL} and {PRIVATE_NAME_SENTINEL}.");
     match get_draft_suggestions(&paths, &workspace, "en", "rcpt_client_a", "   ", NOW) {
         DraftSuggestionsOutcome::Invalid { field, .. } => assert_eq!(field, "context"),
         other => panic!("expected Invalid context, got: {other:?}"),
     }
-    match get_draft_suggestions(&paths, &workspace, "fr", "rcpt_client_a", &sentinel_context, NOW) {
+    match get_draft_suggestions(
+        &paths,
+        &workspace,
+        "fr",
+        "rcpt_client_a",
+        &sentinel_context,
+        NOW,
+    ) {
         DraftSuggestionsOutcome::Invalid { field, message } => {
             assert_eq!(field, "language");
             assert!(!message.contains(PRIVATE_RAW_SENTINEL));
@@ -762,8 +823,9 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
             },
         ],
     };
-    let (accepted, custom, rejected, events) =
-        applied(apply_suggestion_answers(&paths, &workspace, &input, APPLY_NOW));
+    let (accepted, custom, rejected, events) = applied(apply_suggestion_answers(
+        &paths, &workspace, &input, APPLY_NOW,
+    ));
 
     assert_eq!(accepted.len(), 5, "2 selected + 3 accepted custom");
     assert_eq!(custom.len(), 3);
@@ -786,7 +848,11 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
     assert!(accepted_json.contains("within 4 weeks"));
     assert!(accepted_json.contains("<AMOUNT_1>"));
     assert!(accepted_json.contains("<AMOUNT_"));
-    assert_absent(&accepted_json, PRIVATE_SENTINELS, "accepted suggestions JSON");
+    assert_absent(
+        &accepted_json,
+        PRIVATE_SENTINELS,
+        "accepted suggestions JSON",
+    );
     assert!(!accepted_json.contains("4111111111111111"));
 
     let pending_path = workspace.join("feedback/pending.json");
@@ -805,7 +871,9 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
     let facts_text = fs::read_to_string(&facts_path).expect("facts");
     let facts: Value = serde_json::from_str(&facts_text).unwrap();
     assert_eq!(facts["existingFact"], PRIVATE_FACT_SENTINEL);
-    let custom_facts = facts["customSuggestions"].as_object().expect("customSuggestions facts");
+    let custom_facts = facts["customSuggestions"]
+        .as_object()
+        .expect("customSuggestions facts");
     assert!(!custom_facts.is_empty());
     let custom_facts_text = serde_json::to_string(custom_facts).unwrap();
     assert!(custom_facts_text.contains(CUSTOM_AMOUNT_SENTINEL));
@@ -823,7 +891,11 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
         assert!(!map_text.contains(never), "placeholder map leaked {never}");
         assert!(!facts_text.contains(never), "facts leaked {never}");
     }
-    assert_absent(&non_private_text(&workspace), PRIVATE_SENTINELS, "workspace outside private after apply");
+    assert_absent(
+        &non_private_text(&workspace),
+        PRIVATE_SENTINELS,
+        "workspace outside private after apply",
+    );
 
     // Generate a Draft using all accepted/custom values; the canned Composer
     // response follows the prompt and puts every accepted value in all 3 Options.
@@ -834,7 +906,11 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
         .value
         .clone();
     assert!(masked_quote.contains("<AMOUNT_"));
-    assert_absent(&masked_quote, PRIVATE_SENTINELS, "masked custom quote value");
+    assert_absent(
+        &masked_quote,
+        PRIVATE_SENTINELS,
+        "masked custom quote value",
+    );
     let bodies = [
         format!(
             "Hi <PERSON_1>,\n\nQuick update on the delivery schedule for next week: delivery arrives within 2 weeks, support lasts within 4 weeks, and {masked_quote} Our accounts desk reviewed the attached schedule earlier and confirmed readiness for handover.\n\nBest,"
@@ -851,7 +927,8 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
         draft_type: "payment".to_string(),
         language: "en".to_string(),
         recipient: "rcpt_client_a".to_string(),
-        context: "Tell the client the delivery schedule for next week and keep it short.".to_string(),
+        context: "Tell the client the delivery schedule for next week and keep it short."
+            .to_string(),
         context_send_as_typed: false,
         accepted_suggestions: accepted.clone(),
     };
@@ -889,13 +966,20 @@ fn applied_custom_and_selected_values_persist_and_appear_in_all_options() {
     let pending_after_json: Value = serde_json::from_str(&pending_after).unwrap();
     assert_eq!(pending_after_json["mode"], "draft");
     assert_eq!(
-        pending_after_json["acceptedSuggestions"].as_array().unwrap().len(),
+        pending_after_json["acceptedSuggestions"]
+            .as_array()
+            .unwrap()
+            .len(),
         5
     );
     assert!(pending_after.contains("within 2 weeks"));
     assert!(pending_after.contains("within 4 weeks"));
     assert!(pending_after.contains(&masked_quote));
-    assert_absent(&pending_after, PRIVATE_SENTINELS, "pending.json after draft");
+    assert_absent(
+        &pending_after,
+        PRIVATE_SENTINELS,
+        "pending.json after draft",
+    );
     let draft_json = serde_json::to_string(&draft).unwrap();
     assert_absent(&draft_json, PRIVATE_SENTINELS, "draft result JSON");
     assert_absent(
@@ -972,7 +1056,10 @@ fn apply_validation_and_error_states_reject_masked_raw_values_and_never_echo() {
         SuggestionAnswersOutcome::Invalid { field, .. } => assert_eq!(field, "custom"),
         other => panic!("expected Invalid custom, got: {other:?}"),
     }
-    let long_text = format!("within 2 weeks {PRIVATE_NAME_SENTINEL} {}", "x".repeat(1200));
+    let long_text = format!(
+        "within 2 weeks {PRIVATE_NAME_SENTINEL} {}",
+        "x".repeat(1200)
+    );
     let long_custom = SuggestionAnswersInput {
         custom: vec![CustomSuggestionAnswer {
             topic: "durations".to_string(),
@@ -988,7 +1075,10 @@ fn apply_validation_and_error_states_reject_masked_raw_values_and_never_echo() {
         other => panic!("expected Invalid custom, got: {other:?}"),
     }
     match apply_suggestion_answers(&paths, &workspace, &base, "now") {
-        SuggestionAnswersOutcome::Applied { accepted_suggestions, .. } => {
+        SuggestionAnswersOutcome::Applied {
+            accepted_suggestions,
+            ..
+        } => {
             assert!(accepted_suggestions.is_empty());
         }
         other => panic!("expected Applied empty, got: {other:?}"),

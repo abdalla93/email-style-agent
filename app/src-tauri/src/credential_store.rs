@@ -160,9 +160,7 @@ mod wincred {
 
     fn last_error(context: &str) -> CredentialError {
         let error = std::io::Error::last_os_error();
-        CredentialError(format!(
-            "{context} ({CREDENTIAL_STORAGE_LABEL}): {error}"
-        ))
+        CredentialError(format!("{context} ({CREDENTIAL_STORAGE_LABEL}): {error}"))
     }
 
     pub(super) fn save(target: &str, secret: &str) -> Result<(), CredentialError> {
@@ -201,7 +199,14 @@ mod wincred {
     pub(super) fn load(target: &str) -> Result<Option<String>, CredentialError> {
         let target_wide = wide(target);
         let mut credential_ptr: *mut CredentialW = ptr::null_mut();
-        let ok = unsafe { cred_read_w(target_wide.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential_ptr) };
+        let ok = unsafe {
+            cred_read_w(
+                target_wide.as_ptr(),
+                CRED_TYPE_GENERIC,
+                0,
+                &mut credential_ptr,
+            )
+        };
         if ok == 0 {
             let error = std::io::Error::last_os_error();
             if error.raw_os_error() == Some(ERROR_NOT_FOUND) {
@@ -218,8 +223,7 @@ mod wincred {
             if size == 0 || credential.credential_blob.is_null() {
                 Ok(None)
             } else {
-                let bytes =
-                    std::slice::from_raw_parts(credential.credential_blob, size).to_vec();
+                let bytes = std::slice::from_raw_parts(credential.credential_blob, size).to_vec();
                 match String::from_utf8(bytes) {
                     Ok(secret) => Ok(Some(secret)),
                     Err(_) => Err(CredentialError(

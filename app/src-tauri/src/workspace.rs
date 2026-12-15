@@ -174,7 +174,11 @@ pub struct SetupSnapshot {
 /// Result of each wizard transition. The frontend renders each variant as a
 /// distinct state (updated/resumed, blocked sync root, invalid field, failed).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum SetupOutcome {
     Updated {
         snapshot: SetupSnapshot,
@@ -248,11 +252,12 @@ fn write_settings(path: &Path, settings: &AppSettings) -> Result<(), String> {
     // (`activeProfileId`). Merge into the existing JSON object so choosing a
     // Workspace never drops unrelated settings.
     let mut merged = match fs::read_to_string(path) {
-        Ok(text) if !text.trim().is_empty() => match serde_json::from_str::<serde_json::Value>(&text)
-        {
-            Ok(serde_json::Value::Object(map)) => map,
-            _ => serde_json::Map::new(),
-        },
+        Ok(text) if !text.trim().is_empty() => {
+            match serde_json::from_str::<serde_json::Value>(&text) {
+                Ok(serde_json::Value::Object(map)) => map,
+                _ => serde_json::Map::new(),
+            }
+        }
         _ => serde_json::Map::new(),
     };
     let serialized = serde_json::to_value(settings).map_err(|err| err.to_string())?;
@@ -349,8 +354,8 @@ pub fn load_setup_snapshot(env: &SetupEnvironment) -> SetupSnapshot {
         .and_then(|text| serde_json::from_str::<SetupState>(&text).map_err(|err| err.to_string()))
     {
         Ok(state) => {
-            snapshot.setup_complete = state.stage == SetupStage::Complete
-                && state.status == SetupStatus::Completed;
+            snapshot.setup_complete =
+                state.stage == SetupStage::Complete && state.status == SetupStatus::Completed;
             snapshot.state = Some(state);
         }
         Err(err) => {
@@ -386,7 +391,9 @@ pub fn submit_workspace_location(
         );
     }
 
-    let override_typed = override_phrase.map(str::trim).filter(|text| !text.is_empty());
+    let override_typed = override_phrase
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
     let override_matches = override_typed
         .map(|text| text.eq_ignore_ascii_case(SYNC_OVERRIDE_PHRASE))
         .unwrap_or(false);
@@ -470,11 +477,7 @@ pub fn submit_workspace_location(
 }
 
 /// Step 2: save display names (Latin and/or Arabic) and advance to addresses.
-pub fn submit_setup_names(
-    env: &SetupEnvironment,
-    now: &str,
-    names: DisplayNames,
-) -> SetupOutcome {
+pub fn submit_setup_names(env: &SetupEnvironment, now: &str, names: DisplayNames) -> SetupOutcome {
     let (path, mut state) = match active_workspace(env) {
         Ok(active) => active,
         Err(outcome) => return outcome,
@@ -580,7 +583,10 @@ pub fn complete_setup(env: &SetupEnvironment, now: &str) -> SetupOutcome {
         );
     }
     if state.display_names.latin.is_empty() && state.display_names.arabic.is_empty() {
-        return invalid("names", "Enter a display name before creating the Workspace.");
+        return invalid(
+            "names",
+            "Enter a display name before creating the Workspace.",
+        );
     }
     if state.addresses.is_empty() {
         return invalid(
@@ -591,14 +597,16 @@ pub fn complete_setup(env: &SetupEnvironment, now: &str) -> SetupOutcome {
 
     for dir in WORKSPACE_DIRS {
         if let Err(err) = fs::create_dir_all(path.join(dir)) {
-            return failed(format!("Could not create the Workspace folder {dir}: {err}"));
+            return failed(format!(
+                "Could not create the Workspace folder {dir}: {err}"
+            ));
         }
     }
     let facts = facts_path(&path);
-    if !facts.exists() {
-        if let Err(err) = fs::write(&facts, "{}\n") {
-            return failed(format!("Could not create data/private/facts.json: {err}"));
-        }
+    if !facts.exists()
+        && let Err(err) = fs::write(&facts, "{}\n")
+    {
+        return failed(format!("Could not create data/private/facts.json: {err}"));
     }
 
     state.stage = SetupStage::Complete;
@@ -968,7 +976,10 @@ mod tests {
             component_sync_kind("google drive"),
             Some(SyncRootKind::GoogleDrive)
         );
-        assert_eq!(component_sync_kind("googledrivefs"), Some(SyncRootKind::GoogleDrive));
+        assert_eq!(
+            component_sync_kind("googledrivefs"),
+            Some(SyncRootKind::GoogleDrive)
+        );
         assert_eq!(component_sync_kind("dropboxnotes"), None);
     }
 }

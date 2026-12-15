@@ -196,10 +196,7 @@ impl SettingsStore for InMemorySettingsStore {
     }
 
     fn save(&self, settings: &AppSettings) -> Result<(), SettingsError> {
-        *self
-            .settings
-            .lock()
-            .unwrap_or_else(|err| err.into_inner()) = settings.clone();
+        *self.settings.lock().unwrap_or_else(|err| err.into_inner()) = settings.clone();
         Ok(())
     }
 }

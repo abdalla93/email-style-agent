@@ -13,9 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::composer::{Composer, RawComposerOutput};
-use email_style_agent_lib::pilot::{
-    PilotOutcome, PILOT_DEFAULT_LIMIT, PILOT_TIMEOUT, run_pilot,
-};
+use email_style_agent_lib::pilot::{PILOT_DEFAULT_LIMIT, PILOT_TIMEOUT, PilotOutcome, run_pilot};
 use email_style_agent_lib::pipeline::{
     PipelineMode, PipelinePaths, TEST_TIMEOUT, TestStatus, resolve_pipeline_root,
 };
@@ -196,7 +194,11 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
         &temp_root.join("vendor").join("python"),
     );
     fs::create_dir_all(temp_root.join("scripts")).expect("create scripts dir");
-    fs::copy(real_root.join("run_tests.py"), temp_root.join("run_tests.py")).expect("copy runner");
+    fs::copy(
+        real_root.join("run_tests.py"),
+        temp_root.join("run_tests.py"),
+    )
+    .expect("copy runner");
     fs::write(temp_root.join("embedding_models.json"), "{}\n").expect("write catalog stub");
     fs::copy(
         real_root.join("scripts").join("safe_print.py"),
@@ -321,13 +323,19 @@ fn placeholder_for_real(workspace: &Path, real: &str) -> String {
             .expect("read placeholder map"),
     )
     .expect("parse placeholder map");
-    let placeholders = map["placeholders"].as_object().expect("placeholders object");
+    let placeholders = map["placeholders"]
+        .as_object()
+        .expect("placeholders object");
     let matches: Vec<&String> = placeholders
         .iter()
         .filter(|(_, entry)| entry["real"].as_str() == Some(real))
         .map(|(key, _)| key)
         .collect();
-    assert_eq!(matches.len(), 1, "expected exactly one placeholder for {real}");
+    assert_eq!(
+        matches.len(),
+        1,
+        "expected exactly one placeholder for {real}"
+    );
     matches[0].clone()
 }
 
@@ -350,7 +358,9 @@ fn capture_prompt(workspace: &Path, safe_excerpt: &str) -> String {
         stdout: "{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"OK\"}}\n".to_string(),
         stderr: String::new(),
     })]);
-    composer.compose(&invocation).expect("fake composer records prompt");
+    composer
+        .compose(&invocation)
+        .expect("fake composer records prompt");
     let captured = composer.prompts();
     assert_eq!(captured.len(), 1);
     assert_eq!(captured[0], invocation.prompt);
@@ -399,7 +409,12 @@ fn review_snapshot_shows_private_side_by_side_and_never_leaks_to_safe_zone_or_pr
         .expect("raw sentinel email in review snapshot");
     assert!(sentinel.raw.body.contains("Dr. Zylophone"));
     assert!(sentinel.raw.body.contains("+20 10 9999 8888"));
-    assert!(!sentinel.redacted.body.contains("review-sentinel@example.org"));
+    assert!(
+        !sentinel
+            .redacted
+            .body
+            .contains("review-sentinel@example.org")
+    );
     assert!(!sentinel.redacted.body.contains("Zylophone"));
     assert!(!sentinel.redacted.body.contains("+20 10 9999 8888"));
     assert!(sentinel.redacted.body.contains("<EMAIL_"));
@@ -407,23 +422,31 @@ fn review_snapshot_shows_private_side_by_side_and_never_leaks_to_safe_zone_or_pr
     assert!(sentinel.redacted.body.contains("<PERSON_"));
     assert!(!sentinel.redacted.body.is_empty());
 
-    assert!(snapshot
-        .review
-        .candidates
-        .iter()
-        .any(|candidate| candidate == "Zylophone"));
-    assert!(snapshot.review.candidates.iter().any(|name| name == "Tarek"));
-    assert!(snapshot
-        .review
-        .names
-        .iter()
-        .any(|name| name == "Mira Hanna"));
+    assert!(
+        snapshot
+            .review
+            .candidates
+            .iter()
+            .any(|candidate| candidate == "Zylophone")
+    );
+    assert!(
+        snapshot
+            .review
+            .candidates
+            .iter()
+            .any(|name| name == "Tarek")
+    );
+    assert!(
+        snapshot
+            .review
+            .names
+            .iter()
+            .any(|name| name == "Mira Hanna")
+    );
 
     // Private side-by-side HTML contains the raw sentinel for the user's eyes.
-    let side_by_side = fs::read_to_string(
-        workspace.join("data/private/review/side_by_side.html"),
-    )
-    .expect("read side-by-side");
+    let side_by_side = fs::read_to_string(workspace.join("data/private/review/side_by_side.html"))
+        .expect("read side-by-side");
     assert!(side_by_side.contains("review-sentinel@example.org"));
     assert!(side_by_side.contains("Zylophone"));
 
@@ -474,14 +497,23 @@ fn adding_name_to_map_and_rerunning_clears_candidate_keeps_placeholder_and_audit
         .find(|email| email.raw.body.contains("Dr. Tarek"))
         .expect("email mentioning Dr. Tarek");
     let original_redacted = tarek_email.redacted.clone();
-    assert!(original_redacted.body.contains(&format!("Dr. {placeholder}")));
+    assert!(
+        original_redacted
+            .body
+            .contains(&format!("Dr. {placeholder}"))
+    );
     let names_path = workspace.join("data/private/maps/names.txt");
     let names_before = fs::read_to_string(&names_path).unwrap_or_default();
 
     // Invalid names are rejected without touching the private map.
     for bad in ["", "   ", "bad\nname", "bad\rus", "#comment", "<PERSON_1>"] {
-        let (code, title, message, hint) =
-            review_failure(add_name_and_rerun(&paths, &workspace, bad, REVIEW_TIMEOUT, REVIEW_TIMEOUT));
+        let (code, title, message, hint) = review_failure(add_name_and_rerun(
+            &paths,
+            &workspace,
+            bad,
+            REVIEW_TIMEOUT,
+            REVIEW_TIMEOUT,
+        ));
         assert_eq!(code, ReviewErrorCode::InvalidName, "bad name {bad:?}");
         assert!(!title.is_empty() && !message.is_empty() && !hint.is_empty());
     }
@@ -510,10 +542,12 @@ fn adding_name_to_map_and_rerunning_clears_candidate_keeps_placeholder_and_audit
         .find(|email| email.id == tarek_email.id)
         .expect("same email after rerun");
     assert_eq!(after_email.redacted, original_redacted);
-    assert!(after_email
-        .redacted
-        .body
-        .contains(&format!("Dr. {placeholder}")));
+    assert!(
+        after_email
+            .redacted
+            .body
+            .contains(&format!("Dr. {placeholder}"))
+    );
     assert!(!after_email.redacted.body.contains("Tarek"));
     assert_eq!(placeholder_for_real(&workspace, "Tarek"), placeholder);
 
@@ -559,7 +593,7 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
     };
     assert_eq!(report.seed, 1234);
     assert_eq!(report.kept, 5);
-    assert_eq!(report.total_threads >= 2, true);
+    assert!(report.total_threads >= 2);
     assert!(report.holdout_threads >= 1);
     assert!(report.learning_emails >= 1);
     assert!(report.holdout_emails >= 1);
@@ -588,10 +622,8 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
             "missing full-run artifact {relative}"
         );
     }
-    let learning_ids =
-        read_jsonl_ids(&workspace.join("data/safe/emails_redacted.jsonl"));
-    let holdout_ids =
-        read_jsonl_ids(&workspace.join("data/safe/holdout_redacted.jsonl"));
+    let learning_ids = read_jsonl_ids(&workspace.join("data/safe/emails_redacted.jsonl"));
+    let holdout_ids = read_jsonl_ids(&workspace.join("data/safe/holdout_redacted.jsonl"));
     let holdout_raw_ids = read_jsonl_ids(&workspace.join("data/private/holdout_raw.jsonl"));
     assert!(!learning_ids.is_empty());
     assert!(!holdout_ids.is_empty());
@@ -607,8 +639,7 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
     assert_eq!(stored_report["seed"], 1234);
     assert_eq!(stored_report["audit"]["hits"], 0);
     let stored_checkpoint: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("profile/checkpoint1.json"))
-            .expect("read checkpoint"),
+        &fs::read_to_string(workspace.join("profile/checkpoint1.json")).expect("read checkpoint"),
     )
     .expect("parse checkpoint");
     assert_eq!(stored_checkpoint["checkpoint"], 1);
@@ -619,19 +650,14 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
     let full_run = snapshot.full_run.as_ref().expect("full run in snapshot");
     assert_eq!(full_run.seed, 1234);
     assert_eq!(full_run.holdout_emails as usize, holdout_ids.len());
-    let saved_checkpoint = snapshot.checkpoint.as_ref().expect("checkpoint in snapshot");
+    let saved_checkpoint = snapshot
+        .checkpoint
+        .as_ref()
+        .expect("checkpoint in snapshot");
     assert_eq!(saved_checkpoint.status, "approved");
     assert_eq!(saved_checkpoint.approved_at, "2026-12-15T10:15:00Z");
-    assert!(snapshot
-        .review
-        .emails
-        .iter()
-        .any(|email| email.is_holdout));
-    assert!(snapshot
-        .review
-        .emails
-        .iter()
-        .any(|email| !email.is_holdout));
+    assert!(snapshot.review.emails.iter().any(|email| email.is_holdout));
+    assert!(snapshot.review.emails.iter().any(|email| !email.is_holdout));
 
     // No raw mail in the Safe Zone.
     let safe_text = read_safe_zone_text(&workspace);
@@ -655,8 +681,14 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
         REVIEW_TIMEOUT,
     );
     assert!(matches!(outcome_b, CheckpointOutcome::Approved { .. }));
-    assert_eq!(holdout_ids, read_jsonl_ids(&workspace_b.join("data/safe/holdout_redacted.jsonl")));
-    assert_eq!(learning_ids, read_jsonl_ids(&workspace_b.join("data/safe/emails_redacted.jsonl")));
+    assert_eq!(
+        holdout_ids,
+        read_jsonl_ids(&workspace_b.join("data/safe/holdout_redacted.jsonl"))
+    );
+    assert_eq!(
+        learning_ids,
+        read_jsonl_ids(&workspace_b.join("data/safe/emails_redacted.jsonl"))
+    );
     assert_eq!(
         fs::read_to_string(workspace.join("data/private/maps/placeholder_map.json")).unwrap(),
         fs::read_to_string(workspace_b.join("data/private/maps/placeholder_map.json")).unwrap()
@@ -722,7 +754,11 @@ fn approval_gate_blocks_audit_hits_and_missing_preconditions_without_leaking() {
     let combined = format!("{title} {message} {hint}");
     assert!(!combined.contains(leaked_email));
     assert!(!combined.contains(leaked_date));
-    assert!(!workspace.join("data/safe/stats/full_run_report.json").exists());
+    assert!(
+        !workspace
+            .join("data/safe/stats/full_run_report.json")
+            .exists()
+    );
     assert!(!workspace.join("profile/checkpoint1.json").exists());
     assert!(!workspace.join("data/safe/holdout_redacted.jsonl").exists());
 
@@ -782,9 +818,17 @@ fn approval_gate_blocks_audit_hits_and_missing_preconditions_without_leaking() {
     assert!(title.to_lowercase().contains("tests failed"));
     assert!(message.contains("did not pass"));
     assert!(!hint.is_empty());
-    assert!(!workspace_tests.join("data/safe/stats/full_run_report.json").exists());
+    assert!(
+        !workspace_tests
+            .join("data/safe/stats/full_run_report.json")
+            .exists()
+    );
     assert!(!workspace_tests.join("profile/checkpoint1.json").exists());
-    assert!(!workspace_tests.join("data/safe/holdout_redacted.jsonl").exists());
+    assert!(
+        !workspace_tests
+            .join("data/safe/holdout_redacted.jsonl")
+            .exists()
+    );
 
     // Missing workspace blocks snapshot/approval clearly.
     let missing_workspace = harness.root.join("missing-workspace");

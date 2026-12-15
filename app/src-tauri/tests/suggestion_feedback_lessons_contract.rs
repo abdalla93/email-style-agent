@@ -15,12 +15,8 @@ use email_style_agent_lib::answer_bank::{
     preview_answer_suggestions, run_answer_bank_extraction,
 };
 use email_style_agent_lib::draft::AcceptedSuggestion;
-use email_style_agent_lib::draft_suggestions::{
-    CustomSuggestionAnswer, SuggestionLearningEvent,
-};
-use email_style_agent_lib::learning::{
-    EditInput, LearningErrorCode, LearningOutcome, apply_edit,
-};
+use email_style_agent_lib::draft_suggestions::{CustomSuggestionAnswer, SuggestionLearningEvent};
+use email_style_agent_lib::learning::{EditInput, LearningErrorCode, LearningOutcome, apply_edit};
 use email_style_agent_lib::lessons::{
     LessonConfirmInput, LessonConfirmOutcome, LessonsErrorCode, LessonsSnapshotOutcome,
     confirm_lesson_question, get_lessons_snapshot,
@@ -358,10 +354,7 @@ fn non_private_text(workspace: &Path) -> String {
 
 fn assert_absent(text: &str, needles: &[&str], context: &str) {
     for needle in needles {
-        assert!(
-            !text.contains(needle),
-            "{context} leaked value: {needle}"
-        );
+        assert!(!text.contains(needle), "{context} leaked value: {needle}");
     }
 }
 
@@ -384,12 +377,7 @@ fn applied(outcome: SuggestionFeedbackOutcome) -> (Value, AnswerBankSnapshot) {
     }
 }
 
-fn preview_suggestion(
-    paths: &PipelinePaths,
-    workspace: &Path,
-    query: &str,
-    now: &str,
-) -> Value {
+fn preview_suggestion(paths: &PipelinePaths, workspace: &Path, query: &str, now: &str) -> Value {
     match preview_answer_suggestions(paths, workspace, "en", query, "rcpt_client_a", 5, now) {
         SuggestionOutcome::Suggested { result } => {
             serde_json::to_value(result).expect("suggestion json")
@@ -421,7 +409,8 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
     let duration_id = entry_by_topic(&snapshot, "durations");
     let quote_id = entry_by_topic(&snapshot, "quotes_prices");
     let bank_before = fs::read_to_string(workspace.join("profile/answer_bank.jsonl")).unwrap();
-    let preview_before = preview_suggestion(&paths, &workspace, "delivery report timeline", APPLY_NOW);
+    let preview_before =
+        preview_suggestion(&paths, &workspace, "delivery report timeline", APPLY_NOW);
     let duration_before = find_suggestion(&preview_before, "durations");
     let score_before = duration_before["score"].as_f64().expect("score");
 
@@ -440,8 +429,12 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         }],
         ..Default::default()
     };
-    let (result, snapshot_after_accept) =
-        applied(record_suggestion_feedback(&paths, &workspace, &accept_input, APPLY_NOW));
+    let (result, snapshot_after_accept) = applied(record_suggestion_feedback(
+        &paths,
+        &workspace,
+        &accept_input,
+        APPLY_NOW,
+    ));
     assert_eq!(result["action"], "suggestion_feedback");
     assert_eq!(result["counts"]["accepted"], 1);
     let summary = result["summary"].as_str().unwrap();
@@ -504,8 +497,12 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         }],
         ..Default::default()
     };
-    let (event_result, snapshot_after_event) =
-        applied(record_suggestion_feedback(&paths, &workspace, &seam_event, APPLY_NOW_2));
+    let (event_result, snapshot_after_event) = applied(record_suggestion_feedback(
+        &paths,
+        &workspace,
+        &seam_event,
+        APPLY_NOW_2,
+    ));
     assert_eq!(event_result["counts"]["accepted"], 1);
     let event_entry = snapshot_after_event
         .entries
@@ -557,21 +554,24 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         ],
         ..Default::default()
     };
-    let (custom_result, custom_snapshot) =
-        applied(record_suggestion_feedback(&paths, &workspace, &custom_input, APPLY_NOW_2));
+    let (custom_result, custom_snapshot) = applied(record_suggestion_feedback(
+        &paths,
+        &workspace,
+        &custom_input,
+        APPLY_NOW_2,
+    ));
     assert_eq!(custom_result["counts"]["custom"], 3);
     assert_eq!(custom_result["counts"]["neverStoreRejected"], 4);
     let custom_json = serde_json::to_string(&custom_result).unwrap();
     assert_absent(&custom_json, ALL_SENTINELS, "custom result JSON");
-    assert!(custom_snapshot
-        .entries
-        .iter()
-        .any(|entry| entry.class_source == "custom"
+    assert!(custom_snapshot.entries.iter().any(|entry| {
+        entry.class_source == "custom"
             && entry.sensitivity == "LOW"
             && entry
                 .values_seen
                 .iter()
-                .any(|value| value.value == "within 6 weeks")));
+                .any(|value| value.value == "within 6 weeks")
+    }));
     for entry in custom_snapshot
         .entries
         .iter()
@@ -594,7 +594,11 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
     for never in [NEVER_CARD, NEVER_IBAN, NEVER_PASSWORD, NEVER_ID] {
         assert!(!map_text.contains(never), "placeholder map leaked {never}");
     }
-    assert_absent(&non_private_text(&workspace), ALL_SENTINELS, "workspace outside private after custom");
+    assert_absent(
+        &non_private_text(&workspace),
+        ALL_SENTINELS,
+        "workspace outside private after custom",
+    );
     // Private input files prepared by the workflow are cleaned up.
     let leftover: Vec<_> = fs::read_dir(workspace.join("data/private/learning"))
         .unwrap()
@@ -606,7 +610,10 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
                 .starts_with("suggestion-feedback-")
         })
         .collect();
-    assert!(leftover.is_empty(), "temporary private feedback input not removed");
+    assert!(
+        leftover.is_empty(),
+        "temporary private feedback input not removed"
+    );
 
     // 4. REJECT a topic 3 times: rank lowers (score -0.25) and preview reflects it.
     let reject_input = SuggestionFeedbackInput {
@@ -631,19 +638,26 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         ],
         ..Default::default()
     };
-    let (reject_result, _) =
-        applied(record_suggestion_feedback(&paths, &workspace, &reject_input, APPLY_NOW_2));
+    let (reject_result, _) = applied(record_suggestion_feedback(
+        &paths,
+        &workspace,
+        &reject_input,
+        APPLY_NOW_2,
+    ));
     let rejections = reject_result["rejections"].as_array().expect("rejections");
     assert_eq!(rejections.len(), 3);
     let last = rejections.last().unwrap();
     assert_eq!(last["count"], 3);
     assert_eq!(last["rankLowered"], true);
     assert_eq!(last["rankPenalty"], 0.25);
-    assert!(reject_result["summary"]
-        .as_str()
-        .unwrap()
-        .contains("rank lowered"));
-    let preview_after = preview_suggestion(&paths, &workspace, "delivery report timeline", APPLY_NOW_2);
+    assert!(
+        reject_result["summary"]
+            .as_str()
+            .unwrap()
+            .contains("rank lowered")
+    );
+    let preview_after =
+        preview_suggestion(&paths, &workspace, "delivery report timeline", APPLY_NOW_2);
     let duration_after = find_suggestion(&preview_after, "durations");
     assert_eq!(duration_after["rankLowered"], true);
     assert_eq!(duration_after["rankPenalty"], 0.25);
@@ -675,8 +689,12 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         ],
         ..Default::default()
     };
-    let (change_result, change_snapshot) =
-        applied(record_suggestion_feedback(&paths, &workspace, &change_input, CHANGE_NOW));
+    let (change_result, change_snapshot) = applied(record_suggestion_feedback(
+        &paths,
+        &workspace,
+        &change_input,
+        CHANGE_NOW,
+    ));
     assert_eq!(change_result["counts"]["changes"], 2);
     let changes = change_result["changes"].as_array().unwrap();
     assert_eq!(changes.len(), 2);
@@ -713,7 +731,8 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         ALL_SENTINELS,
         "workspace outside private after change",
     );
-    let preview_changed = preview_suggestion(&paths, &workspace, "delivery report timeline", CHANGE_NOW);
+    let preview_changed =
+        preview_suggestion(&paths, &workspace, "delivery report timeline", CHANGE_NOW);
     let duration_changed = find_suggestion(&preview_changed, "durations");
     assert_eq!(duration_changed["values"][0]["value"], "within 10 days");
     assert_eq!(duration_changed["changed"], true);
@@ -730,7 +749,10 @@ fn suggestion_feedback_accept_custom_reject_change_snapshots_and_no_leak() {
         .unwrap()
         .flatten()
         .count();
-    assert!(history_dirs >= 5, "expected a snapshot per feedback step, got {history_dirs}");
+    assert!(
+        history_dirs >= 5,
+        "expected a snapshot per feedback step, got {history_dirs}"
+    );
 
     // 6. Safe validation / error states.
     match record_suggestion_feedback(
@@ -898,14 +920,18 @@ fn completed_edit(outcome: LearningOutcome) -> Value {
     }
 }
 
-fn snapshot_outcome(outcome: LessonsSnapshotOutcome) -> email_style_agent_lib::lessons::LessonsSnapshot {
+fn snapshot_outcome(
+    outcome: LessonsSnapshotOutcome,
+) -> email_style_agent_lib::lessons::LessonsSnapshot {
     match outcome {
         LessonsSnapshotOutcome::Snapshot { snapshot } => snapshot,
         other => panic!("expected Lessons snapshot, got: {other:?}"),
     }
 }
 
-fn confirm_completed(outcome: LessonConfirmOutcome) -> (Value, email_style_agent_lib::lessons::LessonsSnapshot) {
+fn confirm_completed(
+    outcome: LessonConfirmOutcome,
+) -> (Value, email_style_agent_lib::lessons::LessonsSnapshot) {
     match outcome {
         LessonConfirmOutcome::Completed { result, snapshot } => (
             serde_json::to_value(result).expect("confirm result json"),
@@ -918,7 +944,8 @@ fn confirm_completed(outcome: LessonConfirmOutcome) -> (Value, email_style_agent
 #[test]
 fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
     let paths = repo_pipeline_paths();
-    let original_body = "Hi <PERSON_1>,\n\nPlease confirm the invoice payment for <AMOUNT_1> by <DATE_1>.\n\nBest,";
+    let original_body =
+        "Hi <PERSON_1>,\n\nPlease confirm the invoice payment for <AMOUNT_1> by <DATE_1>.\n\nBest,";
 
     // 1. Explicit always/never/from now on creates a rule immediately with
     // provenance, snapshot, CHANGELOG, and raw edit only in Private Zone.
@@ -968,7 +995,10 @@ fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
     let private_edit_path = result["edit"]["privatePath"].as_str().unwrap();
     let private_edit = fs::read_to_string(workspace.join(private_edit_path)).unwrap();
     for sentinel in EDIT_SENTINELS {
-        assert!(private_edit.contains(sentinel), "private edit missing {sentinel}");
+        assert!(
+            private_edit.contains(sentinel),
+            "private edit missing {sentinel}"
+        );
         assert!(!non_private_text(&workspace).contains(sentinel));
     }
     let result_json = serde_json::to_string(&result).unwrap();
@@ -977,8 +1007,14 @@ fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
     assert_eq!(view.rules.len(), 1);
     assert_eq!(view.rules[0].id, lesson["rule"]["id"].as_str().unwrap());
     assert_eq!(view.rules[0].provenance.mode, "draft");
-    assert_eq!(view.rules[0].provenance.edit_id, result["edit"]["editId"].as_str().unwrap());
-    assert_eq!(view.rules[0].provenance.reason, "explicit_always_never_from_now_on");
+    assert_eq!(
+        view.rules[0].provenance.edit_id,
+        result["edit"]["editId"].as_str().unwrap()
+    );
+    assert_eq!(
+        view.rules[0].provenance.reason,
+        "explicit_always_never_from_now_on"
+    );
     assert!(view.pending.is_empty());
 
     // 2. Newer conflicting rule wins and the conflict is noted in CHANGELOG.
@@ -1057,7 +1093,12 @@ fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
         question["question"],
         "Should I remember this as a general preference?"
     );
-    assert!(question["proposedRule"].as_str().unwrap().contains("Thanks"));
+    assert!(
+        question["proposedRule"]
+            .as_str()
+            .unwrap()
+            .contains("Thanks")
+    );
     assert_eq!(
         fs::read_to_string(workspace_b.join("profile/lessons.md")).unwrap(),
         lessons_before_b,
@@ -1085,9 +1126,11 @@ fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
         lessons_before_b,
         "declined prompt must leave lessons.md unchanged"
     );
-    assert!(workspace_b
-        .join(declined["snapshotPath"].as_str().unwrap())
-        .is_dir());
+    assert!(
+        workspace_b
+            .join(declined["snapshotPath"].as_str().unwrap())
+            .is_dir()
+    );
     assert!(view_declined.pending.is_empty());
     assert!(view_declined.rules.is_empty());
     let changelog_b = fs::read_to_string(workspace_b.join("profile/CHANGELOG.md")).unwrap();
@@ -1114,10 +1157,7 @@ fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
         result_b2["lesson"]["rule"]["provenance"]["reason"],
         "repeated_pattern"
     );
-    assert_eq!(
-        result_b2["lesson"]["rule"]["provenance"]["occurrences"],
-        2
-    );
+    assert_eq!(result_b2["lesson"]["rule"]["provenance"]["occurrences"], 2);
     let lessons_md_b2 = fs::read_to_string(workspace_b.join("profile/lessons.md")).unwrap();
     assert!(lessons_md_b2.contains(result_b2["lesson"]["rule"]["text"].as_str().unwrap()));
     let view_b2 = snapshot_outcome(get_lessons_snapshot(&paths, &workspace_b));
@@ -1156,18 +1196,17 @@ fn lessons_explicit_repeat_pending_confirm_conflict_snapshots_and_no_leak() {
         CONFIRM_NOW,
     ));
     assert_eq!(accepted_c["outcome"], "rule_added");
-    assert_eq!(
-        accepted_c["rule"]["provenance"]["reason"],
-        "user_confirmed"
-    );
+    assert_eq!(accepted_c["rule"]["provenance"]["reason"], "user_confirmed");
     assert_eq!(view_c.rules.len(), 1);
     assert!(view_c.pending.is_empty());
     let lessons_after_c = fs::read_to_string(workspace_c.join("profile/lessons.md")).unwrap();
     assert_ne!(lessons_after_c, lessons_before_c);
     assert!(lessons_after_c.contains(accepted_c["rule"]["text"].as_str().unwrap()));
-    assert!(workspace_c
-        .join(accepted_c["snapshotPath"].as_str().unwrap())
-        .is_dir());
+    assert!(
+        workspace_c
+            .join(accepted_c["snapshotPath"].as_str().unwrap())
+            .is_dir()
+    );
 
     // 4. Error states are safe.
     match get_lessons_snapshot(&paths, &harness_c.root.join("MissingWorkspace")) {

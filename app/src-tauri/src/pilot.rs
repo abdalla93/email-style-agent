@@ -297,8 +297,7 @@ fn parse_last_json_line(stdout: &str) -> Result<serde_json::Value, String> {
     let Some(line) = stdout.lines().rev().find(|line| !line.trim().is_empty()) else {
         return Err("The pilot script returned no output.".to_string());
     };
-    serde_json::from_str(line)
-        .map_err(|_| "The pilot script returned invalid output.".to_string())
+    serde_json::from_str(line).map_err(|_| "The pilot script returned invalid output.".to_string())
 }
 
 fn script_error_failure(value: &serde_json::Value, code_text: &str) -> PilotOutcome {
@@ -462,11 +461,11 @@ pub fn run_pilot(
         args.push(OsString::from(seed.to_string()));
     }
     let script = paths.run_pilot_script();
-    let output = match pipeline::run_pipeline_script(paths, &script, &args, workspace, pilot_timeout)
-    {
-        Ok(output) => output,
-        Err(error) => return run_error_outcome(error),
-    };
+    let output =
+        match pipeline::run_pipeline_script(paths, &script, &args, workspace, pilot_timeout) {
+            Ok(output) => output,
+            Err(error) => return run_error_outcome(error),
+        };
     parse_pilot_script_output(&output, pilot_timeout.as_secs(), tests)
 }
 
@@ -547,11 +546,8 @@ mod tests {
             stderr: String::new(),
             timed_out: false,
         };
-        let outcome = parse_pilot_script_output(
-            &output,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        );
+        let outcome =
+            parse_pilot_script_output(&output, 180, sample_tests_report(TestStatus::Passed));
         match outcome {
             PilotOutcome::Ran { report } => {
                 assert_eq!(report.kept, 5);
@@ -572,11 +568,7 @@ mod tests {
             stderr: String::new(),
             timed_out: false,
         };
-        match parse_pilot_script_output(
-            &output,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        ) {
+        match parse_pilot_script_output(&output, 180, sample_tests_report(TestStatus::Passed)) {
             PilotOutcome::Failure {
                 code,
                 title,
@@ -597,14 +589,9 @@ mod tests {
             stderr: String::new(),
             timed_out: false,
         };
-        match parse_pilot_script_output(
-            &audit_output,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        ) {
-            PilotOutcome::Failure {
-                code, message, ..
-            } => {
+        match parse_pilot_script_output(&audit_output, 180, sample_tests_report(TestStatus::Passed))
+        {
+            PilotOutcome::Failure { code, message, .. } => {
                 assert_eq!(code, PilotErrorCode::AuditHits);
                 assert!(message.contains("3 residual"));
             }
@@ -620,11 +607,7 @@ mod tests {
             stderr: String::new(),
             timed_out: false,
         };
-        match parse_pilot_script_output(
-            &malformed,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        ) {
+        match parse_pilot_script_output(&malformed, 180, sample_tests_report(TestStatus::Passed)) {
             PilotOutcome::Failure { code, .. } => {
                 assert_eq!(code, PilotErrorCode::MalformedOutput)
             }
@@ -637,11 +620,7 @@ mod tests {
             stderr: String::new(),
             timed_out: true,
         };
-        match parse_pilot_script_output(
-            &timed_out,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        ) {
+        match parse_pilot_script_output(&timed_out, 180, sample_tests_report(TestStatus::Passed)) {
             PilotOutcome::Failure { code, message, .. } => {
                 assert_eq!(code, PilotErrorCode::Timeout);
                 assert!(message.contains("180"));
@@ -660,11 +639,7 @@ mod tests {
             stderr: String::new(),
             timed_out: false,
         };
-        match parse_pilot_script_output(
-            &output,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        ) {
+        match parse_pilot_script_output(&output, 180, sample_tests_report(TestStatus::Passed)) {
             PilotOutcome::Failure { code, .. } => {
                 assert_eq!(code, PilotErrorCode::AuditHits)
             }
@@ -680,11 +655,7 @@ mod tests {
             stderr: "SECRET-RAW-MAIL\nValueError at redact.py:42\n".to_string(),
             timed_out: false,
         };
-        match parse_pilot_script_output(
-            &output,
-            180,
-            sample_tests_report(TestStatus::Passed),
-        ) {
+        match parse_pilot_script_output(&output, 180, sample_tests_report(TestStatus::Passed)) {
             PilotOutcome::Failure { code, message, .. } => {
                 assert_eq!(code, PilotErrorCode::InvocationFailed);
                 assert!(message.contains("ValueError at redact.py:42"));

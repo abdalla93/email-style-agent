@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::pipeline::{self, PipelinePaths, RunError, ScriptRunOutput, VENDOR_HINT};
 
@@ -386,7 +386,9 @@ impl LessonsErrorCode {
     rename_all_fields = "camelCase"
 )]
 pub enum LessonsSnapshotOutcome {
-    Snapshot { snapshot: LessonsSnapshot },
+    Snapshot {
+        snapshot: LessonsSnapshot,
+    },
     Failure {
         code: LessonsErrorCode,
         title: String,
@@ -581,10 +583,7 @@ fn snapshot_from_view(workspace: &Path, view: LessonsView) -> LessonsSnapshot {
     }
 }
 
-pub fn get_lessons_snapshot(
-    paths: &PipelinePaths,
-    workspace: &Path,
-) -> LessonsSnapshotOutcome {
+pub fn get_lessons_snapshot(paths: &PipelinePaths, workspace: &Path) -> LessonsSnapshotOutcome {
     if !workspace.is_dir() {
         return failure_snapshot(LessonsErrorCode::WorkspaceMissing);
     }
@@ -620,10 +619,7 @@ pub fn get_lessons_snapshot(
             } else {
                 match failure_snapshot(code) {
                     LessonsSnapshotOutcome::Failure {
-                        code,
-                        title,
-                        hint,
-                        ..
+                        code, title, hint, ..
                     } => LessonsSnapshotOutcome::Failure {
                         code,
                         title,

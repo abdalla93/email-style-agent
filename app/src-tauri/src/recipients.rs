@@ -6,7 +6,7 @@
 //! `profile/recipients.md`, `profile/people.json` (alias-keyed notes), and the
 //! index tags updated by `recipients.py`. No output contains names or
 //! addresses: the scripts resolve private identities locally and emit aliases
-//! + aggregate notes only. Workflow functions are headless-testable against
+//! and aggregate notes only. Workflow functions are headless-testable against
 //! temporary Workspaces; Tauri commands in `lib.rs` are thin wrappers.
 
 use std::collections::BTreeMap;
@@ -161,7 +161,9 @@ impl RecipientsErrorCode {
     rename_all_fields = "camelCase"
 )]
 pub enum RecipientsOutcome {
-    Updated { snapshot: RecipientsSnapshot },
+    Updated {
+        snapshot: RecipientsSnapshot,
+    },
     Failure {
         code: RecipientsErrorCode,
         title: String,
@@ -590,10 +592,7 @@ fn run_json_script(
             });
         }
     };
-    let status_text = parsed
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let status_text = parsed.get("status").and_then(Value::as_str).unwrap_or("");
     if status_text == "error" {
         let code_text = parsed
             .get("code")
@@ -739,10 +738,7 @@ pub fn rename_recipient_category(
         workspace,
         now,
         "rename",
-        vec![
-            ("--from", from.to_string()),
-            ("--to", to.to_string()),
-        ],
+        vec![("--from", from.to_string()), ("--to", to.to_string())],
     )
 }
 

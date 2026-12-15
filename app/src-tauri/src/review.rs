@@ -24,9 +24,7 @@ use crate::pilot::{
     PilotAuditReport, PilotDateRange, PilotLanguageCounts, PilotPaths, PilotRedactedSample,
     PilotRedactionSummary,
 };
-use crate::pipeline::{
-    self, PipelinePaths, PipelineTestReport, RunError, TestStatus, VENDOR_HINT,
-};
+use crate::pipeline::{self, PipelinePaths, PipelineTestReport, RunError, TestStatus, VENDOR_HINT};
 
 pub const PARSED_RAW_REL: &str = "data/private/parsed_raw.jsonl";
 pub const NAMES_REL: &str = "data/private/maps/names.txt";
@@ -294,7 +292,9 @@ pub struct ReviewSnapshot {
     rename_all_fields = "camelCase"
 )]
 pub enum ReviewOutcome {
-    Ready { snapshot: ReviewSnapshot },
+    Ready {
+        snapshot: ReviewSnapshot,
+    },
     Failure {
         code: ReviewErrorCode,
         title: String,
@@ -409,10 +409,10 @@ fn read_jsonl_values(path: &Path) -> Vec<serde_json::Value> {
         if line.trim().is_empty() {
             continue;
         }
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
-            if value.is_object() {
-                rows.push(value);
-            }
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(line)
+            && value.is_object()
+        {
+            rows.push(value);
         }
     }
     rows
@@ -446,7 +446,7 @@ fn read_review_content(workspace: &Path) -> ReviewContent {
     let mut redacted_by_id: HashMap<String, serde_json::Value> = HashMap::new();
     for row in read_jsonl_values(&workspace.join(EMAILS_REDACTED_REL))
         .into_iter()
-        .chain(holdout_rows.into_iter())
+        .chain(holdout_rows)
     {
         let id = text_field(&row, "id");
         if !id.is_empty() {
@@ -479,35 +479,27 @@ fn read_review_content(workspace: &Path) -> ReviewContent {
 }
 
 fn build_snapshot(workspace: &Path) -> Result<ReviewSnapshot, ReviewErrorCode> {
-    let pilot: Option<PilotSnapshot> =
-        read_optional_json(&workspace.join(PILOT_REPORT_REL)).map_err(|_| {
-            ReviewErrorCode::MalformedOutput
-        })?;
-    let audit_state: Option<PilotAuditReport> = read_optional_json::<AuditStateFile>(
-        &workspace.join(AUDIT_RESULT_REL),
-    )
-    .map_err(|_| ReviewErrorCode::MalformedOutput)?
-    .map(|state| PilotAuditReport {
-        hits: state.hits,
-        categories: state.categories,
-        scanned_files: state.scanned_files,
-    });
+    let pilot: Option<PilotSnapshot> = read_optional_json(&workspace.join(PILOT_REPORT_REL))
+        .map_err(|_| ReviewErrorCode::MalformedOutput)?;
+    let audit_state: Option<PilotAuditReport> =
+        read_optional_json::<AuditStateFile>(&workspace.join(AUDIT_RESULT_REL))
+            .map_err(|_| ReviewErrorCode::MalformedOutput)?
+            .map(|state| PilotAuditReport {
+                hits: state.hits,
+                categories: state.categories,
+                scanned_files: state.scanned_files,
+            });
     let redaction_state: Option<PilotRedactionSummary> =
-        read_optional_json(&workspace.join(REDACT_STATS_REL)).map_err(|_| {
-            ReviewErrorCode::MalformedOutput
-        })?;
-    let full_run: Option<FullRunReport> =
-        read_optional_json(&workspace.join(FULL_RUN_REPORT_REL)).map_err(|_| {
-            ReviewErrorCode::MalformedOutput
-        })?;
-    let checkpoint: Option<CheckpointRecord> =
-        read_optional_json(&workspace.join(CHECKPOINT_REL)).map_err(|_| {
-            ReviewErrorCode::MalformedOutput
-        })?;
+        read_optional_json(&workspace.join(REDACT_STATS_REL))
+            .map_err(|_| ReviewErrorCode::MalformedOutput)?;
+    let full_run: Option<FullRunReport> = read_optional_json(&workspace.join(FULL_RUN_REPORT_REL))
+        .map_err(|_| ReviewErrorCode::MalformedOutput)?;
+    let checkpoint: Option<CheckpointRecord> = read_optional_json(&workspace.join(CHECKPOINT_REL))
+        .map_err(|_| ReviewErrorCode::MalformedOutput)?;
     let tests = pilot.as_ref().and_then(|report| report.tests.clone());
     let audit = audit_state.or_else(|| pilot.as_ref().map(|report| report.audit.clone()));
-    let redaction = redaction_state
-        .or_else(|| pilot.as_ref().map(|report| report.redaction.clone()));
+    let redaction =
+        redaction_state.or_else(|| pilot.as_ref().map(|report| report.redaction.clone()));
     Ok(ReviewSnapshot {
         pilot,
         redaction,
@@ -587,7 +579,9 @@ fn validate_private_name(name: &str) -> Result<String, String> {
         ));
     }
     if trimmed.chars().any(|ch| ch.is_control()) {
-        return Err("Names and aliases cannot contain control characters or line breaks.".to_string());
+        return Err(
+            "Names and aliases cannot contain control characters or line breaks.".to_string(),
+        );
     }
     if trimmed.starts_with('#') {
         return Err("Names and aliases cannot start with '#'.".to_string());
@@ -601,7 +595,8 @@ fn validate_private_name(name: &str) -> Result<String, String> {
 fn append_private_name(workspace: &Path, name: &str) -> Result<(), String> {
     let path = workspace.join(NAMES_REL);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|_| "Could not create the private maps folder.".to_string())?;
+        fs::create_dir_all(parent)
+            .map_err(|_| "Could not create the private maps folder.".to_string())?;
     }
     let existing = fs::read_to_string(&path).unwrap_or_default();
     let folded = name.to_lowercase();
@@ -626,7 +621,8 @@ fn last_json_line(stdout: &str) -> Result<serde_json::Value, String> {
     let Some(line) = stdout.lines().rev().find(|line| !line.trim().is_empty()) else {
         return Err("The pipeline script returned no output.".to_string());
     };
-    serde_json::from_str(line).map_err(|_| "The pipeline script returned invalid output.".to_string())
+    serde_json::from_str(line)
+        .map_err(|_| "The pipeline script returned invalid output.".to_string())
 }
 
 struct ScriptResult {
@@ -650,14 +646,16 @@ fn run_review_script(
             return Err(review_failure_with_message(
                 ReviewErrorCode::Timeout,
                 format!("The pipeline script did not finish within {seconds} seconds."),
-            ))
+            ));
         }
-        Err(RunError::Invocation(_)) => return Err(review_failure(ReviewErrorCode::InvocationFailed)),
+        Err(RunError::Invocation(_)) => {
+            return Err(review_failure(ReviewErrorCode::InvocationFailed));
+        }
         Err(RunError::Malformed(detail)) => {
             return Err(review_failure_with_message(
                 ReviewErrorCode::MalformedOutput,
                 format!("The pipeline script returned unexpected output ({detail})."),
-            ))
+            ));
         }
     };
     if output.timed_out {
@@ -699,12 +697,7 @@ fn run_redaction_and_audit(
     redact_timeout: Duration,
     audit_timeout: Duration,
 ) -> Result<(), ReviewOutcome> {
-    let redact = run_review_script(
-        paths,
-        &paths.redact_script(),
-        workspace,
-        redact_timeout,
-    )?;
+    let redact = run_review_script(paths, &paths.redact_script(), workspace, redact_timeout)?;
     let redact_status = redact
         .value
         .get("status")
@@ -789,7 +782,7 @@ pub fn add_name_and_rerun(
                 title: ReviewErrorCode::InvalidName.presentation().0.to_string(),
                 message,
                 hint: ReviewErrorCode::InvalidName.presentation().2.to_string(),
-            }
+            };
         }
     };
     if append_private_name(workspace, &cleaned).is_err() {
@@ -894,7 +887,7 @@ pub fn approve_checkpoint1(
             return checkpoint_failure_with_message(
                 ReviewErrorCode::Timeout,
                 format!("The pipeline test suite did not finish within {seconds} seconds."),
-            )
+            );
         }
         Err(_) => return checkpoint_failure(ReviewErrorCode::InvocationFailed),
     };
@@ -917,7 +910,7 @@ pub fn approve_checkpoint1(
     ) {
         Ok(result) => result,
         Err(ReviewOutcome::Failure { message, .. }) => {
-            return checkpoint_failure_with_message(ReviewErrorCode::AuditFailed, message)
+            return checkpoint_failure_with_message(ReviewErrorCode::AuditFailed, message);
         }
         Err(_) => return checkpoint_failure(ReviewErrorCode::AuditFailed),
     };
@@ -962,7 +955,7 @@ pub fn approve_checkpoint1(
             return checkpoint_failure_with_message(
                 ReviewErrorCode::Timeout,
                 format!("The full run did not finish within {seconds} seconds."),
-            )
+            );
         }
         Err(_) => return checkpoint_failure(ReviewErrorCode::InvocationFailed),
     };
@@ -1038,7 +1031,7 @@ pub fn approve_checkpoint1(
             return checkpoint_failure_with_message(
                 ReviewErrorCode::MalformedOutput,
                 "The full run returned an unreadable report.".to_string(),
-            )
+            );
         }
     };
     if report.seed != seed_used {
@@ -1061,10 +1054,10 @@ pub fn approve_checkpoint1(
     }
     let checkpoint = checkpoint_from_report(&report, &tests, now);
     let checkpoint_path = workspace.join(CHECKPOINT_REL);
-    if let Some(parent) = checkpoint_path.parent() {
-        if fs::create_dir_all(parent).is_err() {
-            return checkpoint_failure(ReviewErrorCode::StoreFailed);
-        }
+    if let Some(parent) = checkpoint_path.parent()
+        && fs::create_dir_all(parent).is_err()
+    {
+        return checkpoint_failure(ReviewErrorCode::StoreFailed);
     }
     let serialized = match serde_json::to_string_pretty(&checkpoint) {
         Ok(mut text) => {

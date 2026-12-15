@@ -335,10 +335,7 @@ fn invalid_answers(field: &str, message: impl Into<String>) -> SuggestionAnswers
 fn validate_context(context: &str) -> Result<String, (&'static str, String)> {
     let trimmed = context.trim().to_string();
     if trimmed.is_empty() {
-        return Err((
-            "context",
-            "Describe what the email should say.".to_string(),
-        ));
+        return Err(("context", "Describe what the email should say.".to_string()));
     }
     if trimmed.chars().count() > MAX_CONTEXT_CHARS {
         return Err((
@@ -582,10 +579,8 @@ fn to_answer_suggestion(raw: RawSuggestion) -> Option<AnswerSuggestionView> {
         if value.is_empty() {
             continue;
         }
-        if sensitivity == "MASKED" {
-            if !is_placeholder_only(&value) {
-                continue;
-            }
+        if sensitivity == "MASKED" && !is_placeholder_only(&value) {
+            continue;
         }
         values.push(SuggestionValueView {
             value,
@@ -657,7 +652,12 @@ fn redact_context_for_suggestions(
     })?;
     let input_path = private_dir.join(format!("{}.input.json", unique_run_id("suggest")));
     let payload = json!({"text": raw_context});
-    if fs::write(&input_path, serde_json::to_string(&payload).unwrap_or_default()).is_err() {
+    if fs::write(
+        &input_path,
+        serde_json::to_string(&payload).unwrap_or_default(),
+    )
+    .is_err()
+    {
         return Err(failure_with_message(
             DraftSuggestionErrorCode::StoreFailed,
             "The typed context could not be prepared for local redaction.".to_string(),
@@ -737,7 +737,9 @@ fn redact_context_for_suggestions(
 // Suggestions preview workflow
 // ---------------------------------------------------------------------------
 
-fn parse_suggestions(payload: &Value) -> Result<Vec<AnswerSuggestionView>, DraftSuggestionsOutcome> {
+fn parse_suggestions(
+    payload: &Value,
+) -> Result<Vec<AnswerSuggestionView>, DraftSuggestionsOutcome> {
     let raw = serde_json::from_value::<RawSuggestionResult>(payload.clone())
         .map_err(|_| failure(DraftSuggestionErrorCode::MalformedOutput))?;
     if raw.status != "ok" {
@@ -899,9 +901,7 @@ pub fn get_draft_suggestions(
             Err((DraftSuggestionErrorCode::Timeout, detail)) => {
                 return failure_with_message(DraftSuggestionErrorCode::Timeout, detail);
             }
-            Err((DraftSuggestionErrorCode::InvocationFailed, detail))
-                if !detail.is_empty() =>
-            {
+            Err((DraftSuggestionErrorCode::InvocationFailed, detail)) if !detail.is_empty() => {
                 return failure_with_message(DraftSuggestionErrorCode::InvocationFailed, detail);
             }
             Err((DraftSuggestionErrorCode::MalformedOutput, _)) => {
@@ -987,9 +987,7 @@ fn normalize_selected(
         let entry_id = clean_single_line(&item.entry_id, 120);
         let topic = clean_single_line(&item.topic, MAX_TOPIC_CHARS);
         if normalized.iter().any(|existing| {
-            existing.entry_id == entry_id
-                && existing.value == value
-                && existing.topic == topic
+            existing.entry_id == entry_id && existing.value == value && existing.topic == topic
         }) {
             continue;
         }
@@ -1060,7 +1058,12 @@ fn run_custom_answers(
         "recipient": recipient,
         "answers": script_answers,
     });
-    if fs::write(&input_path, serde_json::to_string(&payload).unwrap_or_default()).is_err() {
+    if fs::write(
+        &input_path,
+        serde_json::to_string(&payload).unwrap_or_default(),
+    )
+    .is_err()
+    {
         return Err(answers_failure(DraftSuggestionErrorCode::StoreFailed));
     }
     let args: Vec<OsString> = vec![
@@ -1119,7 +1122,10 @@ fn run_custom_answers(
             continue;
         }
         if status != "accepted" {
-            return Err(failing(DraftSuggestionErrorCode::MalformedOutput, String::new()));
+            return Err(failing(
+                DraftSuggestionErrorCode::MalformedOutput,
+                String::new(),
+            ));
         }
         let entry_id = item
             .get("entryId")
@@ -1143,10 +1149,16 @@ fn run_custom_answers(
             || value.is_empty()
             || !matches!(sensitivity.as_str(), "LOW" | "MASKED")
         {
-            return Err(failing(DraftSuggestionErrorCode::MalformedOutput, String::new()));
+            return Err(failing(
+                DraftSuggestionErrorCode::MalformedOutput,
+                String::new(),
+            ));
         }
         if sensitivity == "MASKED" && !contains_placeholder(&value) {
-            return Err(failing(DraftSuggestionErrorCode::MalformedOutput, String::new()));
+            return Err(failing(
+                DraftSuggestionErrorCode::MalformedOutput,
+                String::new(),
+            ));
         }
         let accepted_item = AcceptedSuggestion {
             entry_id: entry_id.clone(),
@@ -1235,7 +1247,10 @@ pub fn apply_suggestion_answers(
         return answers_failure(DraftSuggestionErrorCode::WorkspaceMissing);
     }
     if let Err(missing) = pipeline::verify_bundle(paths) {
-        return answers_failure_with_message(DraftSuggestionErrorCode::MissingBundle, missing.message);
+        return answers_failure_with_message(
+            DraftSuggestionErrorCode::MissingBundle,
+            missing.message,
+        );
     }
 
     let custom_outcome = if input.custom.is_empty() {
@@ -1275,9 +1290,10 @@ pub fn apply_suggestion_answers(
     }
     let custom_answers = custom_outcome.accepted.clone();
     for item in custom_outcome.accepted {
-        if !accepted_suggestions.iter().any(|existing| {
-            existing.entry_id == item.entry_id && existing.value == item.value
-        }) {
+        if !accepted_suggestions
+            .iter()
+            .any(|existing| existing.entry_id == item.entry_id && existing.value == item.value)
+        {
             accepted_suggestions.push(item);
         }
     }
@@ -1305,5 +1321,3 @@ pub fn apply_suggestion_answers(
         pending_path: PENDING_REL.to_string(),
     }
 }
-
-

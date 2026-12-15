@@ -20,9 +20,7 @@ use serde_json::{Value, json};
 
 use crate::answer_bank::{AnswerBankSnapshot, get_answer_bank_snapshot};
 use crate::draft::AcceptedSuggestion;
-use crate::draft_suggestions::{
-    CustomSuggestionAnswer, SuggestionLearningEvent,
-};
+use crate::draft_suggestions::{CustomSuggestionAnswer, SuggestionLearningEvent};
 use crate::pipeline::{self, PipelinePaths, RunError, VENDOR_HINT};
 use crate::script_helpers::{last_json_line, safe_failure_detail};
 use crate::validation::{
@@ -447,11 +445,15 @@ fn normalize_events(
             if raw.is_empty() {
                 recipient.to_string()
             } else {
-                validate_recipient(raw, true).map_err(|(field, message)| invalid(&field, message))?
+                validate_recipient(raw, true)
+                    .map_err(|(field, message)| invalid(&field, message))?
             }
         };
         if event_recipient.is_empty() && kind != "custom_answer" {
-            return Err(invalid("recipient", "A recipient is required for feedback events."));
+            return Err(invalid(
+                "recipient",
+                "A recipient is required for feedback events.",
+            ));
         }
         let source = if event.source.trim().is_empty() {
             "same_recipient".to_string()
@@ -551,7 +553,9 @@ fn normalize_events(
     Ok(normalized)
 }
 
-fn normalize_custom(custom: &[CustomSuggestionAnswer]) -> Result<Vec<Value>, SuggestionFeedbackOutcome> {
+fn normalize_custom(
+    custom: &[CustomSuggestionAnswer],
+) -> Result<Vec<Value>, SuggestionFeedbackOutcome> {
     if custom.len() > MAX_CUSTOM_ANSWERS {
         return Err(invalid(
             "custom",
@@ -605,7 +609,12 @@ fn normalize_rejections(
                 "Each rejection needs a topic or Answer Bank entry id.",
             ));
         }
-        let lang = match item.lang.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+        let lang = match item
+            .lang
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
             Some(raw) => {
                 let normalized = validate_language(raw).map_err(|(f, m)| invalid(&f, m))?;
                 Some(normalized)
@@ -681,9 +690,8 @@ pub fn record_suggestion_feedback(
         Ok(value) => value,
         Err((field, message)) => return invalid(&field, message),
     };
-    let needs_recipient = !input.selected.is_empty()
-        || !input.custom.is_empty()
-        || !input.changes.is_empty();
+    let needs_recipient =
+        !input.selected.is_empty() || !input.custom.is_empty() || !input.changes.is_empty();
     let recipient = match validate_recipient(&input.recipient, needs_recipient) {
         Ok(value) => value,
         Err((field, message)) => return invalid(&field, message),
@@ -778,9 +786,7 @@ pub fn record_suggestion_feedback(
         Err(RunError::Timeout { seconds }) => {
             return failure_with_message(
                 SuggestionFeedbackErrorCode::Timeout,
-                format!(
-                    "The suggestion feedback step did not finish within {seconds} seconds."
-                ),
+                format!("The suggestion feedback step did not finish within {seconds} seconds."),
             );
         }
         Err(RunError::Invocation(_)) => {

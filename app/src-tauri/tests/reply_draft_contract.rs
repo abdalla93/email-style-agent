@@ -15,7 +15,8 @@ use email_style_agent_lib::composer::RawComposerOutput;
 use email_style_agent_lib::credential_store::InMemoryCredentialStore;
 use email_style_agent_lib::draft::{AcceptedSuggestion, Draft, get_draft_snapshot};
 use email_style_agent_lib::draft_suggestions::{
-    CustomSuggestionAnswer, SuggestionAnswersInput, SuggestionAnswersOutcome, apply_suggestion_answers,
+    CustomSuggestionAnswer, SuggestionAnswersInput, SuggestionAnswersOutcome,
+    apply_suggestion_answers,
 };
 use email_style_agent_lib::index::{BuildIndexOutcome, EmbedderMode, build_index};
 use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID};
@@ -34,7 +35,9 @@ use email_style_agent_lib::restore::{
     RestoreCopyOutcome, RestorePreviewOutcome, RestoreSaveOutcome, RestoreSelection,
     RestoreSnapshotOutcome, copy_restore, get_restore_snapshot, preview_restore, save_restore,
 };
-use email_style_agent_lib::testing::{FakeClipboard, FakeComposer, FakeHttpTransport, FakeResponse};
+use email_style_agent_lib::testing::{
+    FakeClipboard, FakeComposer, FakeHttpTransport, FakeResponse,
+};
 use serde_json::{Value, json};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -580,7 +583,11 @@ fn analyze_custom_incoming(
 fn compose_reply(bodies: &[&str; 3]) -> String {
     compose_reply_with_subjects(
         bodies,
-        ["Invoice confirmation", "Signed copy request", "Payment approval"],
+        [
+            "Invoice confirmation",
+            "Signed copy request",
+            "Payment approval",
+        ],
     )
 }
 
@@ -632,7 +639,9 @@ fn generated(outcome: ReplyDraftOutcome) -> Draft {
     }
 }
 
-fn suggested(outcome: ReplyQuestionSuggestionsOutcome) -> email_style_agent_lib::reply_draft::ReplyQuestionSuggestionsView {
+fn suggested(
+    outcome: ReplyQuestionSuggestionsOutcome,
+) -> email_style_agent_lib::reply_draft::ReplyQuestionSuggestionsView {
     match outcome {
         ReplyQuestionSuggestionsOutcome::Suggested { view } => view,
         other => panic!("expected Suggested outcome, got: {other:?}"),
@@ -682,10 +691,7 @@ fn safe_zone_text(workspace: &Path) -> String {
 
 fn assert_absent(text: &str, needles: &[&str], context: &str) {
     for needle in needles {
-        assert!(
-            !text.contains(needle),
-            "{context} leaked value: {needle}"
-        );
+        assert!(!text.contains(needle), "{context} leaked value: {needle}");
     }
 }
 
@@ -702,7 +708,11 @@ fn defaults_to_incoming_language_three_options_checks_pending_summary_only_and_n
     let workspace = standard_workspace(&harness);
     let paths = repo_pipeline_paths();
     let intake = analyze_incoming(&paths, &workspace, ANALYSIS_EN);
-    assert!(intake.redacted_preview.contains(INCOMING_REDACTED_BODY_SENTINEL));
+    assert!(
+        intake
+            .redacted_preview
+            .contains(INCOMING_REDACTED_BODY_SENTINEL)
+    );
     assert!(intake.analysis.questions_requests.len() == 2);
 
     let accepted = AcceptedSuggestion {
@@ -808,16 +818,15 @@ fn defaults_to_incoming_language_three_options_checks_pending_summary_only_and_n
     assert_eq!(draft.retrieval.status, "ok");
     assert_eq!(draft.retrieval.lang, "en");
     assert_eq!(draft.retrieval.type_filter.as_deref(), Some("payment"));
-    assert!(draft
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|item| item.lang.as_deref() == Some("en")));
+    assert!(
+        draft
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|item| item.lang.as_deref() == Some("en"))
+    );
     assert!(!draft.exemplar_ids.is_empty());
-    assert!(draft
-        .exemplar_ids
-        .iter()
-        .all(|id| id.starts_with("em_en_")));
+    assert!(draft.exemplar_ids.iter().all(|id| id.starts_with("em_en_")));
 
     // Draft file exists, restore-compatible, and never stores incoming text.
     let draft_path = workspace.join(&draft.paths.draft_file);
@@ -845,10 +854,7 @@ fn defaults_to_incoming_language_three_options_checks_pending_summary_only_and_n
         json!({"type": "payment", "tone": "urgent", "senderCategory": "client"})
     );
     assert_eq!(pending["acceptedSuggestions"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        pending["acceptedSuggestions"][0]["value"],
-        "within 3 weeks"
-    );
+    assert_eq!(pending["acceptedSuggestions"][0]["value"], "within 3 weeks");
     assert_eq!(pending["options"].as_array().unwrap().len(), 3);
     assert!(pending["checks"]["allPassed"].as_bool().unwrap());
     assert_eq!(pending["exemplarIds"], json!(draft.exemplar_ids));
@@ -882,7 +888,10 @@ fn defaults_to_incoming_language_three_options_checks_pending_summary_only_and_n
 
     // Re-open via snapshot sees the persisted reply Draft.
     let snapshot = get_draft_snapshot(&workspace);
-    assert_eq!(snapshot.pending_draft_id.as_deref(), Some(draft.id.as_str()));
+    assert_eq!(
+        snapshot.pending_draft_id.as_deref(),
+        Some(draft.id.as_str())
+    );
     assert_eq!(snapshot.drafts.len(), 1);
     assert_eq!(snapshot.drafts[0].mode, "reply");
     assert_eq!(snapshot.drafts[0].options, draft.options);
@@ -954,16 +963,24 @@ fn language_override_honored_and_profiles_and_exemplars_never_mix() {
     assert!(draft.checks.all_passed, "{:?}", draft.checks);
     assert!(info.coverage.passed, "{:?}", info.coverage);
     for option in &draft.options {
-        assert!(option.variation_id.as_deref().unwrap_or("").starts_with("payment__ar__"));
+        assert!(
+            option
+                .variation_id
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("payment__ar__")
+        );
         assert!(option.body.ends_with(CURATED_SIGNATURE_AR));
         assert!(!option.body.contains("Best,"));
     }
     assert_eq!(draft.retrieval.lang, "ar");
-    assert!(draft
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|item| item.lang.as_deref() == Some("ar")));
+    assert!(
+        draft
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|item| item.lang.as_deref() == Some("ar"))
+    );
     assert!(draft.exemplar_ids.iter().all(|id| id.starts_with("em_ar_")));
 
     let pending: Value = serde_json::from_str(
@@ -1066,7 +1083,12 @@ fn missed_question_is_detected_and_fixed_then_unresolved_after_two_fix_rounds() 
     assert!(unresolved.contains("question 2"));
     let info = draft.reply.as_ref().expect("reply info");
     assert!(!info.coverage.passed);
-    let option_two = info.coverage.options.iter().find(|item| item.index == 2).unwrap();
+    let option_two = info
+        .coverage
+        .options
+        .iter()
+        .find(|item| item.index == 2)
+        .unwrap();
     assert_eq!(option_two.unanswered, vec![2]);
     assert!(!option_two.passed);
     assert!(!draft.options[1].checks.passed);
@@ -1086,7 +1108,9 @@ fn per_question_suggestions_preview_apply_sensitivity_and_feeding_all_options() 
     let paths = repo_pipeline_paths();
     let intake = analyze_incoming(&paths, &workspace, ANALYSIS_EN);
 
-    let view = suggested(preview_reply_question_suggestions(&paths, &workspace, None, NOW));
+    let view = suggested(preview_reply_question_suggestions(
+        &paths, &workspace, None, NOW,
+    ));
     assert_eq!(view.language, "en");
     assert_eq!(intake.recipient_alias.as_deref(), Some("rcpt_t7nzl5zfrd"));
     assert_eq!(view.recipient, "rcpt_t7nzl5zfrd");
@@ -1102,16 +1126,19 @@ fn per_question_suggestions_preview_apply_sensitivity_and_feeding_all_options() 
         .find(|item| item.topic == "payment_terms")
         .expect("payment_terms suggestion for question 1");
     assert_eq!(suggestion.sensitivity, "LOW");
-    assert!(suggestion
-        .values
-        .iter()
-        .any(|value| value.value == "within 3 weeks"));
+    assert!(
+        suggestion
+            .values
+            .iter()
+            .any(|value| value.value == "within 3 weeks")
+    );
     // MASKED cross-recipient entries are never offered; no private values leak.
-    assert!(view
-        .questions
-        .iter()
-        .flat_map(|question| question.suggestions.iter())
-        .all(|item| item.sensitivity == "LOW"));
+    assert!(
+        view.questions
+            .iter()
+            .flat_map(|question| question.suggestions.iter())
+            .all(|item| item.sensitivity == "LOW")
+    );
     let view_text = serde_json::to_string(&view).expect("serialize view");
     assert_absent(&view_text, PRIVATE_SENTINELS, "question suggestions view");
     assert_absent(&view_text, RAW_SENTINELS, "question suggestions view");
@@ -1153,12 +1180,14 @@ fn per_question_suggestions_preview_apply_sensitivity_and_feeding_all_options() 
             ..
         } => {
             assert_eq!(accepted_suggestions.len(), 2);
-            assert!(rejected
-                .iter()
-                .any(|item| item.topic == "question_3" && item.reason == "never_store"));
-            assert!(accepted_suggestions
-                .iter()
-                .any(|item| item.value == custom_good && item.sensitivity.as_deref() == Some("LOW")));
+            assert!(
+                rejected
+                    .iter()
+                    .any(|item| item.topic == "question_3" && item.reason == "never_store")
+            );
+            assert!(accepted_suggestions.iter().any(
+                |item| item.value == custom_good && item.sensitivity.as_deref() == Some("LOW")
+            ));
             // Pending after apply is the suggestion-flow pending; draft
             // generation later replaces it with mode=reply.
             let pending_text =
@@ -1185,7 +1214,11 @@ fn per_question_suggestions_preview_apply_sensitivity_and_feeding_all_options() 
             let prompt = &composer.prompts()[0];
             assert!(prompt.contains("within 3 weeks"));
             assert!(prompt.contains(custom_good));
-            assert_absent(prompt, PRIVATE_SENTINELS, "reply prompt with accepted suggestions");
+            assert_absent(
+                prompt,
+                PRIVATE_SENTINELS,
+                "reply prompt with accepted suggestions",
+            );
             for option in &draft.options {
                 assert!(option.body.contains("within 3 weeks"), "{}", option.body);
                 assert!(option.body.contains(custom_good), "{}", option.body);
@@ -1262,19 +1295,23 @@ fn restore_works_on_reply_drafts_without_composer_or_safe_zone_writes() {
         .iter()
         .find(|item| item.placeholder == "<EMAIL_1>")
         .expect("<EMAIL_1> placeholder");
-    assert!(email
-        .candidates
-        .iter()
-        .any(|candidate| candidate.value == "private-raw-sentinel-7781@example.org"));
+    assert!(
+        email
+            .candidates
+            .iter()
+            .any(|candidate| candidate.value == "private-raw-sentinel-7781@example.org")
+    );
     let own_name = option_one
         .placeholders
         .iter()
         .find(|item| item.placeholder == "<ME>")
         .expect("<ME> placeholder");
-    assert!(own_name
-        .candidates
-        .iter()
-        .any(|candidate| candidate.value.contains("Mira Hanna")));
+    assert!(
+        own_name
+            .candidates
+            .iter()
+            .any(|candidate| candidate.value.contains("Mira Hanna"))
+    );
 
     // Preview / copy / save are local-only: zero new Composer calls, Safe Zone
     // and drafts/feedback files unchanged, save writes only the Private Zone
@@ -1302,11 +1339,18 @@ fn restore_works_on_reply_drafts_without_composer_or_safe_zone_writes() {
     assert!(preview.body.contains("5,000 EGP"));
     assert!(preview.body.contains("Mira Hanna"));
     assert!(!preview.body.contains("<AMOUNT_1>"));
-    assert!(preview.remaining_placeholders.contains(&"<EMAIL_1>".to_string()));
+    assert!(
+        preview
+            .remaining_placeholders
+            .contains(&"<EMAIL_1>".to_string())
+    );
 
     let clipboard = FakeClipboard::new();
     match copy_restore(&clipboard, &workspace, &draft.id, 1, &selections) {
-        RestoreCopyOutcome::Copied { preview, clipboard: label } => {
+        RestoreCopyOutcome::Copied {
+            preview,
+            clipboard: label,
+        } => {
             assert_eq!(label, "test clipboard");
             assert_eq!(clipboard.text(), Some(preview.text));
         }
@@ -1320,7 +1364,11 @@ fn restore_works_on_reply_drafts_without_composer_or_safe_zone_writes() {
         }
         other => panic!("expected Restore saved, got: {other:?}"),
     }
-    assert_eq!(composer.call_count(), 1, "Restore must not call the Composer");
+    assert_eq!(
+        composer.call_count(),
+        1,
+        "Restore must not call the Composer"
+    );
     for (file, bytes) in before {
         if file.starts_with(workspace.join("data/private/restored")) {
             continue;
@@ -1353,7 +1401,10 @@ fn reply_uses_sender_alias_for_suggestions_history_draft_and_restore_scoping() {
     assert_ne!(alias_alpha, "client");
     // Re-submit Alpha so the intake state used by Reply is Alpha's.
     let alpha_intake = analyze_custom_incoming(&paths, &workspace, raw_alpha, alpha_analysis);
-    assert_eq!(alpha_intake.recipient_alias.as_deref(), Some(alias_alpha.as_str()));
+    assert_eq!(
+        alpha_intake.recipient_alias.as_deref(),
+        Some(alias_alpha.as_str())
+    );
 
     // Two-alias Answer Bank + Private Zone facts with sentinels.
     let entries = vec![
@@ -1456,20 +1507,32 @@ fn reply_uses_sender_alias_for_suggestions_history_draft_and_restore_scoping() {
 
     // Per-question suggestions use the sender alias: same-alias MASKED value
     // and history line only, never the other alias.
-    let view = suggested(preview_reply_question_suggestions(&paths, &workspace, None, NOW));
+    let view = suggested(preview_reply_question_suggestions(
+        &paths, &workspace, None, NOW,
+    ));
     assert_eq!(view.recipient, alias_alpha);
     let first = &view.questions[0];
-    assert!(first
-        .suggestions
-        .iter()
-        .any(|item| item.entry_id == "ans_alpha_quote"
-            && item.values.iter().any(|value| value.value == "<AMOUNT_1>")));
-    assert!(!first.suggestions.iter().any(|item| item.entry_id == "ans_beta_quote"));
+    assert!(
+        first
+            .suggestions
+            .iter()
+            .any(|item| item.entry_id == "ans_alpha_quote"
+                && item.values.iter().any(|value| value.value == "<AMOUNT_1>"))
+    );
+    assert!(
+        !first
+            .suggestions
+            .iter()
+            .any(|item| item.entry_id == "ans_beta_quote")
+    );
     let view_text = serde_json::to_string(&view).expect("view json");
     assert!(!view_text.contains("BETA-HISTORY-TOKEN"));
     assert!(!view_text.contains("<AMOUNT_2>"));
     let history = first.history_line.as_deref().unwrap_or_default();
-    assert!(history.starts_with("Previous with this recipient:"), "{history}");
+    assert!(
+        history.starts_with("Previous with this recipient:"),
+        "{history}"
+    );
     assert!(history.contains("ALPHA-HISTORY-TOKEN"), "{history}");
     assert!(!history.contains("BETA-HISTORY-TOKEN"), "{history}");
 
@@ -1513,7 +1576,10 @@ fn reply_uses_sender_alias_for_suggestions_history_draft_and_restore_scoping() {
         RestoreSnapshotOutcome::Snapshot { snapshot } => snapshot,
         other => panic!("expected Restore snapshot, got: {other:?}"),
     };
-    assert_eq!(snapshot.recipient_alias.as_deref(), Some(alias_alpha.as_str()));
+    assert_eq!(
+        snapshot.recipient_alias.as_deref(),
+        Some(alias_alpha.as_str())
+    );
     let all_candidates: Vec<String> = snapshot
         .options
         .iter()
@@ -1522,11 +1588,15 @@ fn reply_uses_sender_alias_for_suggestions_history_draft_and_restore_scoping() {
         .map(|candidate| candidate.value.clone())
         .collect();
     assert!(
-        all_candidates.iter().any(|value| value == "ALPHA-FACT-SENTINEL"),
+        all_candidates
+            .iter()
+            .any(|value| value == "ALPHA-FACT-SENTINEL"),
         "{all_candidates:?}"
     );
     assert!(
-        !all_candidates.iter().any(|value| value == "BETA-FACT-SENTINEL"),
+        !all_candidates
+            .iter()
+            .any(|value| value == "BETA-FACT-SENTINEL"),
         "{all_candidates:?}"
     );
     assert!(
@@ -1599,10 +1669,8 @@ fn reply_drafting_routes_real_composer_calls_by_active_provider_profile() {
         status: 200,
         body: nim_body,
     })]);
-    let free = FakeComposer::with_responses([
-        composer_text(&reply_text),
-        composer_text(&reply_text),
-    ]);
+    let free =
+        FakeComposer::with_responses([composer_text(&reply_text), composer_text(&reply_text)]);
     let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
     let input = ReplyDraftInput {
         language: None,
@@ -1616,7 +1684,15 @@ fn reply_drafting_routes_real_composer_calls_by_active_provider_profile() {
     };
 
     assert!(matches!(
-        generate_reply_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, Some(&harness.cache()), NOW),
+        generate_reply_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            Some(&harness.cache()),
+            NOW
+        ),
         ReplyDraftOutcome::Generated { .. }
     ));
     assert_eq!(free.call_count(), 1);
@@ -1624,24 +1700,45 @@ fn reply_drafting_routes_real_composer_calls_by_active_provider_profile() {
 
     activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
     assert!(matches!(
-        generate_reply_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, Some(&harness.cache()), NOW),
+        generate_reply_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            Some(&harness.cache()),
+            NOW
+        ),
         ReplyDraftOutcome::Generated { .. }
     ));
     assert_eq!(free.call_count(), 1);
     assert_eq!(http.call_count(), 1);
     let request = &http.requests()[0];
     assert_eq!(request.url, NIM_ENDPOINT_URL);
-    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    assert_eq!(
+        request.header("Authorization"),
+        Some(format!("Bearer {key}").as_str())
+    );
     let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
     assert_eq!(body["model"], NIM_MODEL_ID);
-    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    let prompt = body["messages"][1]["content"]
+        .as_str()
+        .expect("user prompt");
     assert!(prompt.contains("You write candidate Replies"));
     assert_absent(prompt, RAW_SENTINELS, "NIM reply draft prompt");
     assert!(!request.body.contains(key));
 
     activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
     assert!(matches!(
-        generate_reply_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, Some(&harness.cache()), NOW),
+        generate_reply_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            Some(&harness.cache()),
+            NOW
+        ),
         ReplyDraftOutcome::Generated { .. }
     ));
     assert_eq!(free.call_count(), 2);

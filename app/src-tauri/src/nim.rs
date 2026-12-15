@@ -96,9 +96,9 @@ impl HttpTransport for UreqHttpTransport {
         match builder.send_string(&request.body) {
             Ok(response) => {
                 let status = response.status();
-                let body = response
-                    .into_string()
-                    .map_err(|err| TransportError::Network(format!("could not read response: {err}")))?;
+                let body = response.into_string().map_err(|err| {
+                    TransportError::Network(format!("could not read response: {err}"))
+                })?;
                 Ok(HttpResponse { status, body })
             }
             Err(ureq::Error::Status(status, response)) => Ok(HttpResponse {
@@ -236,7 +236,10 @@ pub fn validate_nim_key(key: &str) -> Result<String, NimKeyError> {
             "That does not look like a complete NVIDIA NIM API key (it should start with nvapi-).",
         ));
     }
-    if trimmed.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+    if trimmed
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Err(NimKeyError::invalid(
             "The NVIDIA NIM API key contains spaces or line breaks. Paste only the nvapi- key.",
         ));
@@ -299,10 +302,7 @@ pub fn build_chat_request_with_max_tokens(
     HttpRequest {
         url: NIM_ENDPOINT_URL.to_string(),
         headers: vec![
-            (
-                "Authorization".to_string(),
-                format!("Bearer {api_key}"),
-            ),
+            ("Authorization".to_string(), format!("Bearer {api_key}")),
             ("Content-Type".to_string(), "application/json".to_string()),
             ("Accept".to_string(), "application/json".to_string()),
         ],

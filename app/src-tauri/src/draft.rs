@@ -698,7 +698,9 @@ pub(crate) struct ValidatedRequest {
     pub(crate) accepted_suggestions: Vec<AcceptedSuggestion>,
 }
 
-pub(crate) fn validate_request(input: &DraftRequestInput) -> Result<ValidatedRequest, DraftOutcome> {
+pub(crate) fn validate_request(
+    input: &DraftRequestInput,
+) -> Result<ValidatedRequest, DraftOutcome> {
     let draft_type = input.draft_type.trim().to_string();
     if draft_type.is_empty() {
         return Err(invalid("type", "Choose an email type."));
@@ -706,7 +708,9 @@ pub(crate) fn validate_request(input: &DraftRequestInput) -> Result<ValidatedReq
     if draft_type.chars().count() > MAX_TYPE_CHARS || draft_type.chars().any(|ch| ch.is_control()) {
         return Err(invalid(
             "type",
-            format!("Email type must be at most {MAX_TYPE_CHARS} characters with no control characters."),
+            format!(
+                "Email type must be at most {MAX_TYPE_CHARS} characters with no control characters."
+            ),
         ));
     }
     let language = input.language.trim().to_lowercase();
@@ -723,10 +727,14 @@ pub(crate) fn validate_request(input: &DraftRequestInput) -> Result<ValidatedReq
             "Enter the recipient relationship or Recipient Alias.",
         ));
     }
-    if recipient.chars().count() > MAX_RECIPIENT_CHARS || recipient.chars().any(|ch| ch.is_control()) {
+    if recipient.chars().count() > MAX_RECIPIENT_CHARS
+        || recipient.chars().any(|ch| ch.is_control())
+    {
         return Err(invalid(
             "recipient",
-            format!("Recipient/relationship must be at most {MAX_RECIPIENT_CHARS} characters with no control characters."),
+            format!(
+                "Recipient/relationship must be at most {MAX_RECIPIENT_CHARS} characters with no control characters."
+            ),
         ));
     }
     let context = input.context.trim().to_string();
@@ -779,12 +787,11 @@ pub(crate) fn resolve_recipient(workspace: &Path, recipient: &str) -> ResolvedRe
             for (key, entry) in aliases {
                 if key == trimmed || key.to_lowercase() == lower {
                     alias = Some(key.clone());
-                    if let Some(entry_obj) = entry.as_object() {
-                        if let Some(cat) = entry_obj.get("category").and_then(Value::as_str) {
-                            if !cat.trim().is_empty() {
-                                category = Some(cat.trim().to_string());
-                            }
-                        }
+                    if let Some(entry_obj) = entry.as_object()
+                        && let Some(cat) = entry_obj.get("category").and_then(Value::as_str)
+                        && !cat.trim().is_empty()
+                    {
+                        category = Some(cat.trim().to_string());
                     }
                     break;
                 }
@@ -804,10 +811,10 @@ pub(crate) fn resolve_recipient(workspace: &Path, recipient: &str) -> ResolvedRe
             }
             if let Some(categories) = state.get("categories").and_then(Value::as_array) {
                 for item in categories {
-                    if let Some(label) = item.get("label").and_then(Value::as_str) {
-                        if !known_categories.iter().any(|existing| existing == label) {
-                            known_categories.push(label.to_string());
-                        }
+                    if let Some(label) = item.get("label").and_then(Value::as_str)
+                        && !known_categories.iter().any(|existing| existing == label)
+                    {
+                        known_categories.push(label.to_string());
                     }
                 }
             }
@@ -860,23 +867,77 @@ fn score_type_keywords(type_id: &str, text: &str) -> i32 {
     let lower = text.to_lowercase();
     let keywords: &[&str] = match type_id {
         "payment" => &[
-            "invoice", "payment", "pay", "quote", "receipt", "refund", "billing", "amount",
-            "price", "fee", "فاتورة", "دفع", "سعر", "مبلغ", "تحويل", "إيصال",
+            "invoice",
+            "payment",
+            "pay",
+            "quote",
+            "receipt",
+            "refund",
+            "billing",
+            "amount",
+            "price",
+            "fee",
+            "فاتورة",
+            "دفع",
+            "سعر",
+            "مبلغ",
+            "تحويل",
+            "إيصال",
         ],
         "scheduling" => &[
-            "meeting", "schedule", "reschedule", "appointment", "calendar", "available",
-            "call", "zoom", "teams", "اجتماع", "موعد", "جدول", "متاح", "لقاء",
+            "meeting",
+            "schedule",
+            "reschedule",
+            "appointment",
+            "calendar",
+            "available",
+            "call",
+            "zoom",
+            "teams",
+            "اجتماع",
+            "موعد",
+            "جدول",
+            "متاح",
+            "لقاء",
         ],
         "follow_up" => &[
-            "follow up", "follow-up", "reminder", "status", "checking in", "update",
-            "progress", "متابعة", "تذكير", "تحديث", "استفسار",
+            "follow up",
+            "follow-up",
+            "reminder",
+            "status",
+            "checking in",
+            "update",
+            "progress",
+            "متابعة",
+            "تذكير",
+            "تحديث",
+            "استفسار",
         ],
         "request" => &[
-            "please", "could you", "can you", "confirm", "send", "provide", "review",
-            "approve", "share", "request", "يرجى", "من فضلك", "أرسل", "أكد", "راجع",
+            "please",
+            "could you",
+            "can you",
+            "confirm",
+            "send",
+            "provide",
+            "review",
+            "approve",
+            "share",
+            "request",
+            "يرجى",
+            "من فضلك",
+            "أرسل",
+            "أكد",
+            "راجع",
         ],
         "acknowledgement" => &[
-            "thank", "thanks", "appreciate", "acknowledge", "received", "شكرا", "شكراً",
+            "thank",
+            "thanks",
+            "appreciate",
+            "acknowledge",
+            "received",
+            "شكرا",
+            "شكراً",
             "تم الاستلام",
         ],
         _ => &[],
@@ -911,31 +972,39 @@ pub(crate) fn resolve_type(
         if let Some(lang_entry) = type_entry
             .get("languages")
             .and_then(|languages| languages.get(language))
+            && let Some(items) = lang_entry.get("variations").and_then(Value::as_array)
         {
-            if let Some(items) = lang_entry.get("variations").and_then(Value::as_array) {
-                for item in items {
-                    let id = item.get("id").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                    if id.is_empty() {
-                        continue;
-                    }
-                    variations.push(VariationInfo {
-                        id,
-                        name: item.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
-                        description: item
-                            .get("description")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string(),
-                        skeleton: item
-                            .get("skeleton")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string(),
-                        length_p10: item.get("lengthP10").and_then(Value::as_f64).unwrap_or(0.0),
-                        length_p90: item.get("lengthP90").and_then(Value::as_f64).unwrap_or(0.0),
-                        share: item.get("share").and_then(Value::as_f64).unwrap_or(0.0),
-                    });
+            for item in items {
+                let id = item
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if id.is_empty() {
+                    continue;
                 }
+                variations.push(VariationInfo {
+                    id,
+                    name: item
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    description: item
+                        .get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    skeleton: item
+                        .get("skeleton")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    length_p10: item.get("lengthP10").and_then(Value::as_f64).unwrap_or(0.0),
+                    length_p90: item.get("lengthP90").and_then(Value::as_f64).unwrap_or(0.0),
+                    share: item.get("share").and_then(Value::as_f64).unwrap_or(0.0),
+                });
             }
         }
         variations
@@ -1000,7 +1069,13 @@ pub(crate) fn resolve_type(
         .iter()
         .map(|(id, label, variations)| {
             let score = score_type_keywords(id, context);
-            (score, id == "general", id.clone(), label.clone(), variations.clone())
+            (
+                score,
+                id == "general",
+                id.clone(),
+                label.clone(),
+                variations.clone(),
+            )
         })
         .max_by(|left, right| {
             left.0
@@ -1052,40 +1127,35 @@ fn effective_weight(
         .and_then(Value::as_f64)
         .unwrap_or(variation.share);
     if let Some(category) = category {
-        if let Some(entry) = entry {
-            if let Some(override_value) = entry
+        if let Some(entry) = entry
+            && let Some(override_value) = entry
                 .get("recipientCategories")
                 .and_then(|map| map.get(category))
+        {
+            if let Some(number) = override_value.as_f64() {
+                weight = number;
+            } else if let Some(number) = override_value
+                .get("weight")
+                .or_else(|| override_value.get("adjustedWeight"))
+                .or_else(|| override_value.get("value"))
+                .and_then(Value::as_f64)
             {
-                if let Some(number) = override_value.as_f64() {
-                    weight = number;
-                } else if let Some(number) = override_value
-                    .get("weight")
-                    .or_else(|| override_value.get("adjustedWeight"))
-                    .or_else(|| override_value.get("value"))
-                    .and_then(Value::as_f64)
-                {
-                    weight = number;
-                }
+                weight = number;
             }
         }
         if let Some(category_bucket) = bucket
             .get("recipientCategories")
             .and_then(|map| map.get(category))
-        {
-            if let Some(number) = category_bucket
-                .get(&variation.id)
-                .and_then(|value| {
-                    value.as_f64().or_else(|| {
-                        value
-                            .get("weight")
-                            .or_else(|| value.get("adjustedWeight"))
-                            .and_then(Value::as_f64)
-                    })
+            && let Some(number) = category_bucket.get(&variation.id).and_then(|value| {
+                value.as_f64().or_else(|| {
+                    value
+                        .get("weight")
+                        .or_else(|| value.get("adjustedWeight"))
+                        .and_then(Value::as_f64)
                 })
-            {
-                weight = number;
-            }
+            })
+        {
+            weight = number;
         }
     }
     weight
@@ -1106,7 +1176,13 @@ pub(crate) fn build_variation_plan(
         .map(|(index, variation)| {
             (
                 index,
-                effective_weight(workspace, &resolution.effective_type, language, variation, category),
+                effective_weight(
+                    workspace,
+                    &resolution.effective_type,
+                    language,
+                    variation,
+                    category,
+                ),
                 variation,
             )
         })
@@ -1226,26 +1302,34 @@ fn build_type_plan_section(
         "Effective email type: {} ({}) · requested type: {} · language: {}",
         resolution.effective_type,
         resolution.effective_label,
-        if resolution.type_unknown { "unknown" } else { "known" },
+        if resolution.type_unknown {
+            "unknown"
+        } else {
+            "known"
+        },
         language
     ));
     lines.push("Write exactly 3 Options; Option N must follow Variation N below.".to_string());
     for slot in plan {
-        let mut line = format!("- Option {} — {}: {}", slot.index, slot.label, slot.description);
-        if let Some(p10) = slot.length_p10 {
-            if let Some(p90) = slot.length_p90 {
-                if p90 > 0.0 {
-                    line.push_str(&format!(" Length range: {:.0}–{:.0} words.", p10, p90));
-                }
-            }
+        let mut line = format!(
+            "- Option {} — {}: {}",
+            slot.index, slot.label, slot.description
+        );
+        if let Some(p10) = slot.length_p10
+            && let Some(p90) = slot.length_p90
+            && p90 > 0.0
+        {
+            line.push_str(&format!(" Length range: {:.0}–{:.0} words.", p10, p90));
         }
-        if let Some(skeleton) = &slot.skeleton {
-            if !skeleton.trim().is_empty() {
-                line.push_str(&format!(" Skeleton: {}.", skeleton.trim()));
-            }
+        if let Some(skeleton) = &slot.skeleton
+            && !skeleton.trim().is_empty()
+        {
+            line.push_str(&format!(" Skeleton: {}.", skeleton.trim()));
         }
         if slot.extrapolation {
-            line.push_str(" EXTRAPOLATION: state in the label/Why line that this Option is an extrapolation.");
+            line.push_str(
+                " EXTRAPOLATION: state in the label/Why line that this Option is an extrapolation.",
+            );
         }
         lines.push(line);
     }
@@ -1281,7 +1365,10 @@ pub(crate) fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> St
             language_label(language)
         )),
     }
-    let type_rel = format!("profile/email_types/{}_{}.md", input.resolution.effective_type, language);
+    let type_rel = format!(
+        "profile/email_types/{}_{}.md",
+        input.resolution.effective_type, language
+    );
     match read_text(&workspace.join(&type_rel)) {
         Some(text) if !text.trim().is_empty() => sections.push(format!(
             "## Email type file\nSource: {type_rel}\n{}",
@@ -1291,13 +1378,13 @@ pub(crate) fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> St
             "## Email type file\nNo type file exists at {type_rel} for this language."
         )),
     }
-    if let Some(text) = read_text(&workspace.join(PROFILE_RECIPIENTS_MD_REL)) {
-        if !text.trim().is_empty() {
-            sections.push(format!(
-                "## Recipient notes (profile/recipients.md)\n{}",
-                text.trim()
-            ));
-        }
+    if let Some(text) = read_text(&workspace.join(PROFILE_RECIPIENTS_MD_REL))
+        && !text.trim().is_empty()
+    {
+        sections.push(format!(
+            "## Recipient notes (profile/recipients.md)\n{}",
+            text.trim()
+        ));
     }
     let weights = read_json(&workspace.join(PROFILE_WEIGHTS_REL));
     let weights_section = weights
@@ -1337,10 +1424,13 @@ pub(crate) fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> St
             "No signature template exists for this language; do not generate one.".to_string()
         }
     ));
-    if let Some(lessons) = read_text(&workspace.join(PROFILE_LESSONS_REL)) {
-        if !lessons.trim().is_empty() {
-            sections.push(format!("## Lessons (profile/lessons.md)\n{}", lessons.trim()));
-        }
+    if let Some(lessons) = read_text(&workspace.join(PROFILE_LESSONS_REL))
+        && !lessons.trim().is_empty()
+    {
+        sections.push(format!(
+            "## Lessons (profile/lessons.md)\n{}",
+            lessons.trim()
+        ));
     }
     if let Some(people) = &input.people_text {
         sections.push(format!(
@@ -1386,10 +1476,7 @@ struct RetrievalAttempt {
 }
 
 fn parse_retrieval_response(payload: &Value) -> Result<RetrievalAttempt, String> {
-    let status = payload
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let status = payload.get("status").and_then(Value::as_str).unwrap_or("");
     if status == "error" {
         return Err(payload
             .get("code")
@@ -1407,17 +1494,18 @@ fn parse_retrieval_response(payload: &Value) -> Result<RetrievalAttempt, String>
         .cloned()
         .unwrap_or_default()
     {
-        let id = item.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         if id.is_empty() {
             continue;
         }
         exemplars.push(DraftExemplar {
             id,
             lang: item.get("lang").and_then(Value::as_str).map(str::to_string),
-            email_type: item
-                .get("type")
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            email_type: item.get("type").and_then(Value::as_str).map(str::to_string),
             recipient_category: item
                 .get("recipientCategory")
                 .and_then(Value::as_str)
@@ -1534,10 +1622,10 @@ fn invoke_retrieve(
     }
     if output.exit_code != Some(0) {
         // retrieve.py prints a JSON error line even on non-zero exit.
-        if let Some(parsed) = last_json_line(&output.stdout) {
-            if parsed.get("status").and_then(Value::as_str) == Some("error") {
-                return parse_retrieval_response(&parsed).map_err(|code| code);
-            }
+        if let Some(parsed) = last_json_line(&output.stdout)
+            && parsed.get("status").and_then(Value::as_str) == Some("error")
+        {
+            return parse_retrieval_response(&parsed);
         }
         return Err("malformed_output".to_string());
     }
@@ -1575,11 +1663,8 @@ fn retrieve_exemplars(
         return base;
     }
     let query_text: String = query.chars().take(600).collect();
-    let attempts: [(Option<&str>, Option<&str>); 3] = [
-        (email_type, recipient),
-        (email_type, None),
-        (None, None),
-    ];
+    let attempts: [(Option<&str>, Option<&str>); 3] =
+        [(email_type, recipient), (email_type, None), (None, None)];
     let mut seen: BTreeSet<(Option<&str>, Option<&str>)> = BTreeSet::new();
     for (type_filter, recipient_filter) in attempts {
         if !seen.insert((type_filter, recipient_filter)) {
@@ -1670,7 +1755,8 @@ fn run_redact_field(
         let _ = fs::remove_file(&input_path);
         return Err(failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The typed context could not be stored in the Private Zone for local redaction.".to_string(),
+            "The typed context could not be stored in the Private Zone for local redaction."
+                .to_string(),
         ));
     }
     let args: Vec<OsString> = vec![
@@ -1729,7 +1815,10 @@ fn run_redact_field(
     let status = parsed.get("status").and_then(Value::as_str).unwrap_or("");
     if status == "error" {
         let _ = fs::remove_file(&private_record_path);
-        let code = parsed.get("code").and_then(Value::as_str).unwrap_or("redaction_failed");
+        let code = parsed
+            .get("code")
+            .and_then(Value::as_str)
+            .unwrap_or("redaction_failed");
         return Err(failure(DraftErrorCode::parse(code)));
     }
     if status != "ok" || output.exit_code != Some(0) {
@@ -1931,7 +2020,7 @@ fn is_option_header(line: &str) -> Option<(u32, String)> {
     let number = digits.parse::<u32>().ok()?;
     let after = rest[digits.len()..].trim_start();
     let label = after
-        .trim_start_matches(|ch: char| matches!(ch, '—' | '–' | '-' | ':' | '.' | ')' | ' '))
+        .trim_start_matches(['—', '–', '-', ':', '.', ')', ' '])
         .trim()
         .trim_matches('*')
         .trim()
@@ -1945,7 +2034,7 @@ fn clean_field_line(line: &str) -> Option<(String, String)> {
         return None;
     }
     let trimmed = trimmed
-        .trim_start_matches(|ch: char| matches!(ch, '-' | '*' | '•' | '–' | '—' | ' '))
+        .trim_start_matches(['-', '*', '•', '–', '—', ' '])
         .trim_start();
     // Remove markdown emphasis around a label such as **Subject:** ...
     let normalized = trimmed.replace("**", "").replace("__", "");
@@ -1958,19 +2047,9 @@ fn clean_field_line(line: &str) -> Option<(String, String)> {
     let value = probed[colon + 1..].trim().to_string();
     let known = matches!(
         label.as_str(),
-        "why this variation"
-            | "why"
-            | "description"
-            | "variation"
-            | "subject"
-            | "body"
-            | "label"
+        "why this variation" | "why" | "description" | "variation" | "subject" | "body" | "label"
     );
-    if known {
-        Some((label, value))
-    } else {
-        None
-    }
+    if known { Some((label, value)) } else { None }
 }
 
 pub(crate) fn parse_draft_options(text: &str) -> Result<Vec<ParsedOption>, String> {
@@ -2046,10 +2125,18 @@ pub(crate) fn parse_draft_options(text: &str) -> Result<Vec<ParsedOption>, Strin
                 // Ignore stray header prose before the first field.
             }
         }
-        while body_lines.first().map(|line| line.trim().is_empty()).unwrap_or(false) {
+        while body_lines
+            .first()
+            .map(|line| line.trim().is_empty())
+            .unwrap_or(false)
+        {
             body_lines.remove(0);
         }
-        while body_lines.last().map(|line| line.trim().is_empty()).unwrap_or(false) {
+        while body_lines
+            .last()
+            .map(|line| line.trim().is_empty())
+            .unwrap_or(false)
+        {
             body_lines.pop();
         }
         let body = body_lines.join("\n").trim().to_string();
@@ -2075,7 +2162,8 @@ pub(crate) fn parse_draft_options(text: &str) -> Result<Vec<ParsedOption>, Strin
 
 fn looks_like_signoff_line(line: &str) -> bool {
     let trimmed = line.trim();
-    if trimmed.is_empty() || trimmed.split_whitespace().count() > 7 || trimmed.chars().count() > 70 {
+    if trimmed.is_empty() || trimmed.split_whitespace().count() > 7 || trimmed.chars().count() > 70
+    {
         return false;
     }
     let cleaned = trimmed
@@ -2132,23 +2220,24 @@ fn append_signature(body: &str, template: &str) -> String {
         return body_trimmed;
     }
     let mut lines: Vec<&str> = body_trimmed.lines().collect();
-    while lines.last().map(|line| line.trim().is_empty()).unwrap_or(false) {
+    while lines
+        .last()
+        .map(|line| line.trim().is_empty())
+        .unwrap_or(false)
+    {
         lines.pop();
     }
-    let mut removed = false;
-    while let Some(last) = lines.last().copied() {
-        if looks_like_signoff_line(last) {
+    if let Some(last) = lines.last().copied()
+        && looks_like_signoff_line(last)
+    {
+        lines.pop();
+        while lines
+            .last()
+            .map(|line| line.trim().is_empty())
+            .unwrap_or(false)
+        {
             lines.pop();
-            removed = true;
-            while lines.last().map(|line| line.trim().is_empty()).unwrap_or(false) {
-                lines.pop();
-            }
-            break;
         }
-        break;
-    }
-    if !removed {
-        // Keep body as-is; template is still appended verbatim.
     }
     let core = lines.join("\n").trim_end().to_string();
     if core.is_empty() {
@@ -2292,14 +2381,12 @@ impl TempRunDir {
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
             .unwrap_or(0);
-        let path = std::env::temp_dir()
-            .join("email-style-agent")
-            .join(format!(
-                "draft-run-{}-{}-{}",
-                std::process::id(),
-                nanos,
-                DRAFT_COUNTER.fetch_add(1, Ordering::Relaxed)
-            ));
+        let path = std::env::temp_dir().join("email-style-agent").join(format!(
+            "draft-run-{}-{}-{}",
+            std::process::id(),
+            nanos,
+            DRAFT_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(&path).map_err(|_| {
             failure_with_message(
                 DraftErrorCode::InvocationFailed,
@@ -2340,18 +2427,11 @@ fn run_check_payload(
         "--input".into(),
         input_path.as_os_str().to_os_string(),
     ];
-    let output = match pipeline::run_pipeline_script(
-        paths,
-        script,
-        &args,
-        workspace,
-        CHECK_TIMEOUT,
-    ) {
+    let output = match pipeline::run_pipeline_script(paths, script, &args, workspace, CHECK_TIMEOUT)
+    {
         Ok(output) => output,
         Err(RunError::Timeout { .. }) => return Err(failure(DraftErrorCode::Timeout)),
-        Err(RunError::Invocation(_)) => {
-            return Err(failure(DraftErrorCode::InvocationFailed))
-        }
+        Err(RunError::Invocation(_)) => return Err(failure(DraftErrorCode::InvocationFailed)),
         Err(RunError::Malformed(_)) => return Err(failure(DraftErrorCode::MalformedOutput)),
     };
     if output.timed_out {
@@ -2366,8 +2446,15 @@ fn run_check_payload(
             DraftErrorCode::ChecksFailed,
             format!(
                 "The {} script returned an error ({}).",
-                if name.starts_with("voice") { "Voice Check" } else { "Fact Check" },
-                parsed.get("code").and_then(Value::as_str).unwrap_or("unknown")
+                if name.starts_with("voice") {
+                    "Voice Check"
+                } else {
+                    "Fact Check"
+                },
+                parsed
+                    .get("code")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown")
             ),
         ));
     }
@@ -2532,11 +2619,8 @@ pub(crate) fn apply_checks(
         .iter()
         .map(|item| (item.index, item))
         .collect();
-    let fact_by_index: BTreeMap<u32, &FactOptionResult> = fact
-        .options
-        .iter()
-        .map(|item| (item.index, item))
-        .collect();
+    let fact_by_index: BTreeMap<u32, &FactOptionResult> =
+        fact.options.iter().map(|item| (item.index, item)).collect();
     let mut all = !options.is_empty();
     for option in options.iter_mut() {
         let voice_result = voice_by_index.get(&option.index);
@@ -2744,13 +2828,12 @@ pub(crate) fn run_fix_and_recheck_loop(
 ) -> Result<FixLoopOutcome, DraftOutcome> {
     let mut fix_rounds: u32 = 0;
     let mut voice_fact_passed = apply_checks(&mut current_options, &voice, &fact);
-    let mut passed = voice_fact_passed
-        && hook.after_checks(checks, &mut current_options, voice_fact_passed)?;
+    let mut passed =
+        voice_fact_passed && hook.after_checks(checks, &mut current_options, voice_fact_passed)?;
 
     while !passed && fix_rounds < max_fix_rounds {
         fix_rounds += 1;
-        let mut issues_text =
-            format_issues_for_fix(&current_options, parse_fix_note.as_deref());
+        let mut issues_text = format_issues_for_fix(&current_options, parse_fix_note.as_deref());
         let extra_issues = hook.extra_fix_issues();
         if !extra_issues.is_empty() {
             issues_text.push_str(&extra_issues);
@@ -2964,17 +3047,15 @@ pub fn get_draft_snapshot(workspace: &Path) -> DraftSnapshot {
     }
 
     let mut pending_draft_id: Option<String> = None;
-    if workspace.is_dir() {
-        if let Some(pending) = read_json(&workspace.join(PENDING_REL)) {
-            if let Some(id) = pending.get("draftId").and_then(Value::as_str) {
-                if drafts.iter().any(|draft| draft.id == id) {
-                    pending_draft_id = Some(id.to_string());
-                } else if problem.is_none() {
-                    problem = Some(
-                        "feedback/pending.json points to a Draft file that is missing.".to_string(),
-                    );
-                }
-            }
+    if workspace.is_dir()
+        && let Some(pending) = read_json(&workspace.join(PENDING_REL))
+        && let Some(id) = pending.get("draftId").and_then(Value::as_str)
+    {
+        if drafts.iter().any(|draft| draft.id == id) {
+            pending_draft_id = Some(id.to_string());
+        } else if problem.is_none() {
+            problem =
+                Some("feedback/pending.json points to a Draft file that is missing.".to_string());
         }
     }
 
@@ -2987,27 +3068,31 @@ pub fn get_draft_snapshot(workspace: &Path) -> DraftSnapshot {
             thin_languages: Vec::new(),
         })
         .collect();
-    if let Some(state) = read_type_state(workspace) {
-        if let Some(entries) = state.get("types").and_then(Value::as_array) {
-            for entry in entries {
-                let id = entry.get("id").and_then(Value::as_str).unwrap_or("");
-                let Some(target) = types.iter_mut().find(|item| item.id == id) else {
-                    continue;
-                };
-                if let Some(languages) = entry.get("languages").and_then(Value::as_object) {
-                    let mut available: Vec<String> = Vec::new();
-                    let mut thin: Vec<String> = Vec::new();
-                    for (language, lang_entry) in languages {
-                        available.push(language.clone());
-                        if lang_entry.get("thin").and_then(Value::as_bool).unwrap_or(false) {
-                            thin.push(language.clone());
-                        }
+    if let Some(state) = read_type_state(workspace)
+        && let Some(entries) = state.get("types").and_then(Value::as_array)
+    {
+        for entry in entries {
+            let id = entry.get("id").and_then(Value::as_str).unwrap_or("");
+            let Some(target) = types.iter_mut().find(|item| item.id == id) else {
+                continue;
+            };
+            if let Some(languages) = entry.get("languages").and_then(Value::as_object) {
+                let mut available: Vec<String> = Vec::new();
+                let mut thin: Vec<String> = Vec::new();
+                for (language, lang_entry) in languages {
+                    available.push(language.clone());
+                    if lang_entry
+                        .get("thin")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                    {
+                        thin.push(language.clone());
                     }
-                    available.sort();
-                    thin.sort();
-                    target.languages = available;
-                    target.thin_languages = thin;
                 }
+                available.sort();
+                thin.sort();
+                target.languages = available;
+                target.thin_languages = thin;
             }
         }
     }
@@ -3020,10 +3105,11 @@ pub fn get_draft_snapshot(workspace: &Path) -> DraftSnapshot {
     if let Some(state) = read_json(&workspace.join(PROFILE_RECIPIENTS_STATE_REL)) {
         if let Some(categories_array) = state.get("categories").and_then(Value::as_array) {
             for item in categories_array {
-                if let Some(label) = item.get("label").and_then(Value::as_str) {
-                    if !label.trim().is_empty() && !categories.iter().any(|existing| existing == label) {
-                        categories.push(label.to_string());
-                    }
+                if let Some(label) = item.get("label").and_then(Value::as_str)
+                    && !label.trim().is_empty()
+                    && !categories.iter().any(|existing| existing == label)
+                {
+                    categories.push(label.to_string());
                 }
             }
         }
@@ -3067,10 +3153,7 @@ pub fn get_draft_snapshot(workspace: &Path) -> DraftSnapshot {
 // Workflow
 // ---------------------------------------------------------------------------
 
-pub(crate) fn call_composer(
-    composer: &dyn Composer,
-    prompt: &str,
-) -> Result<String, DraftOutcome> {
+pub(crate) fn call_composer(composer: &dyn Composer, prompt: &str) -> Result<String, DraftOutcome> {
     run_writer_composer(composer, prompt).map_err(composer_failure_outcome)
 }
 
@@ -3150,10 +3233,7 @@ pub fn generate_draft(
     let people_text = people_notes_text(workspace, recipient.alias.as_deref());
 
     // 3. Exemplar retrieval (graceful when index/embeddings are absent).
-    let recipient_filter = recipient
-        .alias
-        .as_deref()
-        .or(recipient.category.as_deref());
+    let recipient_filter = recipient.alias.as_deref().or(recipient.category.as_deref());
     let type_filter = if resolution.proposed_type.is_some() || !resolution.type_unknown {
         Some(resolution.effective_type.as_str())
     } else {
@@ -3223,9 +3303,7 @@ pub fn generate_draft(
     variables.insert("request".to_string(), prompt_context.clone());
     let invocation = match prompts::build_composer_invocation(workspace, "draft", &variables) {
         Ok(invocation) => invocation,
-        Err(err) => {
-            return failure_with_message(DraftErrorCode::PromptInvalid, err.to_string())
-        }
+        Err(err) => return failure_with_message(DraftErrorCode::PromptInvalid, err.to_string()),
     };
 
     // 5. Initial Composer call -> exactly 3 Options.
@@ -3398,15 +3476,23 @@ mod tests {
         assert!(validate_request(&base).is_ok());
         let mut bad = base.clone();
         bad.draft_type = "  ".to_string();
-        assert!(matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "type"));
+        assert!(
+            matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "type")
+        );
         let mut bad = base.clone();
         bad.language = "fr".to_string();
-        assert!(matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "language"));
+        assert!(
+            matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "language")
+        );
         let mut bad = base.clone();
         bad.recipient = "".to_string();
-        assert!(matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "recipient"));
+        assert!(
+            matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "recipient")
+        );
         let mut bad = base;
         bad.context = "   ".to_string();
-        assert!(matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "context"));
+        assert!(
+            matches!(validate_request(&bad), Err(DraftOutcome::Invalid { field, .. }) if field == "context")
+        );
     }
 }

@@ -28,7 +28,7 @@ use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::answer_bank::AnswerSuggestionView;
 use crate::composer::Composer;
@@ -42,7 +42,9 @@ use crate::free_model::{FreeModelErrorCode, FreeModelFailure, run_writer_compose
 use crate::index::EmbedderMode;
 use crate::pipeline::{self, PipelinePaths, RunError, VENDOR_HINT};
 use crate::prompts;
-use crate::reply::{self, ReplyErrorCode, ReplyIntakeResult, ReplyOutcome, ReplyTone, ReplyTypeInfo};
+use crate::reply::{
+    self, ReplyErrorCode, ReplyIntakeResult, ReplyOutcome, ReplyTone, ReplyTypeInfo,
+};
 
 pub const REPLY_DRAFT_MODE: &str = "reply";
 pub const MAX_ACCEPTED_SUGGESTIONS: usize = 20;
@@ -499,7 +501,11 @@ fn resolve_reply_recipient(
         .or_else(|| by_category.category.clone());
     let resolved_alias = alias
         .map(str::to_string)
-        .or_else(|| by_alias.as_ref().and_then(|resolved| resolved.alias.clone()))
+        .or_else(|| {
+            by_alias
+                .as_ref()
+                .and_then(|resolved| resolved.alias.clone())
+        })
         .or(by_category.alias.clone());
     draft::ResolvedRecipient {
         category,
@@ -526,7 +532,10 @@ fn resolve_languages(
     language_override: Option<&str>,
 ) -> Result<(String, String, bool), ReplyDraftOutcome> {
     let incoming = intake.analysis.language.as_str().to_string();
-    match language_override.map(str::trim).filter(|raw| !raw.is_empty()) {
+    match language_override
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+    {
         None => Ok((incoming.clone(), incoming, false)),
         Some(raw) => {
             let lower = raw.to_lowercase();
@@ -664,20 +673,132 @@ pub fn question_needs_fact(text: &str) -> bool {
         return false;
     }
     const FACT_KEYWORDS: &[&str] = &[
-        "invoice", "payment", "pay", "paid", "amount", "price", "quote", "cost", "fee", "budget",
-        "refund", "receipt", "discount", "date", "deadline", "due", "before", "by ", "when",
-        "schedule", "meeting", "call", "available", "availability", "time", "week", "day",
-        "month", "duration", "timeline", "delivery", "deliver", "send", "share", "provide",
-        "confirm", "approve", "review", "update", "status", "report", "document", "copy",
-        "signed", "sign", "attach", "file", "contract", "policy", "refund", "quantity", "unit",
-        "order", "plan", "contact", "address", "email", "phone", "number", "who", "what",
-        "which", "how much", "how many", "how long", "where", "need", "require", "want",
-        "let me know", "tell me", "reply", "response", "answer", "confirm", "verification",
-        "فاتورة", "دفع", "سداد", "سعر", "مبلغ", "ثمن", "تحويل", "إيصال", "استرداد", "متى",
-        "مدة", "المدة", "أسبوع", "اسبوع", "يوم", "شهر", "موعد", "اجتماع", "متاح", "جدول",
-        "تأكيد", "أكد", "أرسل", "ارسل", "يرجى", "من فضلك", "برجاء", "ممكن", "هل", "كيف",
-        "ماذا", "ما ", "أين", "كم", "سياسة", "طلب", "مراجعة", "وافق", "نسخة", "توقيع",
-        "تقرير", "تسليم", "تواصل", "بريد", "هاتف", "عنوان", "رقم", "تاريخ", "قبل", "بحلول",
+        "invoice",
+        "payment",
+        "pay",
+        "paid",
+        "amount",
+        "price",
+        "quote",
+        "cost",
+        "fee",
+        "budget",
+        "refund",
+        "receipt",
+        "discount",
+        "date",
+        "deadline",
+        "due",
+        "before",
+        "by ",
+        "when",
+        "schedule",
+        "meeting",
+        "call",
+        "available",
+        "availability",
+        "time",
+        "week",
+        "day",
+        "month",
+        "duration",
+        "timeline",
+        "delivery",
+        "deliver",
+        "send",
+        "share",
+        "provide",
+        "confirm",
+        "approve",
+        "review",
+        "update",
+        "status",
+        "report",
+        "document",
+        "copy",
+        "signed",
+        "sign",
+        "attach",
+        "file",
+        "contract",
+        "policy",
+        "refund",
+        "quantity",
+        "unit",
+        "order",
+        "plan",
+        "contact",
+        "address",
+        "email",
+        "phone",
+        "number",
+        "who",
+        "what",
+        "which",
+        "how much",
+        "how many",
+        "how long",
+        "where",
+        "need",
+        "require",
+        "want",
+        "let me know",
+        "tell me",
+        "reply",
+        "response",
+        "answer",
+        "confirm",
+        "verification",
+        "فاتورة",
+        "دفع",
+        "سداد",
+        "سعر",
+        "مبلغ",
+        "ثمن",
+        "تحويل",
+        "إيصال",
+        "استرداد",
+        "متى",
+        "مدة",
+        "المدة",
+        "أسبوع",
+        "اسبوع",
+        "يوم",
+        "شهر",
+        "موعد",
+        "اجتماع",
+        "متاح",
+        "جدول",
+        "تأكيد",
+        "أكد",
+        "أرسل",
+        "ارسل",
+        "يرجى",
+        "من فضلك",
+        "برجاء",
+        "ممكن",
+        "هل",
+        "كيف",
+        "ماذا",
+        "ما ",
+        "أين",
+        "كم",
+        "سياسة",
+        "طلب",
+        "مراجعة",
+        "وافق",
+        "نسخة",
+        "توقيع",
+        "تقرير",
+        "تسليم",
+        "تواصل",
+        "بريد",
+        "هاتف",
+        "عنوان",
+        "رقم",
+        "تاريخ",
+        "قبل",
+        "بحلول",
     ];
     if FACT_KEYWORDS.iter().any(|keyword| lower.contains(keyword)) {
         return true;
@@ -740,7 +861,8 @@ fn build_reply_request_text(
         ));
     }
     lines.push(
-        "Every Option must answer every question/request below and cover every deadline.".to_string(),
+        "Every Option must answer every question/request below and cover every deadline."
+            .to_string(),
     );
     lines.push("Questions/requests to answer:".to_string());
     if intake.analysis.questions_requests.is_empty() {
@@ -860,13 +982,13 @@ fn run_reply_coverage(
     ) {
         Ok(output) => output,
         Err(RunError::Timeout { .. }) => {
-            return Err(draft::failure(draft::DraftErrorCode::Timeout))
+            return Err(draft::failure(draft::DraftErrorCode::Timeout));
         }
         Err(RunError::Invocation(_)) => {
-            return Err(draft::failure(draft::DraftErrorCode::InvocationFailed))
+            return Err(draft::failure(draft::DraftErrorCode::InvocationFailed));
         }
         Err(RunError::Malformed(_)) => {
-            return Err(draft::failure(draft::DraftErrorCode::MalformedOutput))
+            return Err(draft::failure(draft::DraftErrorCode::MalformedOutput));
         }
     };
     if output.timed_out {
@@ -941,9 +1063,8 @@ fn sync_option_checks(options: &mut [DraftOption], coverage: &ReplyCoverageSumma
             .find(|item| item.index == option.index)
             .map(|item| item.passed)
             .unwrap_or(false);
-        option.checks.passed = option.checks.voice_passed
-            && option.checks.fact_passed
-            && coverage_passed;
+        option.checks.passed =
+            option.checks.voice_passed && option.checks.fact_passed && coverage_passed;
     }
 }
 
@@ -1029,17 +1150,18 @@ fn parse_reply_retrieval(payload: &Value) -> Result<ReplyRetrievalAttempt, Strin
         .cloned()
         .unwrap_or_default()
     {
-        let id = item.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         if id.is_empty() {
             continue;
         }
         exemplars.push(DraftExemplar {
             id,
             lang: item.get("lang").and_then(Value::as_str).map(str::to_string),
-            email_type: item
-                .get("type")
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            email_type: item.get("type").and_then(Value::as_str).map(str::to_string),
             recipient_category: item
                 .get("recipientCategory")
                 .and_then(Value::as_str)
@@ -1151,10 +1273,10 @@ fn invoke_reply_retrieve(
         return Err("timeout".to_string());
     }
     if output.exit_code != Some(0) {
-        if let Some(parsed) = draft::last_json_line(&output.stdout) {
-            if parsed.get("status").and_then(Value::as_str) == Some("error") {
-                return parse_reply_retrieval(&parsed);
-            }
+        if let Some(parsed) = draft::last_json_line(&output.stdout)
+            && parsed.get("status").and_then(Value::as_str) == Some("error")
+        {
+            return parse_reply_retrieval(&parsed);
         }
         return Err("malformed_output".to_string());
     }
@@ -1239,11 +1361,8 @@ fn retrieve_reply_exemplars(
                     result.reason = None;
                     result.type_filter = attempt.type_filter;
                     result.context = attempt.context;
-                    result.exemplar_ids = attempt
-                        .results
-                        .iter()
-                        .map(|item| item.id.clone())
-                        .collect();
+                    result.exemplar_ids =
+                        attempt.results.iter().map(|item| item.id.clone()).collect();
                     result.exemplars = attempt.results;
                     return result;
                 }
@@ -1281,7 +1400,10 @@ pub fn preview_reply_question_suggestions(
         return suggestions_failure(ReplyDraftErrorCode::WorkspaceMissing);
     }
     if let Err(missing) = pipeline::verify_bundle(paths) {
-        return suggestions_failure_with_message(ReplyDraftErrorCode::MissingBundle, missing.message);
+        return suggestions_failure_with_message(
+            ReplyDraftErrorCode::MissingBundle,
+            missing.message,
+        );
     }
     let intake = match load_intake(workspace) {
         Ok(intake) => intake,
@@ -1297,10 +1419,10 @@ pub fn preview_reply_question_suggestions(
                 title,
                 message,
                 hint,
-            }
+            };
         }
         Err(ReplyDraftOutcome::Invalid { field, message }) => {
-            return ReplyQuestionSuggestionsOutcome::Invalid { field, message }
+            return ReplyQuestionSuggestionsOutcome::Invalid { field, message };
         }
         Err(_) => return unexpected_suggestions_failure(),
     };
@@ -1308,7 +1430,7 @@ pub fn preview_reply_question_suggestions(
         match resolve_languages(&intake, language) {
             Ok(value) => value,
             Err(ReplyDraftOutcome::Invalid { field, message }) => {
-                return ReplyQuestionSuggestionsOutcome::Invalid { field, message }
+                return ReplyQuestionSuggestionsOutcome::Invalid { field, message };
             }
             Err(ReplyDraftOutcome::Failure {
                 code,
@@ -1322,7 +1444,7 @@ pub fn preview_reply_question_suggestions(
                     title,
                     message,
                     hint,
-                }
+                };
             }
             Err(_) => return unexpected_suggestions_failure(),
         };
@@ -1380,7 +1502,7 @@ pub fn preview_reply_question_suggestions(
                     });
                 }
                 DraftSuggestionsOutcome::Invalid { field, message } => {
-                    return ReplyQuestionSuggestionsOutcome::Invalid { field, message }
+                    return ReplyQuestionSuggestionsOutcome::Invalid { field, message };
                 }
                 DraftSuggestionsOutcome::Failure {
                     code,
@@ -1393,7 +1515,7 @@ pub fn preview_reply_question_suggestions(
                         title,
                         message,
                         hint,
-                    }
+                    };
                 }
             }
         } else {
@@ -1564,7 +1686,7 @@ pub fn generate_reply_draft(
     let validated = match draft::validate_request(&request_for_validation) {
         Ok(value) => value,
         Err(draft::DraftOutcome::Invalid { field, message }) => {
-            return ReplyDraftOutcome::Invalid { field, message }
+            return ReplyDraftOutcome::Invalid { field, message };
         }
         Err(_) => return failure(ReplyDraftErrorCode::InvalidRequest),
     };
@@ -1572,7 +1694,7 @@ pub fn generate_reply_draft(
     let temp = match TempRunDir::new() {
         Ok(temp) => temp,
         Err(draft::DraftOutcome::Failure { .. }) => {
-            return failure(ReplyDraftErrorCode::InvocationFailed)
+            return failure(ReplyDraftErrorCode::InvocationFailed);
         }
         Err(_) => return failure(ReplyDraftErrorCode::InvocationFailed),
     };
@@ -1588,11 +1710,7 @@ pub fn generate_reply_draft(
     // 1. Recipient + chosen-language profile resolution (Safe Zone only).
     // Use the hashed sender alias captured during reply intake so same-alias
     // suggestions, history, and Restore scoping work for reply Drafts.
-    let recipient = resolve_reply_recipient(
-        workspace,
-        sender_alias.as_deref(),
-        &sender_category,
-    );
+    let recipient = resolve_reply_recipient(workspace, sender_alias.as_deref(), &sender_category);
     let mut notes: Vec<String> = Vec::new();
     if language_overridden {
         notes.push(format!(
@@ -1613,7 +1731,10 @@ pub fn generate_reply_draft(
         workspace,
         &resolution,
         &effective_language,
-        recipient.category.as_deref().or(Some(sender_category.as_str())),
+        recipient
+            .category
+            .as_deref()
+            .or(Some(sender_category.as_str())),
         &intake.reply_type.email_type,
         &mut notes,
     );
@@ -1680,7 +1801,7 @@ pub fn generate_reply_draft(
     let invocation = match prompts::build_composer_invocation(workspace, "reply", &prompt_vars) {
         Ok(invocation) => invocation,
         Err(err) => {
-            return failure_with_message(ReplyDraftErrorCode::PromptInvalid, err.to_string())
+            return failure_with_message(ReplyDraftErrorCode::PromptInvalid, err.to_string());
         }
     };
 
@@ -1985,9 +2106,7 @@ mod tests {
                 sender_category: "client".to_string(),
                 language: reply::ReplyLanguage::En,
                 tone: ReplyTone::Urgent,
-                questions_requests: vec![
-                    "confirm the invoice for <AMOUNT_1>".to_string(),
-                ],
+                questions_requests: vec!["confirm the invoice for <AMOUNT_1>".to_string()],
                 deadlines: vec!["<DATE_1>".to_string()],
                 clarifying_question: None,
             },

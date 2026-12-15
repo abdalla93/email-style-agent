@@ -786,10 +786,10 @@ pub fn get_email_types_snapshot(workspace: &Path) -> EmailTypesSnapshot {
                 reply_type_map = reply_type_map_from_state(&state);
                 generated_at = optional_nonempty(state.generated_at);
                 updated_at = optional_nonempty(state.updated_at);
-                if let Some(thresholds) = state.thresholds {
-                    if thresholds.thin_below_emails > 0 {
-                        thin_below_emails = thresholds.thin_below_emails;
-                    }
+                if let Some(thresholds) = state.thresholds
+                    && thresholds.thin_below_emails > 0
+                {
+                    thin_below_emails = thresholds.thin_below_emails;
                 }
                 for (language, bucket) in &state.languages {
                     languages.insert(language.clone(), bucket.email_count);
@@ -858,8 +858,7 @@ pub fn get_email_types_snapshot(workspace: &Path) -> EmailTypesSnapshot {
             }
             Err(_) => {
                 problem = Some(
-                    "The email types state file could not be read. Run analysis again."
-                        .to_string(),
+                    "The email types state file could not be read. Run analysis again.".to_string(),
                 );
             }
         },
@@ -869,11 +868,9 @@ pub fn get_email_types_snapshot(workspace: &Path) -> EmailTypesSnapshot {
         }
     }
 
-    if !has_state {
-        if let Some(lines) = read_avoid_file(workspace) {
-            avoid_phrases.count = lines.len() as u32;
-            avoid_phrases.phrases = lines;
-        }
+    if !has_state && let Some(lines) = read_avoid_file(workspace) {
+        avoid_phrases.count = lines.len() as u32;
+        avoid_phrases.phrases = lines;
     }
     let weights = read_weights(workspace);
     let total_emails = languages.values().sum();
@@ -946,16 +943,11 @@ fn run_json_script(
     label: &str,
 ) -> Result<Value, EmailTypesOutcome> {
     let script = paths.email_types_script();
-    let output = match pipeline::run_pipeline_script(
-        paths,
-        &script,
-        args,
-        workspace,
-        EMAIL_TYPES_TIMEOUT,
-    ) {
-        Ok(output) => output,
-        Err(error) => return Err(run_error_outcome(error, label)),
-    };
+    let output =
+        match pipeline::run_pipeline_script(paths, &script, args, workspace, EMAIL_TYPES_TIMEOUT) {
+            Ok(output) => output,
+            Err(error) => return Err(run_error_outcome(error, label)),
+        };
     if output.timed_out {
         return Err(failure_with_message(
             EmailTypesErrorCode::Timeout,
@@ -976,10 +968,7 @@ fn run_json_script(
             });
         }
     };
-    let status_text = parsed
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let status_text = parsed.get("status").and_then(Value::as_str).unwrap_or("");
     if status_text == "error" {
         let code_text = parsed
             .get("code")
@@ -1143,7 +1132,10 @@ fn build_prompt_variables(
     variables.insert("language".to_string(), language_label(language).to_string());
     variables.insert(
         "analysis_task".to_string(),
-        format!("Email type and variation labels for {}", language_label(language)),
+        format!(
+            "Email type and variation labels for {}",
+            language_label(language)
+        ),
     );
     variables.insert(
         "safe_zone_context".to_string(),
@@ -1186,10 +1178,10 @@ fn parse_json_maybe_fenced(text: &str) -> Option<Value> {
             candidate = body.trim().to_string();
         }
     }
-    if let Ok(value) = serde_json::from_str::<Value>(&candidate) {
-        if value.is_object() {
-            return Some(value);
-        }
+    if let Ok(value) = serde_json::from_str::<Value>(&candidate)
+        && value.is_object()
+    {
+        return Some(value);
     }
     let start = candidate.find('{')?;
     let end = candidate.rfind('}')?;
@@ -1212,14 +1204,15 @@ fn parse_labels_reply(
     let value = parse_json_maybe_fenced(reply).ok_or(())?;
     let body = if value.get("whenUsed").is_some() || value.get("variations").is_some() {
         value
-    } else if let Some(nested) = value
-        .get("languages")
-        .and_then(Value::as_object)
-        .and_then(|languages| {
-            languages
-                .get(language)
-                .or_else(|| languages.values().next())
-        })
+    } else if let Some(nested) =
+        value
+            .get("languages")
+            .and_then(Value::as_object)
+            .and_then(|languages| {
+                languages
+                    .get(language)
+                    .or_else(|| languages.values().next())
+            })
     {
         nested.clone()
     } else {
@@ -1234,8 +1227,7 @@ fn parse_labels_reply(
     }
 
     let mut variation_type: BTreeMap<String, String> = BTreeMap::new();
-    let mut variation_ids: BTreeMap<String, std::collections::BTreeSet<String>> =
-        BTreeMap::new();
+    let mut variation_ids: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
     for (type_id, entry) in types {
         let mut ids = std::collections::BTreeSet::new();
         if let Some(variations) = entry.get("variations").and_then(Value::as_array) {
@@ -1315,7 +1307,10 @@ fn parse_labels_reply(
 }
 
 fn merge_labels(combined: &mut BTreeMap<String, Value>, language: &str, labels: Value) {
-    if let Some(entry) = labels.get("languages").and_then(|value| value.get(language)) {
+    if let Some(entry) = labels
+        .get("languages")
+        .and_then(|value| value.get(language))
+    {
         combined.insert(language.to_string(), entry.clone());
     }
 }
@@ -1325,8 +1320,8 @@ fn write_labels_file(workspace: &Path, combined: &BTreeMap<String, Value>) -> Re
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|_| ())?;
     }
-    let mut text = serde_json::to_string_pretty(&json!({ "languages": combined }))
-        .map_err(|_| ())?;
+    let mut text =
+        serde_json::to_string_pretty(&json!({ "languages": combined })).map_err(|_| ())?;
     text.push('\n');
     fs::write(path, text).map_err(|_| ())
 }
@@ -1490,13 +1485,8 @@ pub fn run_email_types(
         ) {
             Ok(payload) => {
                 let snapshot = get_email_types_snapshot(workspace);
-                let result = result_from_payload(
-                    &payload,
-                    &snapshot,
-                    composer_calls,
-                    "applied",
-                    None,
-                );
+                let result =
+                    result_from_payload(&payload, &snapshot, composer_calls, "applied", None);
                 return EmailTypesOutcome::Analyzed { result, snapshot };
             }
             Err(outcome) => {
@@ -1536,13 +1526,8 @@ pub fn run_email_types(
     ) {
         Ok(payload) => {
             let snapshot = get_email_types_snapshot(workspace);
-            let result = result_from_payload(
-                &payload,
-                &snapshot,
-                composer_calls,
-                "fallback",
-                Some(note),
-            );
+            let result =
+                result_from_payload(&payload, &snapshot, composer_calls, "fallback", Some(note));
             EmailTypesOutcome::Analyzed { result, snapshot }
         }
         Err(outcome) => outcome,

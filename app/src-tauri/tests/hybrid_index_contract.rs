@@ -13,12 +13,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::index::{
     EmbedderMode, EmbeddingChoice, EmbeddingDecisionOutcome, IndexErrorCode, IndexProgress,
-    RetrieveOutcome, RetrieveRequest, approve_embedding_model, build_index,
-    get_index_snapshot, refuse_embedding_model, retrieve_index,
+    RetrieveOutcome, RetrieveRequest, approve_embedding_model, build_index, get_index_snapshot,
+    refuse_embedding_model, retrieve_index,
 };
-use email_style_agent_lib::pipeline::{
-    PipelineMode, PipelinePaths, resolve_pipeline_root,
-};
+use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use serde_json::json;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -81,12 +79,7 @@ fn write_jsonl(path: &Path, rows: &[serde_json::Value]) {
     fs::write(path, text).expect("write jsonl");
 }
 
-fn record(
-    id: &str,
-    body: &str,
-    language: &str,
-    date: &str,
-) -> serde_json::Value {
+fn record(id: &str, body: &str, language: &str, date: &str) -> serde_json::Value {
     json!({
         "id": id,
         "thread_id": format!("thr_{id}"),
@@ -250,7 +243,7 @@ fn snapshot_exposes_model_facts_and_starts_undecided() {
     let snapshot = get_index_snapshot(&workspace, &cache_dir);
 
     assert_eq!(snapshot.approval.choice, EmbeddingChoice::Undecided);
-    assert_eq!(snapshot.approval.model_ready, false);
+    assert!(!snapshot.approval.model_ready);
     assert!(snapshot.approval.decided_at.is_none());
     assert_eq!(snapshot.approval.cache_dir, cache_dir.to_string_lossy());
     assert!(!snapshot.index.exists);
@@ -310,18 +303,16 @@ fn fake_embedder_build_and_retrieval_enforce_filters_holdout_and_no_private_leak
     assert!(snapshot.index.exists);
     assert_eq!(snapshot.index.total_emails, 6);
     assert_eq!(snapshot.index.holdout_emails, 1);
-    assert_eq!(snapshot.index.keyword_only, false);
+    assert!(!snapshot.index.keyword_only);
     assert_eq!(
         snapshot.index.embedder_model_id.as_deref(),
         Some("fake-hash-v1")
     );
     assert!(workspace.join("data/safe/index.sqlite").is_file());
-    assert!(workspace
-        .join("data/safe/stats/index_meta.json")
-        .is_file());
-    assert!(events
-        .iter()
-        .any(|event| event.stage == "embedding" && event.done == Some(6) && event.total == Some(6)));
+    assert!(workspace.join("data/safe/stats/index_meta.json").is_file());
+    assert!(events.iter().any(|event| event.stage == "embedding"
+        && event.done == Some(6)
+        && event.total == Some(6)));
 
     // Retrieval with fake embedder: hard language filter, holdout excluded.
     let request = RetrieveRequest {
@@ -358,16 +349,22 @@ fn fake_embedder_build_and_retrieval_enforce_filters_holdout_and_no_private_leak
     assert!(!ids.contains(&"em_mixed_invoice"));
     assert!(result.results.iter().all(|row| row.lang == "en"));
     assert!(result.results.iter().all(|row| !row.is_holdout));
-    assert!(result
-        .results
-        .iter()
-        .all(|row| row.id != "em_en_holdout"));
-    assert!(result.context.contains("<untrusted_email id=\"em_en_reply\">"));
-    assert!(!result.context.contains("<untrusted_email id=\"em_en_holdout\">"));
+    assert!(result.results.iter().all(|row| row.id != "em_en_holdout"));
+    assert!(
+        result
+            .context
+            .contains("<untrusted_email id=\"em_en_reply\">")
+    );
+    assert!(
+        !result
+            .context
+            .contains("<untrusted_email id=\"em_en_holdout\">")
+    );
     for row in &result.results {
-        assert!(row
-            .wrapped
-            .starts_with(&format!("<untrusted_email id=\"{}\">", row.id)));
+        assert!(
+            row.wrapped
+                .starts_with(&format!("<untrusted_email id=\"{}\">", row.id))
+        );
         assert!(row.wrapped.ends_with("</untrusted_email>"));
         assert!(result.context.contains(&row.wrapped));
     }
@@ -404,7 +401,11 @@ fn fake_embedder_build_and_retrieval_enforce_filters_holdout_and_no_private_leak
     match by_type {
         RetrieveOutcome::Ok { result } => {
             assert_eq!(
-                result.results.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                result
+                    .results
+                    .iter()
+                    .map(|row| row.id.as_str())
+                    .collect::<Vec<_>>(),
                 vec!["em_en_note"]
             );
         }
@@ -427,14 +428,13 @@ fn fake_embedder_build_and_retrieval_enforce_filters_holdout_and_no_private_leak
     match by_recipient {
         RetrieveOutcome::Ok { result } => {
             assert!(!result.results.is_empty());
-            assert!(result
-                .results
-                .iter()
-                .all(|row| row.recipient_alias.as_deref() == Some("rcpt_client_a")));
-            assert!(result
-                .results
-                .iter()
-                .all(|row| row.id != "em_en_holdout"));
+            assert!(
+                result
+                    .results
+                    .iter()
+                    .all(|row| row.recipient_alias.as_deref() == Some("rcpt_client_a"))
+            );
+            assert!(result.results.iter().all(|row| row.id != "em_en_holdout"));
         }
         other => panic!("expected Ok, got {other:?}"),
     }
@@ -481,7 +481,10 @@ fn refusal_records_choice_and_leaves_keyword_only_index_usable() {
     assert_eq!(snapshot.approval.decided_at.as_deref(), Some(NOW));
     assert!(!snapshot.approval.model_ready);
     assert!(!snapshot.approval.fallback_used);
-    assert!(!cache_dir.exists(), "refusal must not create/download cache");
+    assert!(
+        !cache_dir.exists(),
+        "refusal must not create/download cache"
+    );
 
     let record_text =
         fs::read_to_string(workspace.join("profile/embeddings.json")).expect("read choice file");
@@ -600,7 +603,10 @@ fn approval_validates_cache_location_and_build_never_downloads() {
         }
         other => panic!("expected ModelNotDownloaded failure, got: {other:?}"),
     }
-    assert!(!cache_dir.exists(), "build must never create/download the cache");
+    assert!(
+        !cache_dir.exists(),
+        "build must never create/download the cache"
+    );
     assert!(!workspace.join("data/safe/index.sqlite").exists());
 }
 
@@ -727,10 +733,7 @@ fn build_and_retrieve_error_states_are_clear() {
         |_| {},
     ) {
         email_style_agent_lib::index::BuildIndexOutcome::Failure {
-            code,
-            title,
-            hint,
-            ..
+            code, title, hint, ..
         } => {
             assert_eq!(code, IndexErrorCode::MissingBundle);
             assert!(title.to_lowercase().contains("missing"));

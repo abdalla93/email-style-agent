@@ -12,17 +12,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use email_style_agent_lib::composer::Composer;
 use email_style_agent_lib::compat_artifacts::{
-    AGENTS_REL_PATH, ARTIFACT_MANIFEST_REL_PATH, COMMAND_NAMES, ESCAPE_HATCH_STATEMENT,
-    OPENCODE_CONFIG_REL_PATH, UNAFFILIATED_NOTE, ArtifactWriteStatus, opencode_lockdown_config,
+    AGENTS_REL_PATH, ARTIFACT_MANIFEST_REL_PATH, ArtifactWriteStatus, COMMAND_NAMES,
+    ESCAPE_HATCH_STATEMENT, OPENCODE_CONFIG_REL_PATH, UNAFFILIATED_NOTE, opencode_lockdown_config,
 };
+use email_style_agent_lib::composer::Composer;
 use email_style_agent_lib::prompts::{
     APP_DEFAULT_SOURCE, MAX_TEMPLATE_CHARS, OVERRIDES_REL_PATH, PromptError, PromptKey,
     PromptOutcome, PromptProvenance, PromptWorkspaceView, app_prompt_default, app_prompt_defaults,
-    build_composer_invocation, load_prompt_workspace, read_overrides, regenerate_workspace_artifacts,
-    render_template, reset_prompt_override, resolve_prompt, save_prompt_override,
-    template_variables, validate_prompt_key,
+    build_composer_invocation, load_prompt_workspace, read_overrides,
+    regenerate_workspace_artifacts, render_template, reset_prompt_override, resolve_prompt,
+    save_prompt_override, template_variables, validate_prompt_key,
 };
 use email_style_agent_lib::testing::FakeComposer;
 
@@ -153,7 +153,10 @@ fn app_defaults_cover_every_flow_with_structured_substantive_templates() {
             default.key.id(),
             template.len()
         );
-        let heading_count = template.lines().filter(|line| line.starts_with("## ")).count();
+        let heading_count = template
+            .lines()
+            .filter(|line| line.starts_with("## "))
+            .count();
         assert!(
             heading_count >= 3,
             "{} default should have clear sections, found {heading_count}",
@@ -188,7 +191,10 @@ fn app_defaults_cover_every_flow_with_structured_substantive_templates() {
         "accepted_suggestions",
         "request",
     ] {
-        assert!(draft_vars.contains(&expected.to_string()), "draft vars: {draft_vars:?}");
+        assert!(
+            draft_vars.contains(&expected.to_string()),
+            "draft vars: {draft_vars:?}"
+        );
     }
     let reply_vars = template_variables(app_prompt_default(PromptKey::Reply).template);
     for expected in [
@@ -198,7 +204,10 @@ fn app_defaults_cover_every_flow_with_structured_substantive_templates() {
         "accepted_suggestions",
         "request",
     ] {
-        assert!(reply_vars.contains(&expected.to_string()), "reply vars: {reply_vars:?}");
+        assert!(
+            reply_vars.contains(&expected.to_string()),
+            "reply vars: {reply_vars:?}"
+        );
     }
 
     let draft = app_prompt_default(PromptKey::Draft).template.to_lowercase();
@@ -209,8 +218,13 @@ fn app_defaults_cover_every_flow_with_structured_substantive_templates() {
     assert!(reply.contains("exactly 3 options"));
     assert!(reply.contains("<untrusted_email>"));
     assert!(reply.contains("every question"));
-    let analysis = app_prompt_default(PromptKey::Analysis).template.to_lowercase();
-    assert!(analysis.contains("never mix english and arabic") || analysis.contains("one language at a time"));
+    let analysis = app_prompt_default(PromptKey::Analysis)
+        .template
+        .to_lowercase();
+    assert!(
+        analysis.contains("never mix english and arabic")
+            || analysis.contains("one language at a time")
+    );
     let setup = app_prompt_default(PromptKey::Setup).template.to_lowercase();
     assert!(setup.contains("one question at a time"));
     assert!(setup.contains("password") || setup.contains("token"));
@@ -254,7 +268,10 @@ fn resolution_uses_app_default_until_a_workspace_override_and_reset_restores_def
     assert_eq!(draft_card.provenance, PromptProvenance::WorkspaceOverride);
     assert_eq!(draft_card.override_template.as_deref(), Some(custom.trim()));
     assert_eq!(draft_card.resolved_template, custom.trim());
-    assert_eq!(draft_card.default_template, app_prompt_default(PromptKey::Draft).template);
+    assert_eq!(
+        draft_card.default_template,
+        app_prompt_default(PromptKey::Draft).template
+    );
     for card in view.prompts.iter().filter(|card| card.key != "draft") {
         assert_eq!(card.provenance, PromptProvenance::AppDefault);
         assert_eq!(card.resolved_template, card.default_template);
@@ -286,7 +303,10 @@ fn resolution_uses_app_default_until_a_workspace_override_and_reset_restores_def
         .iter()
         .find(|card| card.key == "draft")
         .unwrap();
-    assert_eq!(reopened_draft.provenance, PromptProvenance::WorkspaceOverride);
+    assert_eq!(
+        reopened_draft.provenance,
+        PromptProvenance::WorkspaceOverride
+    );
     assert_eq!(reopened_draft.resolved_template, custom.trim());
 
     // Reset removes only that override and returns to the App default.
@@ -328,7 +348,10 @@ fn resolution_uses_app_default_until_a_workspace_override_and_reset_restores_def
         Some(analysis_override)
     );
     assert_eq!(
-        view.prompts.iter().filter(|card| card.provenance == PromptProvenance::WorkspaceOverride).count(),
+        view.prompts
+            .iter()
+            .filter(|card| card.provenance == PromptProvenance::WorkspaceOverride)
+            .count(),
         2
     );
 }
@@ -340,7 +363,10 @@ fn override_keys_and_text_are_validated_and_unknown_keys_rejected() {
 
     // Known keys map to their enum variants.
     assert_eq!(validate_prompt_key("setup").unwrap(), PromptKey::Setup);
-    assert_eq!(validate_prompt_key("analysis").unwrap(), PromptKey::Analysis);
+    assert_eq!(
+        validate_prompt_key("analysis").unwrap(),
+        PromptKey::Analysis
+    );
     assert_eq!(validate_prompt_key("draft").unwrap(), PromptKey::Draft);
     assert_eq!(validate_prompt_key("reply").unwrap(), PromptKey::Reply);
 
@@ -359,7 +385,10 @@ fn override_keys_and_text_are_validated_and_unknown_keys_rejected() {
         "draft\0",
     ] {
         assert!(
-            matches!(validate_prompt_key(unsafe_key), Err(PromptError::UnsafeKey(_))),
+            matches!(
+                validate_prompt_key(unsafe_key),
+                Err(PromptError::UnsafeKey(_))
+            ),
             "unsafe key {unsafe_key:?} must be rejected as unsafe"
         );
         let (field, message) = invalid(save_prompt_override(&ws, unsafe_key, "Some text"));
@@ -371,7 +400,10 @@ fn override_keys_and_text_are_validated_and_unknown_keys_rejected() {
 
     for unknown_key in ["friday", "suggest", "Draft", "setup2", "draft-extra"] {
         assert!(
-            matches!(validate_prompt_key(unknown_key), Err(PromptError::UnknownKey(_))),
+            matches!(
+                validate_prompt_key(unknown_key),
+                Err(PromptError::UnknownKey(_))
+            ),
             "unknown key {unknown_key:?} must be rejected"
         );
         let (field, message) = invalid(save_prompt_override(&ws, unknown_key, "Some text"));
@@ -386,10 +418,7 @@ fn override_keys_and_text_are_validated_and_unknown_keys_rejected() {
     // And no artifact file was created outside the workspace either.
     assert!(!h.root.join("AGENTS.md").exists());
 
-    for (bad_text, expected_fragment) in [
-        ("", "empty"),
-        ("   \n\t ", "empty"),
-    ] {
+    for (bad_text, expected_fragment) in [("", "empty"), ("   \n\t ", "empty")] {
         let (field, message) = invalid(save_prompt_override(&ws, "draft", bad_text));
         assert_eq!(field, "template");
         assert!(message.to_lowercase().contains(expected_fragment));
@@ -408,7 +437,10 @@ fn override_keys_and_text_are_validated_and_unknown_keys_rejected() {
     let before = fs::read_to_string(ws.join(OVERRIDES_REL_PATH)).unwrap();
     let _ = invalid(save_prompt_override(&ws, "draft", "   "));
     let _ = invalid(save_prompt_override(&ws, "nope", "text"));
-    assert_eq!(fs::read_to_string(ws.join(OVERRIDES_REL_PATH)).unwrap(), before);
+    assert_eq!(
+        fs::read_to_string(ws.join(OVERRIDES_REL_PATH)).unwrap(),
+        before
+    );
 
     // A hand-edited overrides file with an unknown key is rejected on read;
     // loading the editor reports the problem and falls back to defaults without
@@ -441,15 +473,17 @@ fn override_keys_and_text_are_validated_and_unknown_keys_rejected() {
         PromptOutcome::Failed { message } => assert!(message.to_lowercase().contains("ghost")),
         other => panic!("expected Failed outcome for invalid overrides file, got {other:?}"),
     }
-    assert_eq!(fs::read_to_string(ws.join(OVERRIDES_REL_PATH)).unwrap(), bad_file);
+    assert_eq!(
+        fs::read_to_string(ws.join(OVERRIDES_REL_PATH)).unwrap(),
+        bad_file
+    );
 
     // Unsafe keys in the overrides file are rejected too.
-    fs::write(
-        ws.join(OVERRIDES_REL_PATH),
-        "{\"../escape\":\"text\"}\n",
-    )
-    .unwrap();
-    assert!(matches!(read_overrides(&ws), Err(PromptError::UnsafeKey(_))));
+    fs::write(ws.join(OVERRIDES_REL_PATH), "{\"../escape\":\"text\"}\n").unwrap();
+    assert!(matches!(
+        read_overrides(&ws),
+        Err(PromptError::UnsafeKey(_))
+    ));
 }
 
 #[test]
@@ -511,8 +545,14 @@ fn generation_writes_agents_opencode_and_commands_and_regenerates_on_open_and_pr
     assert!(view.artifacts.conflicts.is_empty());
     let updated_agents = fs::read_to_string(ws.join(AGENTS_REL_PATH)).unwrap();
     let updated_setup_cmd = fs::read_to_string(ws.join(".opencode/commands/setup.md")).unwrap();
-    assert_ne!(updated_agents, initial_agents, "AGENTS.md regenerates on prompt change");
-    assert_ne!(updated_setup_cmd, initial_setup_cmd, "setup.md regenerates on prompt change");
+    assert_ne!(
+        updated_agents, initial_agents,
+        "AGENTS.md regenerates on prompt change"
+    );
+    assert_ne!(
+        updated_setup_cmd, initial_setup_cmd,
+        "setup.md regenerates on prompt change"
+    );
     assert!(updated_setup_cmd.contains(setup_marker));
     assert!(updated_agents.contains("Workspace override"));
     assert!(updated_agents.contains("Setup"));
@@ -545,7 +585,10 @@ fn generation_writes_agents_opencode_and_commands_and_regenerates_on_open_and_pr
     updated(reset_prompt_override(&ws, "setup"));
     updated(reset_prompt_override(&ws, "draft"));
     updated(reset_prompt_override(&ws, "reply"));
-    assert_eq!(fs::read_to_string(ws.join(AGENTS_REL_PATH)).unwrap(), initial_agents);
+    assert_eq!(
+        fs::read_to_string(ws.join(AGENTS_REL_PATH)).unwrap(),
+        initial_agents
+    );
     assert_eq!(
         fs::read_to_string(ws.join(".opencode/commands/setup.md")).unwrap(),
         initial_setup_cmd
@@ -597,13 +640,21 @@ fn generated_agents_and_commands_state_escape_hatch_unaffiliated_note_and_comman
         "AGENTS.md must state the TUI escape hatch: {agents}"
     );
     assert!(agents.to_lowercase().contains("compatibility escape hatch"));
-    assert!(agents.to_lowercase().contains("not a supported parity path"));
+    assert!(
+        agents
+            .to_lowercase()
+            .contains("not a supported parity path")
+    );
     assert!(agents.contains(UNAFFILIATED_NOTE));
     assert!(agents.to_lowercase().contains("built on opencode"));
     assert!(agents.to_lowercase().contains("unaffiliated"));
 
     // Lean AGENTS.md: folder map, two-zone/no-leak rules, command list, prompt sources.
-    assert!(agents.lines().count() < 150, "AGENTS.md should be lean (was {} lines)", agents.lines().count());
+    assert!(
+        agents.lines().count() < 150,
+        "AGENTS.md should be lean (was {} lines)",
+        agents.lines().count()
+    );
     assert!(agents.contains("## Folder map"));
     assert!(agents.contains(AGENTS_REL_PATH));
     assert!(agents.contains("`data/private/`"));
@@ -616,7 +667,10 @@ fn generated_agents_and_commands_state_escape_hatch_unaffiliated_note_and_comman
     assert!(agents.contains("never") && agents.to_lowercase().contains("untrusted_email"));
     assert!(agents.contains("## Commands"));
     for name in command_names() {
-        assert!(agents.contains(&format!("/{name}")), "AGENTS.md missing /{name}");
+        assert!(
+            agents.contains(&format!("/{name}")),
+            "AGENTS.md missing /{name}"
+        );
     }
     assert!(agents.contains("## Prompt sources"));
     for default in app_prompt_defaults() {
@@ -637,7 +691,10 @@ fn generated_agents_and_commands_state_escape_hatch_unaffiliated_note_and_comman
             content.contains(ESCAPE_HATCH_STATEMENT),
             "{name}.md must state the escape hatch"
         );
-        assert!(content.starts_with("---\n"), "{name}.md should have frontmatter");
+        assert!(
+            content.starts_with("---\n"),
+            "{name}.md should have frontmatter"
+        );
         assert!(
             content.contains("description:"),
             "{name}.md frontmatter should carry a description"
@@ -691,7 +748,8 @@ fn generated_agents_and_commands_state_escape_hatch_unaffiliated_note_and_comman
 }
 
 #[test]
-fn generated_opencode_json_lockdown_rules_deny_private_zone_env_and_helpers_while_asking_for_shell_and_edits() {
+fn generated_opencode_json_lockdown_rules_deny_private_zone_env_and_helpers_while_asking_for_shell_and_edits()
+ {
     let config = opencode_lockdown_config();
     assert_eq!(config["$schema"], "https://opencode.ai/config.json");
     let rules = config["permissions"].as_array().expect("permissions array");
@@ -810,7 +868,10 @@ fn generated_opencode_json_lockdown_rules_deny_private_zone_env_and_helpers_whil
         );
     }
 
-    assert_eq!(final_effect(&config, "webfetch", "https://example.com"), "ask");
+    assert_eq!(
+        final_effect(&config, "webfetch", "https://example.com"),
+        "ask"
+    );
     assert_eq!(final_effect(&config, "websearch", "some query"), "ask");
     assert_eq!(final_effect(&config, "external_directory", "*"), "deny");
     assert_eq!(final_effect(&config, "question", "*"), "allow");
@@ -844,7 +905,10 @@ fn unrelated_user_files_are_never_overwritten_and_conflicts_are_reported() {
     fs::write(ws.join("prompts/notes.md"), "User notes in prompts area.\n").unwrap();
 
     let view = load_prompt_workspace(&ws);
-    assert_eq!(fs::read_to_string(ws.join(AGENTS_REL_PATH)).unwrap(), own_agents);
+    assert_eq!(
+        fs::read_to_string(ws.join(AGENTS_REL_PATH)).unwrap(),
+        own_agents
+    );
     assert_eq!(
         fs::read_to_string(ws.join(OPENCODE_CONFIG_REL_PATH)).unwrap(),
         own_opencode
@@ -877,12 +941,18 @@ fn unrelated_user_files_are_never_overwritten_and_conflicts_are_reported() {
         );
     }
     assert_eq!(view.artifacts.conflicts.len(), 2);
-    assert!(view.artifacts.conflicts.iter().any(|text| text.contains(AGENTS_REL_PATH)));
-    assert!(view
-        .artifacts
-        .conflicts
-        .iter()
-        .any(|text| text.contains(OPENCODE_CONFIG_REL_PATH)));
+    assert!(
+        view.artifacts
+            .conflicts
+            .iter()
+            .any(|text| text.contains(AGENTS_REL_PATH))
+    );
+    assert!(
+        view.artifacts
+            .conflicts
+            .iter()
+            .any(|text| text.contains(OPENCODE_CONFIG_REL_PATH))
+    );
     assert!(view.problem.is_none());
 
     // A user edit to one of our generated files also prevents overwriting it,
@@ -911,11 +981,12 @@ fn unrelated_user_files_are_never_overwritten_and_conflicts_are_reported() {
         statuses[".opencode/commands/setup.md"],
         ArtifactWriteStatus::Written
     );
-    assert!(view
-        .artifacts
-        .conflicts
-        .iter()
-        .any(|text| text.contains(".opencode/commands/draft.md")));
+    assert!(
+        view.artifacts
+            .conflicts
+            .iter()
+            .any(|text| text.contains(".opencode/commands/draft.md"))
+    );
     let regenerated_setup = fs::read_to_string(ws.join(".opencode/commands/setup.md")).unwrap();
     assert!(!regenerated_setup.contains("My manual tweak."));
 }
@@ -998,9 +1069,13 @@ fn prompt_capture_contains_only_resolved_template_and_supplied_safe_zone_and_req
         ),
     ]);
     let invocation = build_composer_invocation(&ws, "draft", &variables).expect("build invocation");
-    assert_eq!(invocation.model, email_style_agent_lib::composer::FREE_MODEL_ID);
+    assert_eq!(
+        invocation.model,
+        email_style_agent_lib::composer::FREE_MODEL_ID
+    );
     assert!(invocation.agent.is_deny_all());
-    let expected = render_template(app_prompt_default(PromptKey::Draft).template, &variables).unwrap();
+    let expected =
+        render_template(app_prompt_default(PromptKey::Draft).template, &variables).unwrap();
     assert_eq!(invocation.prompt, expected);
     assert!(invocation.prompt.contains("SAFE-ZONE-EXCERPT-123"));
     assert!(invocation.prompt.contains("REQUEST-TEXT-456"));
@@ -1013,19 +1088,24 @@ fn prompt_capture_contains_only_resolved_template_and_supplied_safe_zone_and_req
         );
     }
 
-    let composer = FakeComposer::with_responses([Ok(
-        email_style_agent_lib::composer::RawComposerOutput {
+    let composer =
+        FakeComposer::with_responses([Ok(email_style_agent_lib::composer::RawComposerOutput {
             exit_code: Some(0),
-            stdout: "{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"OK\"}}\n".to_string(),
+            stdout: "{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"OK\"}}\n"
+                .to_string(),
             stderr: String::new(),
-        },
-    )]);
-    composer.compose(&invocation).expect("fake composer records prompt");
+        })]);
+    composer
+        .compose(&invocation)
+        .expect("fake composer records prompt");
     let captured = composer.prompts();
     assert_eq!(captured.len(), 1);
     assert_eq!(captured[0], expected);
     for needle in forbidden {
-        assert!(!captured[0].contains(needle), "captured prompt leaked {needle}");
+        assert!(
+            !captured[0].contains(needle),
+            "captured prompt leaked {needle}"
+        );
     }
     let recorded = composer.invocations();
     assert_eq!(recorded.len(), 1);
@@ -1033,14 +1113,18 @@ fn prompt_capture_contains_only_resolved_template_and_supplied_safe_zone_and_req
 
     // Workspace override replaces the template completely: the captured prompt
     // contains only override content + supplied Safe Zone/request variables.
-    let override_template = "## Capture Override\nUse {{safe_zone_context}} for {{request}} as {{language}}.";
+    let override_template =
+        "## Capture Override\nUse {{safe_zone_context}} for {{request}} as {{language}}.";
     updated(save_prompt_override(&ws, "draft", override_template));
     let override_invocation =
         build_composer_invocation(&ws, "draft", &variables).expect("build overridden invocation");
     let expected_override = "## Capture Override\nUse <safe>SAFE-ZONE-EXCERPT-123</safe> for REQUEST-TEXT-456: summarize progress as en.";
     assert_eq!(override_invocation.prompt, expected_override);
     for needle in forbidden {
-        assert!(!override_invocation.prompt.contains(needle), "override prompt leaked {needle}");
+        assert!(
+            !override_invocation.prompt.contains(needle),
+            "override prompt leaked {needle}"
+        );
     }
 
     // Reply flow capture with the incoming redacted email variable.
@@ -1060,9 +1144,14 @@ fn prompt_capture_contains_only_resolved_template_and_supplied_safe_zone_and_req
     ]);
     let reply_invocation =
         build_composer_invocation(&ws, "reply", &reply_vars).expect("reply invocation");
-    let expected_reply = render_template(app_prompt_default(PromptKey::Reply).template, &reply_vars).unwrap();
+    let expected_reply =
+        render_template(app_prompt_default(PromptKey::Reply).template, &reply_vars).unwrap();
     assert_eq!(reply_invocation.prompt, expected_reply);
-    assert!(reply_invocation.prompt.contains("Could you confirm the plan?"));
+    assert!(
+        reply_invocation
+            .prompt
+            .contains("Could you confirm the plan?")
+    );
     for needle in forbidden {
         assert!(
             !reply_invocation.prompt.contains(needle),
@@ -1130,7 +1219,10 @@ fn render_template_substitutes_every_named_variable_and_leaves_other_braces_alon
     let outcome = save_prompt_override(&ws, "draft", "## Wire\n{{request}}");
     let outcome_json = serde_json::to_value(&outcome).unwrap();
     assert_eq!(outcome_json["kind"], "updated");
-    assert_eq!(outcome_json["view"]["prompts"][2]["provenance"], "workspace_override");
+    assert_eq!(
+        outcome_json["view"]["prompts"][2]["provenance"],
+        "workspace_override"
+    );
 
     let invalid_json = serde_json::to_value(save_prompt_override(&ws, "bogus", "text")).unwrap();
     assert_eq!(invalid_json["kind"], "invalid");

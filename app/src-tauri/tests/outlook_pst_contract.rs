@@ -183,11 +183,7 @@ fn provider_catalog_offers_outlook_and_lists_other_providers_as_coming_later() {
     assert!(outlook.available);
     assert!(outlook.label.to_lowercase().contains("outlook"));
     assert!(outlook.availability_note.is_none());
-    for coming in [
-        PROVIDER_GMAIL_TAKEOUT,
-        PROVIDER_IMAP,
-        PROVIDER_THUNDERBIRD,
-    ] {
+    for coming in [PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP, PROVIDER_THUNDERBIRD] {
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
         assert!(!provider.available, "{coming} must be coming later");
         let note = provider
@@ -270,7 +266,12 @@ fn add_source_records_type_label_and_stable_source_id_and_rejects_coming_later()
     }
     assert_eq!(sources_view(&workspace).sources.len(), 2);
 
-    match add_source(&workspace, "2026-12-15T10:02:00Z", PROVIDER_OUTLOOK_PST, "   ") {
+    match add_source(
+        &workspace,
+        "2026-12-15T10:02:00Z",
+        PROVIDER_OUTLOOK_PST,
+        "   ",
+    ) {
         AddSourceOutcome::Invalid { field, .. } => assert_eq!(field, "label"),
         other => panic!("expected Invalid label, got: {other:?}"),
     }
@@ -284,7 +285,12 @@ fn add_source_records_type_label_and_stable_source_id_and_rejects_coming_later()
         AddSourceOutcome::Invalid { field, .. } => assert_eq!(field, "label"),
         other => panic!("expected Invalid label, got: {other:?}"),
     }
-    match add_source(&workspace, "2026-12-15T10:02:00Z", "carrier_pigeon", "Birds") {
+    match add_source(
+        &workspace,
+        "2026-12-15T10:02:00Z",
+        "carrier_pigeon",
+        "Birds",
+    ) {
         AddSourceOutcome::Invalid { field, .. } => assert_eq!(field, "type"),
         other => panic!("expected Invalid type, got: {other:?}"),
     }
@@ -299,11 +305,7 @@ fn preview_lists_sent_folder_candidates_with_counts_and_pst_errors() {
     let pst = fixture_pst();
     assert!(pst.is_file(), "fixture PST missing at {}", pst.display());
 
-    let preview = ready_preview(preview_pst(
-        &workspace,
-        &adapter,
-        &pst.to_string_lossy(),
-    ));
+    let preview = ready_preview(preview_pst(&workspace, &adapter, &pst.to_string_lossy()));
     assert_eq!(preview.pst_file_name, "synthetic_sent.pst");
     assert_eq!(preview.configured_address_count, 2);
     assert_eq!(preview.candidate_folder_count, 1);
@@ -328,7 +330,12 @@ fn preview_lists_sent_folder_candidates_with_counts_and_pst_errors() {
 
     // Preview never registers a Source or writes converted files.
     assert!(sources_view(&workspace).sources.is_empty());
-    assert!(!workspace.join("data/private/eml").join("src_outlook_0001").exists());
+    assert!(
+        !workspace
+            .join("data/private/eml")
+            .join("src_outlook_0001")
+            .exists()
+    );
 
     let (code, title, message, hint) = expect_preview_error(preview_pst(
         &workspace,
@@ -340,11 +347,8 @@ fn preview_lists_sent_folder_candidates_with_counts_and_pst_errors() {
 
     let empty = harness.root.join("empty.pst");
     fs::write(&empty, b"").unwrap();
-    let (empty_code, empty_title, empty_message, empty_hint) = expect_preview_error(preview_pst(
-        &workspace,
-        &adapter,
-        &empty.to_string_lossy(),
-    ));
+    let (empty_code, empty_title, empty_message, empty_hint) =
+        expect_preview_error(preview_pst(&workspace, &adapter, &empty.to_string_lossy()));
     assert_eq!(empty_code, SourceErrorCode::EmptyPst);
     assert!(!empty_title.is_empty() && !empty_message.is_empty() && !empty_hint.is_empty());
 
@@ -485,9 +489,15 @@ fn import_writes_eml_manifest_with_source_id_and_keeps_pst_untouched() {
     let updated = &view.sources[0];
     assert_eq!(updated.source_id, "src_outlook_0001");
     assert_eq!(updated.status, SourceStatus::Imported);
-    let counts = updated.import_counts.as_ref().expect("import counts stored");
+    let counts = updated
+        .import_counts
+        .as_ref()
+        .expect("import counts stored");
     assert_eq!((counts.imported, counts.skipped, counts.dropped), (3, 1, 0));
-    assert_eq!(updated.last_imported_at.as_deref(), Some("2026-12-15T10:05:00Z"));
+    assert_eq!(
+        updated.last_imported_at.as_deref(),
+        Some("2026-12-15T10:05:00Z")
+    );
     assert_eq!(
         updated.manifest_path.as_deref(),
         Some("data/private/eml/src_outlook_0001/import_manifest.jsonl")
@@ -557,7 +567,10 @@ fn import_writes_eml_manifest_with_source_id_and_keeps_pst_untouched() {
     }
 
     let pst_bytes_after = fs::read(&pst).expect("re-read fixture PST");
-    assert_eq!(pst_bytes_after, pst_bytes_before, "original PST must be untouched");
+    assert_eq!(
+        pst_bytes_after, pst_bytes_before,
+        "original PST must be untouched"
+    );
 }
 
 #[test]
@@ -615,9 +628,7 @@ fn second_source_import_keeps_separate_manifest_rows_and_source_ids() {
     );
 
     for source in &view.sources {
-        let dir = workspace
-            .join("data/private/eml")
-            .join(&source.source_id);
+        let dir = workspace.join("data/private/eml").join(&source.source_id);
         let eml_count = fs::read_dir(&dir)
             .unwrap()
             .filter_map(|entry| entry.ok())
@@ -626,7 +637,10 @@ fn second_source_import_keeps_separate_manifest_rows_and_source_ids() {
         assert_eq!(eml_count, 3);
         let rows = read_manifest(&dir.join("import_manifest.jsonl"));
         assert_eq!(rows.len(), 4);
-        assert!(rows.iter().all(|row| row["source_id"] == source.source_id.as_str()));
+        assert!(
+            rows.iter()
+                .all(|row| row["source_id"] == source.source_id.as_str())
+        );
     }
     assert_eq!(fs::read(&pst).unwrap(), pst_bytes_before);
 

@@ -69,18 +69,18 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
     }
 
     let mut pth_enabled = false;
-    if pth_path.is_file() {
-        if let Ok(content) = fs::read_to_string(&pth_path) {
-            let has_site_packages = content.lines().any(|line| {
-                line.trim()
-                    .replace('/', "\\")
-                    .eq_ignore_ascii_case("lib\\site-packages")
-            });
-            let has_import_site = content
-                .lines()
-                .any(|line| line.trim().eq_ignore_ascii_case("import site"));
-            pth_enabled = has_site_packages && has_import_site;
-        }
+    if pth_path.is_file()
+        && let Ok(content) = fs::read_to_string(&pth_path)
+    {
+        let has_site_packages = content.lines().any(|line| {
+            line.trim()
+                .replace('/', "\\")
+                .eq_ignore_ascii_case("lib\\site-packages")
+        });
+        let has_import_site = content
+            .lines()
+            .any(|line| line.trim().eq_ignore_ascii_case("import site"));
+        pth_enabled = has_site_packages && has_import_site;
     }
     if !pth_enabled {
         missing.push("vendor/python/python313._pth (site-packages not enabled)".to_string());

@@ -171,7 +171,9 @@ impl PipelinePaths {
     }
 
     pub fn embedding_models_script(&self) -> PathBuf {
-        self.pipeline_root.join("scripts").join("embedding_models.py")
+        self.pipeline_root
+            .join("scripts")
+            .join("embedding_models.py")
     }
 
     pub fn build_index_script(&self) -> PathBuf {
@@ -253,7 +255,9 @@ impl PipelinePaths {
     }
 
     pub fn embedding_smoke_script(&self) -> PathBuf {
-        self.pipeline_root.join("scripts").join("embedding_smoke.py")
+        self.pipeline_root
+            .join("scripts")
+            .join("embedding_smoke.py")
     }
 
     pub fn embedding_catalog_file(&self) -> PathBuf {
@@ -472,18 +476,18 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
     }
 
     let mut pth_ok = false;
-    if paths.pth_file().is_file() {
-        if let Ok(content) = fs::read_to_string(paths.pth_file()) {
-            let has_site_packages = content.lines().any(|line| {
-                line.trim()
-                    .replace('/', "\\")
-                    .eq_ignore_ascii_case("lib\\site-packages")
-            });
-            let has_import_site = content
-                .lines()
-                .any(|line| line.trim().eq_ignore_ascii_case("import site"));
-            pth_ok = has_site_packages && has_import_site;
-        }
+    if paths.pth_file().is_file()
+        && let Ok(content) = fs::read_to_string(paths.pth_file())
+    {
+        let has_site_packages = content.lines().any(|line| {
+            line.trim()
+                .replace('/', "\\")
+                .eq_ignore_ascii_case("lib\\site-packages")
+        });
+        let has_import_site = content
+            .lines()
+            .any(|line| line.trim().eq_ignore_ascii_case("import site"));
+        pth_ok = has_site_packages && has_import_site;
     }
     if !pth_ok {
         missing.push(PTH_REL.to_string());
@@ -1123,7 +1127,12 @@ pub fn run_pipeline_script_streaming(
         let stderr = stderr_handle
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
-        (stdout, stderr, status.and_then(|exit| exit.code()), timed_out)
+        (
+            stdout,
+            stderr,
+            status.and_then(|exit| exit.code()),
+            timed_out,
+        )
     });
 
     Ok(ScriptRunOutput {

@@ -380,8 +380,9 @@ struct SampleRow {
 fn switch_flags(code: AnalysisErrorCode) -> (bool, bool) {
     match code {
         AnalysisErrorCode::ComposerLimit => (true, false),
-        AnalysisErrorCode::ComposerCreditsExhausted
-        | AnalysisErrorCode::ComposerRateLimited => (false, true),
+        AnalysisErrorCode::ComposerCreditsExhausted | AnalysisErrorCode::ComposerRateLimited => {
+            (false, true)
+        }
         _ => (false, false),
     }
 }
@@ -412,10 +413,7 @@ pub fn failure_with_message(code: AnalysisErrorCode, message: String) -> Analysi
     }
 }
 
-fn failure_with_detail(
-    code: AnalysisErrorCode,
-    message: impl Into<String>,
-) -> AnalysisOutcome {
+fn failure_with_detail(code: AnalysisErrorCode, message: impl Into<String>) -> AnalysisOutcome {
     let (title, default_message, hint) = code.presentation();
     let detail = message.into();
     let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
@@ -433,7 +431,10 @@ fn failure_with_detail(
     }
 }
 
-fn failure_from_provider(code: AnalysisErrorCode, failure_info: FreeModelFailure) -> AnalysisOutcome {
+fn failure_from_provider(
+    code: AnalysisErrorCode,
+    failure_info: FreeModelFailure,
+) -> AnalysisOutcome {
     let (title, message, hint) = match failure_info.hint {
         Some(hint) => (failure_info.title, failure_info.message, hint),
         None => {
@@ -681,8 +682,7 @@ pub fn get_analysis_snapshot(workspace: &Path) -> AnalysisSnapshot {
             }
         }
         let built = profile_built && profile_markdown.is_some();
-        let provisional = built
-            && state_entry.map(|entry| entry.provisional).unwrap_or(false);
+        let provisional = built && state_entry.map(|entry| entry.provisional).unwrap_or(false);
         let sample_count = state_entry
             .map(|entry| entry.sample_count)
             .filter(|value| *value > 0)
@@ -782,7 +782,11 @@ fn wrap_sample_row(row: &SampleRow) -> String {
         .replace(['\r', '\n'], " ");
     let meta = format!(
         "Meta: year={}; category={}; words={}; length={}",
-        if row.year.is_empty() { "unknown" } else { &row.year },
+        if row.year.is_empty() {
+            "unknown"
+        } else {
+            &row.year
+        },
         if row.recipient_category.is_empty() {
             "uncategorized"
         } else {
@@ -851,9 +855,7 @@ fn build_request(
             "Quick provisional profile: built from a ~{SAMPLE_TARGET_QUICK}-email sample. Mark the profile provisional and say it should be refreshed with a full analysis."
         ));
     }
-    lines.push(
-        "Return Markdown with EXACTLY these level-2 headings, in this order:".to_string(),
-    );
+    lines.push("Return Markdown with EXACTLY these level-2 headings, in this order:".to_string());
     let mut headings: Vec<&str> = Vec::new();
     headings.push("Tone");
     headings.push("Formality");
@@ -903,10 +905,7 @@ fn build_prompt_variables(
         .and_then(|value| value.get(language))
         .cloned()
         .unwrap_or(Value::Null);
-    let thresholds = stats
-        .get("thresholds")
-        .cloned()
-        .unwrap_or(Value::Null);
+    let thresholds = stats.get("thresholds").cloned().unwrap_or(Value::Null);
     let sample_meta = stats
         .get("samples")
         .and_then(|value| value.get(language))
@@ -918,8 +917,8 @@ fn build_prompt_variables(
         "sample": sample_meta,
         "stats": bucket,
     });
-    let stats_text = serde_json::to_string_pretty(&context_stats)
-        .unwrap_or_else(|_| "{}".to_string());
+    let stats_text =
+        serde_json::to_string_pretty(&context_stats).unwrap_or_else(|_| "{}".to_string());
     let wrapped_samples = samples
         .iter()
         .map(wrap_sample_row)
@@ -942,7 +941,7 @@ fn build_prompt_variables(
 
 fn normalize_heading(raw: &str) -> String {
     let mut text = raw.trim().to_lowercase();
-    text = text.replace('&', " and ").replace('/', " and ");
+    text = text.replace(['&', '/'], " and ");
     text = text.replace(['-', '_'], " ");
     let filtered: String = text
         .chars()
@@ -959,9 +958,7 @@ fn canonical_heading(raw: &str) -> Option<&'static str> {
         "directness" => "Directness",
         "greetings" | "greeting" => "Greetings",
         "sign offs" | "signoffs" | "sign off" | "signoff" => "Sign-offs",
-        "openers and closers" | "openers closers" | "openers and closer" => {
-            "Openers and closers"
-        }
+        "openers and closers" | "openers closers" | "openers and closer" => "Openers and closers",
         "politeness formulas" | "politeness formula" | "politeness" => "Politeness formulas",
         "hedging" | "hedges" => "Hedging",
         "recurring phrases" | "phrases used" | "recurring phrase" => "Recurring phrases",
@@ -1050,11 +1047,7 @@ fn split_bullet_entries(content: &str) -> Vec<String> {
         let is_bullet = trimmed.starts_with("- ")
             || trimmed.starts_with("* ")
             || trimmed.starts_with("+ ")
-            || trimmed
-                .chars()
-                .take_while(|ch| ch.is_ascii_digit())
-                .count()
-                > 0
+            || trimmed.chars().take_while(|ch| ch.is_ascii_digit()).count() > 0
                 && trimmed.contains('.');
         if is_bullet {
             let without_marker = if let Some(rest) = trimmed
@@ -1178,10 +1171,7 @@ fn validate_and_build_profile(
 
     let mut normalized_sections: Vec<(&'static str, String)> = Vec::new();
     for heading in &required {
-        let lines = sections
-            .get(heading)
-            .cloned()
-            .unwrap_or_default();
+        let lines = sections.get(heading).cloned().unwrap_or_default();
         if *heading == REGISTER_HEADING {
             if language == "ar" {
                 let raw = lines.join("\n");
@@ -1260,7 +1250,7 @@ fn validate_and_build_profile(
     for (heading, content) in normalized_sections {
         output.push_str("## ");
         output.push_str(heading);
-        output.push_str("\n");
+        output.push('\n');
         output.push_str(&content);
         output.push_str("\n\n");
     }
@@ -1327,11 +1317,11 @@ fn run_stats_script(
         OsString::from(mode.as_str()),
     ];
     let script = paths.stats_script();
-    let output = match pipeline::run_pipeline_script(paths, &script, &args, workspace, STATS_TIMEOUT)
-    {
-        Ok(output) => output,
-        Err(error) => return Err(run_error_outcome(error)),
-    };
+    let output =
+        match pipeline::run_pipeline_script(paths, &script, &args, workspace, STATS_TIMEOUT) {
+            Ok(output) => output,
+            Err(error) => return Err(run_error_outcome(error)),
+        };
     if output.timed_out {
         return Err(failure_with_detail(
             AnalysisErrorCode::Timeout,
@@ -1352,10 +1342,7 @@ fn run_stats_script(
             });
         }
     };
-    let status_text = parsed
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let status_text = parsed.get("status").and_then(Value::as_str).unwrap_or("");
     if status_text == "error" {
         let code_text = parsed
             .get("code")
@@ -1468,18 +1455,14 @@ pub fn run_analysis(
     let mut composer_calls: u32 = 0;
 
     for language in PROFILE_LANGUAGES {
-        let bucket = stats
-            .get("languages")
-            .and_then(|value| value.get(language));
+        let bucket = stats.get("languages").and_then(|value| value.get(language));
         let email_count = bucket
             .and_then(|value| value.get("emailCount"))
             .and_then(Value::as_u64)
             .unwrap_or(0) as u32;
         let thin_state = thin_state_for(email_count);
         let profile_path = profile_rel_for(language).to_string();
-        let sample_meta = stats
-            .get("samples")
-            .and_then(|value| value.get(language));
+        let sample_meta = stats.get("samples").and_then(|value| value.get(language));
         let expected_sample_count = sample_meta
             .and_then(|value| value.get("count"))
             .and_then(Value::as_u64)
@@ -1512,16 +1495,16 @@ pub fn run_analysis(
                 return failure_with_detail(
                     AnalysisErrorCode::MalformedOutput,
                     format!("The {language} sample could not be read ({message})."),
-                )
-            }
-        };
-        if let Some(expected) = expected_sample_count {
-            if samples.len() as u32 != expected {
-                return failure_with_detail(
-                    AnalysisErrorCode::MalformedOutput,
-                    format!("The {language} sample count did not match the stats report."),
                 );
             }
+        };
+        if let Some(expected) = expected_sample_count
+            && samples.len() as u32 != expected
+        {
+            return failure_with_detail(
+                AnalysisErrorCode::MalformedOutput,
+                format!("The {language} sample count did not match the stats report."),
+            );
         }
         if samples.is_empty() {
             return failure_with_detail(
@@ -1558,8 +1541,7 @@ pub fn run_analysis(
 
     let mut profiles_written: Vec<String> = Vec::new();
     for profile in &pending {
-        if write_profile_file(workspace, &profile.entry.profile_path, &profile.markdown).is_err()
-        {
+        if write_profile_file(workspace, &profile.entry.profile_path, &profile.markdown).is_err() {
             return failure(AnalysisErrorCode::StoreFailed);
         }
         profiles_written.push(profile.entry.profile_path.clone());

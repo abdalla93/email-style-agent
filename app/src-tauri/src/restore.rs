@@ -714,10 +714,11 @@ fn load_facts(workspace: &Path) -> RestoreResult<Value> {
     if !value.is_object() {
         return Err(RestoreFailure::new(RestoreErrorCode::PrivateDataInvalid));
     }
-    if let Some(answer_bank) = value.get("answerBank") {
-        if !answer_bank.is_object() && !answer_bank.is_null() {
-            return Err(RestoreFailure::new(RestoreErrorCode::PrivateDataInvalid));
-        }
+    if let Some(answer_bank) = value.get("answerBank")
+        && !answer_bank.is_object()
+        && !answer_bank.is_null()
+    {
+        return Err(RestoreFailure::new(RestoreErrorCode::PrivateDataInvalid));
     }
     Ok(value)
 }
@@ -755,11 +756,11 @@ fn load_placeholder_map(workspace: &Path) -> RestoreResult<BTreeMap<String, Plac
             }
             Some(Value::Array(items)) => {
                 for item in items {
-                    if let Some(text) = item.as_str() {
-                        if !text.trim().is_empty() && !reals.iter().any(|existing| existing == text)
-                        {
-                            reals.push(text.to_string());
-                        }
+                    if let Some(text) = item.as_str()
+                        && !text.trim().is_empty()
+                        && !reals.iter().any(|existing| existing == text)
+                    {
+                        reals.push(text.to_string());
                     }
                 }
             }
@@ -801,10 +802,10 @@ fn load_topics(workspace: &Path) -> BTreeMap<String, String> {
 fn parse_record_text(record: &Value) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for field in ["subject", "greeting", "body", "signoff", "incoming_text"] {
-        if let Some(text) = record.get(field).and_then(Value::as_str) {
-            if !text.is_empty() {
-                parts.push(text);
-            }
+        if let Some(text) = record.get(field).and_then(Value::as_str)
+            && !text.is_empty()
+        {
+            parts.push(text);
         }
     }
     parts.join("\n")
@@ -1050,31 +1051,31 @@ fn placeholder_map_candidates(
 
     // 3. Historical mapping usage is only eligible when this placeholder was
     // actually used in redacted mail for the same Recipient Alias.
-    if let Some(alias) = alias {
-        if let Some(usage) = data.alias_usage.get(token) {
-            for real in &entry.reals {
-                let mut provenance = format!(
-                    "Placeholder mapping — used {}× with this recipient ({alias}) in redacted mail",
-                    usage.count
-                );
-                if !usage.last_used.is_empty() {
-                    provenance.push_str(&format!(", last used {}", short_date(&usage.last_used)));
-                }
-                if !usage.source_ids.is_empty() {
-                    provenance.push_str(&format!(", source {}", usage.source_ids.join(", ")));
-                }
-                result.push(RestoreCandidate {
-                    value: real.clone(),
-                    kind: kind_from_map.clone(),
-                    count: usage.count,
-                    first_used: usage.first_used.clone(),
-                    last_used: usage.last_used.clone(),
-                    source: "placeholder_map".to_string(),
-                    entry_id: None,
-                    topic: None,
-                    provenance,
-                });
+    if let Some(alias) = alias
+        && let Some(usage) = data.alias_usage.get(token)
+    {
+        for real in &entry.reals {
+            let mut provenance = format!(
+                "Placeholder mapping — used {}× with this recipient ({alias}) in redacted mail",
+                usage.count
+            );
+            if !usage.last_used.is_empty() {
+                provenance.push_str(&format!(", last used {}", short_date(&usage.last_used)));
             }
+            if !usage.source_ids.is_empty() {
+                provenance.push_str(&format!(", source {}", usage.source_ids.join(", ")));
+            }
+            result.push(RestoreCandidate {
+                value: real.clone(),
+                kind: kind_from_map.clone(),
+                count: usage.count,
+                first_used: usage.first_used.clone(),
+                last_used: usage.last_used.clone(),
+                source: "placeholder_map".to_string(),
+                entry_id: None,
+                topic: None,
+                provenance,
+            });
         }
     }
     result
@@ -1170,10 +1171,10 @@ fn candidates_for_placeholder(
 }
 
 fn placeholder_kind(placeholder: &str, data: &RestoreData) -> String {
-    if let Some(entry) = data.placeholder_map.get(placeholder) {
-        if !entry.kind.trim().is_empty() {
-            return entry.kind.clone();
-        }
+    if let Some(entry) = data.placeholder_map.get(placeholder)
+        && !entry.kind.trim().is_empty()
+    {
+        return entry.kind.clone();
     }
     placeholder_kind_from_token(placeholder)
 }

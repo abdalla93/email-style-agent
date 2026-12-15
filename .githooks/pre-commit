@@ -1,0 +1,9 @@
+#!/bin/sh
+# Repo guardrail: run scripts/check.ps1 (pipeline tests, Rust fmt/clippy/tests, frontend tests/build, ticket + vocabulary lints).
+# For WIP commits only: SKIP_CHECK=1 git commit ...
+if [ "${SKIP_CHECK:-}" = "1" ]; then
+  echo "pre-commit: SKIP_CHECK=1 - skipping repo checks"
+  exit 0
+fi
+root="$(git rev-parse --show-toplevel)"
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/check.ps1"

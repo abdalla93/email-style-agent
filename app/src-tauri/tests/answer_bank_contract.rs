@@ -329,18 +329,30 @@ fn extraction_writes_safe_bank_private_facts_and_no_leakage() {
     assert!(values.contains(&("within 3 weeks", 2)));
     assert!(values.contains(&("within 5 weeks", 1)));
     assert_eq!(duration.count, 3);
-    assert!(duration
-        .recipient_aliases
-        .contains(&"rcpt_client_a".to_string()));
-    assert!(duration.recipient_aliases.contains(&"rcpt_manager_b".to_string()));
+    assert!(
+        duration
+            .recipient_aliases
+            .contains(&"rcpt_client_a".to_string())
+    );
+    assert!(
+        duration
+            .recipient_aliases
+            .contains(&"rcpt_manager_b".to_string())
+    );
     assert_eq!(duration.recipient_categories, vec!["client", "manager"]);
-    assert!(duration.source_ids.contains(&"src_outlook_0002".to_string()));
+    assert!(
+        duration
+            .source_ids
+            .contains(&"src_outlook_0002".to_string())
+    );
 
     let policies = find_entry(&snapshot.entries, "policies", "en", "LOW");
-    assert!(policies
-        .values_seen
-        .iter()
-        .any(|value| value.value.contains("no refunds")));
+    assert!(
+        policies
+            .values_seen
+            .iter()
+            .any(|value| value.value.contains("no refunds"))
+    );
 
     // MASKED entries hold placeholders only.
     let quote = find_entry(&snapshot.entries, "quotes_prices", "en", "MASKED");
@@ -353,19 +365,19 @@ fn extraction_writes_safe_bank_private_facts_and_no_leakage() {
         .entries
         .iter()
         .find(|entry| {
-            entry.topic == "payment_terms"
-                && entry.lang == "en"
-                && entry.sensitivity == "MASKED"
+            entry.topic == "payment_terms" && entry.lang == "en" && entry.sensitivity == "MASKED"
         })
         .expect("masked payment quantity entry");
     assert!(payment.values_seen[0].value.starts_with("<QUANTITY_"));
     let ar_payment = find_entry(&snapshot.entries, "payment_terms", "ar", "MASKED");
     assert_eq!(ar_payment.values_seen[0].value, "<AMOUNT_2>");
     let ar_duration = find_entry(&snapshot.entries, "durations", "ar", "LOW");
-    assert!(ar_duration
-        .values_seen
-        .iter()
-        .any(|value| value.value.contains("خلال 3 أسابيع")));
+    assert!(
+        ar_duration
+            .values_seen
+            .iter()
+            .any(|value| value.value.contains("خلال 3 أسابيع"))
+    );
 
     // Private facts keyed by (entry id, recipient_alias) hold real values only.
     let facts = read_facts(&workspace);
@@ -388,8 +400,7 @@ fn extraction_writes_safe_bank_private_facts_and_no_leakage() {
     );
     let quantity_token = &payment.values_seen[0].value;
     assert_eq!(
-        facts["answerBank"][payment.id.as_str()]["rcpt_client_a"][quantity_token.as_str()]
-            ["value"],
+        facts["answerBank"][payment.id.as_str()]["rcpt_client_a"][quantity_token.as_str()]["value"],
         "50%"
     );
 
@@ -423,12 +434,18 @@ fn extraction_writes_safe_bank_private_facts_and_no_leakage() {
     let facts_before = fs::read_to_string(workspace.join("data/private/facts.json")).unwrap();
     let again = extract_with(&paths, &workspace);
     match again {
-        AnswerBankOutcome::Extracted { snapshot: snapshot2, .. } => {
+        AnswerBankOutcome::Extracted {
+            snapshot: snapshot2,
+            ..
+        } => {
             assert_eq!(snapshot, snapshot2);
         }
         other => panic!("expected Extracted, got {other:?}"),
     }
-    assert_eq!(fs::read_to_string(workspace.join(ANSWER_BANK_REL)).unwrap(), bank_before);
+    assert_eq!(
+        fs::read_to_string(workspace.join(ANSWER_BANK_REL)).unwrap(),
+        bank_before
+    );
     assert_eq!(
         fs::read_to_string(workspace.join(ANSWER_BANK_STATE_REL)).unwrap(),
         state_before
@@ -481,7 +498,11 @@ fn class_editor_migrates_and_removes_facts_without_leaking_values() {
     assert_eq!(changed.sensitivity, "MASKED");
     assert_eq!(changed.class_source, "user");
     for value in &changed.values_seen {
-        assert!(value.value.starts_with("<MASKED_"), "value: {}", value.value);
+        assert!(
+            value.value.starts_with("<MASKED_"),
+            "value: {}",
+            value.value
+        );
     }
     assert!(!changed.answer_pattern.contains("within 3 weeks"));
     assert!(!changed.answer_pattern.contains("within 5 weeks"));
@@ -494,15 +515,19 @@ fn class_editor_migrates_and_removes_facts_without_leaking_values() {
     let client_facts = entry_facts["rcpt_client_a"]
         .as_object()
         .expect("client facts");
-    assert!(client_facts
-        .values()
-        .any(|fact| fact.get("value").and_then(Value::as_str) == Some("within 3 weeks")));
+    assert!(
+        client_facts
+            .values()
+            .any(|fact| fact.get("value").and_then(Value::as_str) == Some("within 3 weeks"))
+    );
     let manager_facts = entry_facts["rcpt_manager_b"]
         .as_object()
         .expect("manager facts");
-    assert!(manager_facts
-        .values()
-        .any(|fact| fact.get("value").and_then(Value::as_str) == Some("within 5 weeks")));
+    assert!(
+        manager_facts
+            .values()
+            .any(|fact| fact.get("value").and_then(Value::as_str) == Some("within 5 weeks"))
+    );
 
     let snapshot_text = serde_json::to_string(&snapshot).unwrap();
     let safe_text = format!("{}\n{snapshot_text}", safe_zone_files(&workspace));
@@ -522,10 +547,12 @@ fn class_editor_migrates_and_removes_facts_without_leaking_values() {
     assert!(back_result.facts_removed.unwrap_or(0) >= 2);
     let facts_after = read_facts(&workspace);
     assert_eq!(facts_after["existingFact"], EXISTING_FACT_SENTINEL);
-    assert!(facts_after["answerBank"]
-        .as_object()
-        .map(|map| !map.contains_key(&duration.id))
-        .unwrap_or(true));
+    assert!(
+        facts_after["answerBank"]
+            .as_object()
+            .map(|map| !map.contains_key(&duration.id))
+            .unwrap_or(true)
+    );
     let low_entry = snapshot
         .entries
         .iter()
@@ -550,14 +577,18 @@ fn class_editor_migrates_and_removes_facts_without_leaking_values() {
         other => panic!("expected Updated, got {other:?}"),
     };
     let facts_final = read_facts(&workspace);
-    assert!(facts_final["answerBank"]
-        .as_object()
-        .map(|map| !map.contains_key(&quote.id))
-        .unwrap_or(true));
-    assert!(facts_final["answerBank"]
-        .as_object()
-        .map(|map| map.contains_key(&deadline.id))
-        .unwrap_or(false));
+    assert!(
+        facts_final["answerBank"]
+            .as_object()
+            .map(|map| !map.contains_key(&quote.id))
+            .unwrap_or(true)
+    );
+    assert!(
+        facts_final["answerBank"]
+            .as_object()
+            .map(|map| map.contains_key(&deadline.id))
+            .unwrap_or(false)
+    );
     let quote_after = snapshot
         .entries
         .iter()
@@ -650,10 +681,12 @@ fn suggestion_preview_enforces_rules_and_hides_other_recipients() {
         SuggestionOutcome::Suggested { result } => result,
         other => panic!("expected Suggested, got {other:?}"),
     };
-    assert!(other_result
-        .suggestions
-        .iter()
-        .all(|item| item.entry_id != quote.id));
+    assert!(
+        other_result
+            .suggestions
+            .iter()
+            .all(|item| item.entry_id != quote.id)
+    );
     let other_text = serde_json::to_string(&other_result).unwrap();
     assert!(!other_text.contains("rcpt_client_a"));
     assert!(!other_text.contains(MASKED_AMOUNT_REAL));
@@ -690,9 +723,11 @@ fn suggestion_preview_enforces_rules_and_hides_other_recipients() {
         assert!(value.from_other_recipients);
         assert!(!value.used_with_recipient);
     }
-    assert!(!serde_json::to_string(&cross_result)
-        .unwrap()
-        .contains("rcpt_client_a"));
+    assert!(
+        !serde_json::to_string(&cross_result)
+            .unwrap()
+            .contains("rcpt_client_a")
+    );
 
     // Same-recipient LOW only reveals that recipient's own values/provenance.
     let client = preview_answer_suggestions(
@@ -742,9 +777,11 @@ fn suggestion_preview_enforces_rules_and_hides_other_recipients() {
         .expect("manager duration suggestion");
     assert_eq!(manager_duration.values.len(), 1);
     assert_eq!(manager_duration.values[0].value, "within 5 weeks");
-    assert!(!serde_json::to_string(&manager_result)
-        .unwrap()
-        .contains("rcpt_client_a"));
+    assert!(
+        !serde_json::to_string(&manager_result)
+            .unwrap()
+            .contains("rcpt_client_a")
+    );
 
     // Language separation.
     let arabic = preview_answer_suggestions(
@@ -769,8 +806,20 @@ fn suggestion_preview_enforces_rules_and_hides_other_recipients() {
 
     // Error states.
     for (lang, query, recipient, k, expected) in [
-        ("fr", "x", "rcpt_client_a", 5u32, AnswerBankErrorCode::InvalidLanguage),
-        ("en", "", "rcpt_client_a", 5, AnswerBankErrorCode::InvalidQuery),
+        (
+            "fr",
+            "x",
+            "rcpt_client_a",
+            5u32,
+            AnswerBankErrorCode::InvalidLanguage,
+        ),
+        (
+            "en",
+            "",
+            "rcpt_client_a",
+            5,
+            AnswerBankErrorCode::InvalidQuery,
+        ),
         ("en", "x", "", 5, AnswerBankErrorCode::InvalidRecipient),
         ("en", "x", "rcpt_client_a", 0, AnswerBankErrorCode::InvalidK),
     ] {
@@ -783,15 +832,7 @@ fn suggestion_preview_enforces_rules_and_hides_other_recipients() {
     let no_bank = harness.root.join("NoBankWorkspace");
     fs::create_dir_all(&no_bank).unwrap();
     let _ = empty_ws;
-    match preview_answer_suggestions(
-        &paths,
-        &no_bank,
-        "en",
-        "delivery",
-        "rcpt_client_a",
-        5,
-        NOW,
-    ) {
+    match preview_answer_suggestions(&paths, &no_bank, "en", "delivery", "rcpt_client_a", 5, NOW) {
         SuggestionOutcome::Failure { code, .. } => {
             assert_eq!(code, AnswerBankErrorCode::StateMissing)
         }

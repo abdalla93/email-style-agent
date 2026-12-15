@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::draft::{self, Draft};
 use crate::lessons::LearningLessonView;
@@ -386,13 +386,12 @@ fn parse_learning_result(value: Value) -> Result<LearningResult, ()> {
         Value::Object(map) => map,
         _ => return Err(()),
     };
-    if let Some(final_value) = object.remove("final") {
-        if !final_value.is_null() {
-            let parsed: LearningFinalResult =
-                serde_json::from_value(final_value).map_err(|_| ())?;
-            let wrapped = serde_json::to_value(parsed).map_err(|_| ())?;
-            object.insert("final".to_string(), wrapped);
-        }
+    if let Some(final_value) = object.remove("final")
+        && !final_value.is_null()
+    {
+        let parsed: LearningFinalResult = serde_json::from_value(final_value).map_err(|_| ())?;
+        let wrapped = serde_json::to_value(parsed).map_err(|_| ())?;
+        object.insert("final".to_string(), wrapped);
     }
     serde_json::from_value(Value::Object(object)).map_err(|_| ())
 }
@@ -483,7 +482,7 @@ fn load_draft(workspace: &Path, draft_id: &str) -> Result<Draft, LearningOutcome
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Err(failure(LearningErrorCode::DraftNotFound))
+            return Err(failure(LearningErrorCode::DraftNotFound));
         }
         Err(_) => return Err(failure(LearningErrorCode::DraftInvalid)),
     };
@@ -512,10 +511,10 @@ fn recipient_category_for(workspace: &Path, draft: &Draft) -> String {
         }
     }
     let resolved = draft::resolve_recipient(workspace, &draft.request.recipient);
-    if let Some(category) = resolved.category {
-        if !category.trim().is_empty() {
-            return category.trim().to_string();
-        }
+    if let Some(category) = resolved.category
+        && !category.trim().is_empty()
+    {
+        return category.trim().to_string();
     }
     "uncategorized".to_string()
 }
@@ -533,8 +532,11 @@ fn recipient_alias_for(workspace: &Path, draft: &Draft) -> Option<String> {
     draft::resolve_recipient(workspace, &draft.request.recipient).alias
 }
 
-fn option_by_index<'a>(draft: &'a Draft, option_index: u32) -> Option<&'a draft::DraftOption> {
-    draft.options.iter().find(|option| option.index == option_index)
+fn option_by_index(draft: &Draft, option_index: u32) -> Option<&draft::DraftOption> {
+    draft
+        .options
+        .iter()
+        .find(|option| option.index == option_index)
 }
 
 fn option_json(option: &draft::DraftOption) -> Value {
@@ -576,7 +578,9 @@ fn base_payload(workspace: &Path, draft: &Draft, option: &draft::DraftOption) ->
     })
 }
 
-fn validate_optional_critique(critique: &Option<String>) -> Result<Option<String>, LearningOutcome> {
+fn validate_optional_critique(
+    critique: &Option<String>,
+) -> Result<Option<String>, LearningOutcome> {
     let Some(raw) = critique else {
         return Ok(None);
     };
@@ -697,7 +701,7 @@ fn run_action(
             return failure_with_message(
                 LearningErrorCode::Timeout,
                 format!("The learning step did not finish within {seconds} seconds."),
-            )
+            );
         }
         Err(RunError::Invocation(_)) => return failure(LearningErrorCode::InvocationFailed),
         Err(RunError::Malformed(detail)) => {
@@ -708,7 +712,7 @@ fn run_action(
                 } else {
                     detail
                 },
-            )
+            );
         }
     };
     if output.timed_out {
@@ -874,12 +878,11 @@ fn latest_edit_id(workspace: &Path, draft_id: &str) -> Option<String> {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
-        if value.get("draftId").and_then(Value::as_str) == Some(draft_id) {
-            if let Some(edit_id) = value.get("editId").and_then(Value::as_str) {
-                if !edit_id.trim().is_empty() {
-                    found = Some(edit_id.to_string());
-                }
-            }
+        if value.get("draftId").and_then(Value::as_str) == Some(draft_id)
+            && let Some(edit_id) = value.get("editId").and_then(Value::as_str)
+            && !edit_id.trim().is_empty()
+        {
+            found = Some(edit_id.to_string());
         }
     }
     found

@@ -16,7 +16,9 @@ pub(crate) fn placeholder_spans(text: &str) -> Vec<(usize, usize)> {
                 continue;
             }
         };
-        let Some(relative) = bytes[index + 1..].iter().position(|byte| *byte == expected_close)
+        let Some(relative) = bytes[index + 1..]
+            .iter()
+            .position(|byte| *byte == expected_close)
         else {
             break;
         };
@@ -103,9 +105,7 @@ pub(crate) fn validate_recipient(
         }
         return Ok(trimmed);
     }
-    if trimmed.chars().count() > MAX_RECIPIENT_CHARS
-        || trimmed.chars().any(|ch| ch.is_control())
-    {
+    if trimmed.chars().count() > MAX_RECIPIENT_CHARS || trimmed.chars().any(|ch| ch.is_control()) {
         return Err((
             "recipient".to_string(),
             format!(

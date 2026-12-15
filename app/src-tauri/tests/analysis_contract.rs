@@ -128,7 +128,11 @@ fn make_record(id: &str, language: &str, index: usize) -> Value {
     };
     let length_words = body.split_whitespace().count();
     let year = 2022 + (index % 4);
-    let category = if index % 2 == 0 { "client" } else { "manager" };
+    let category = if index.is_multiple_of(2) {
+        "client"
+    } else {
+        "manager"
+    };
     json!({
         "id": id,
         "thread_id": format!("thr_{id}"),
@@ -256,7 +260,12 @@ fn assert_no_private_sentinels(prompts: &[String]) {
     }
 }
 
-fn analyzed(outcome: AnalysisOutcome) -> (email_style_agent_lib::analysis::AnalysisResult, email_style_agent_lib::analysis::AnalysisSnapshot) {
+fn analyzed(
+    outcome: AnalysisOutcome,
+) -> (
+    email_style_agent_lib::analysis::AnalysisResult,
+    email_style_agent_lib::analysis::AnalysisSnapshot,
+) {
     match outcome {
         AnalysisOutcome::Analyzed { result, snapshot } => (result, snapshot),
         other => panic!("expected analyzed outcome, got: {other:?}"),
@@ -433,7 +442,10 @@ fn full_analysis_writes_stats_and_profiles_with_language_separated_prompts() {
     // A reloaded snapshot matches the in-memory one.
     let reloaded = get_analysis_snapshot(&workspace);
     assert!(reloaded.has_stats);
-    assert_eq!(reloaded.languages["en"].profile_markdown, en_view.profile_markdown);
+    assert_eq!(
+        reloaded.languages["en"].profile_markdown,
+        en_view.profile_markdown
+    );
     assert_eq!(reloaded.languages["ar"].email_count, 45);
 
     // Safe Zone files contain no Private Zone sentinel values.
@@ -444,7 +456,11 @@ fn full_analysis_writes_stats_and_profiles_with_language_separated_prompts() {
             PRIVATE_FACT_SENTINEL,
             PRIVATE_EMAIL_SENTINEL,
         ] {
-            assert!(!text.contains(sentinel), "{} leaked {sentinel}", entry.display());
+            assert!(
+                !text.contains(sentinel),
+                "{} leaked {sentinel}",
+                entry.display()
+            );
         }
     }
 }
@@ -504,13 +520,15 @@ fn quick_mode_is_provisional_and_too_thin_language_skips_composer_with_defaults(
     assert!(en_profile.contains("Provisional:"));
     assert!(en_profile.contains("provisional: yes"));
     assert!(en_profile.contains("mode: quick"));
-    assert!(!workspace.join(PROFILE_AR_REL).is_file() || {
-        // The stale decoy was never read into the snapshot and no new profile
-        // was written by this run.
-        !fs::read_to_string(workspace.join(PROFILE_AR_REL))
-            .unwrap_or_default()
-            .contains("# Style Profile")
-    });
+    assert!(
+        !workspace.join(PROFILE_AR_REL).is_file() || {
+            // The stale decoy was never read into the snapshot and no new profile
+            // was written by this run.
+            !fs::read_to_string(workspace.join(PROFILE_AR_REL))
+                .unwrap_or_default()
+                .contains("# Style Profile")
+        }
+    );
 
     let state = read_json(&workspace.join("profile/analysis_state.json"));
     assert_eq!(state["mode"], "quick");
@@ -585,7 +603,14 @@ fn analysis_routes_real_composer_calls_by_active_provider_profile() {
     let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
 
     assert!(matches!(
-        run_analysis(&routed, &paths, &workspace, AnalysisMode::Quick, Some(1), NOW),
+        run_analysis(
+            &routed,
+            &paths,
+            &workspace,
+            AnalysisMode::Quick,
+            Some(1),
+            NOW
+        ),
         AnalysisOutcome::Analyzed { .. }
     ));
     assert_eq!(free.call_count(), 1);
@@ -593,23 +618,42 @@ fn analysis_routes_real_composer_calls_by_active_provider_profile() {
 
     activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
     assert!(matches!(
-        run_analysis(&routed, &paths, &workspace, AnalysisMode::Quick, Some(2), NOW),
+        run_analysis(
+            &routed,
+            &paths,
+            &workspace,
+            AnalysisMode::Quick,
+            Some(2),
+            NOW
+        ),
         AnalysisOutcome::Analyzed { .. }
     ));
     assert_eq!(free.call_count(), 1);
     assert_eq!(http.call_count(), 1);
     let request = &http.requests()[0];
     assert_eq!(request.url, NIM_ENDPOINT_URL);
-    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    assert_eq!(
+        request.header("Authorization"),
+        Some(format!("Bearer {key}").as_str())
+    );
     let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
     assert_eq!(body["model"], NIM_MODEL_ID);
-    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    let prompt = body["messages"][1]["content"]
+        .as_str()
+        .expect("user prompt");
     assert!(prompt.contains("Style Profile for English (en)"));
     assert!(!request.body.contains(key));
 
     activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
     assert!(matches!(
-        run_analysis(&routed, &paths, &workspace, AnalysisMode::Quick, Some(3), NOW),
+        run_analysis(
+            &routed,
+            &paths,
+            &workspace,
+            AnalysisMode::Quick,
+            Some(3),
+            NOW
+        ),
         AnalysisOutcome::Analyzed { .. }
     ));
     assert_eq!(free.call_count(), 2);
@@ -672,9 +716,8 @@ fn composer_and_profile_failures_map_to_clear_errors_and_write_no_profile() {
     let harness = Harness::new("spawn-failed");
     let workspace = harness.workspace();
     write_redacted(&workspace, 45, 5);
-    let composer = FakeComposer::with_responses([Err(ComposerFailure::SpawnFailed(
-        "boom".to_string(),
-    ))]);
+    let composer =
+        FakeComposer::with_responses([Err(ComposerFailure::SpawnFailed("boom".to_string()))]);
     let (code, _) = failure_code(run_analysis(
         &composer,
         &paths,
@@ -728,10 +771,17 @@ fn composer_and_profile_failures_map_to_clear_errors_and_write_no_profile() {
         .lines()
         .map(|line| {
             if line.starts_with("- ") && line.contains('\u{2014}') {
-                line.split('\u{2014}').next().unwrap_or(line).trim_end().to_string()
+                line.split('\u{2014}')
+                    .next()
+                    .unwrap_or(line)
+                    .trim_end()
+                    .to_string()
             } else {
-                line.replace("\"Dear <PERSON_1>,\" or \"Hi <PERSON_1>,\"", "a standard greeting")
-                    .replace("\"Best regards, <ME>\"", "a standard closing")
+                line.replace(
+                    "\"Dear <PERSON_1>,\" or \"Hi <PERSON_1>,\"",
+                    "a standard greeting",
+                )
+                .replace("\"Best regards, <ME>\"", "a standard closing")
             }
         })
         .collect::<Vec<_>>()

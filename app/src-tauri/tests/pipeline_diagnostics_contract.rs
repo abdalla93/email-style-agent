@@ -162,8 +162,11 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "lessons.py",
         "embedding_smoke.py",
     ] {
-        fs::write(root.join("scripts").join(script), "# fake pipeline script\n")
-            .expect("write fake script");
+        fs::write(
+            root.join("scripts").join(script),
+            "# fake pipeline script\n",
+        )
+        .expect("write fake script");
     }
     fs::create_dir_all(root.join("tests")).expect("create fake tests");
     PipelinePaths::new(root.to_path_buf())

@@ -47,13 +47,13 @@ use provider_profiles::{
     settings_path_in,
 };
 use provider_routing::RoutedComposer;
-use tauri::Manager;
-use workspace::{DisplayNames, SetupEnvironment, SetupOutcome, SetupSnapshot};
 use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
 use sources::{
     AddSourceOutcome, PstImportOutcome, PstPreviewOutcome, SourceErrorCode, SourcesView,
 };
 use tauri::Emitter;
+use tauri::Manager;
+use workspace::{DisplayNames, SetupEnvironment, SetupOutcome, SetupSnapshot};
 
 /// Thin Tauri adapter: Settings profile read.
 #[tauri::command]
@@ -95,12 +95,12 @@ fn setup_environment(app: &tauri::AppHandle) -> Result<SetupEnvironment, String>
 fn get_setup_snapshot(app: tauri::AppHandle) -> Result<SetupSnapshot, String> {
     let env = setup_environment(&app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
-    if snapshot.setup_complete {
-        if let Some(path) = snapshot.workspace_path.as_deref() {
-            let workspace = std::path::Path::new(path);
-            if workspace.is_dir() {
-                let _ = prompts::load_prompt_workspace(workspace);
-            }
+    if snapshot.setup_complete
+        && let Some(path) = snapshot.workspace_path.as_deref()
+    {
+        let workspace = std::path::Path::new(path);
+        if workspace.is_dir() {
+            let _ = prompts::load_prompt_workspace(workspace);
         }
     }
     Ok(snapshot)
@@ -125,10 +125,7 @@ fn submit_workspace_location(
 
 /// Thin Tauri adapter: wizard step 2 (display names).
 #[tauri::command]
-fn submit_setup_names(
-    app: tauri::AppHandle,
-    names: DisplayNames,
-) -> Result<SetupOutcome, String> {
+fn submit_setup_names(app: tauri::AppHandle, names: DisplayNames) -> Result<SetupOutcome, String> {
     let env = setup_environment(&app)?;
     let now = workspace::utc_timestamp_now();
     Ok(workspace::submit_setup_names(&env, &now, names))
@@ -151,14 +148,13 @@ fn complete_workspace_setup(app: tauri::AppHandle) -> Result<SetupOutcome, Strin
     let env = setup_environment(&app)?;
     let now = workspace::utc_timestamp_now();
     let outcome = workspace::complete_setup(&env, &now);
-    if let SetupOutcome::Updated { snapshot } = &outcome {
-        if snapshot.setup_complete {
-            if let Some(path) = snapshot.workspace_path.as_deref() {
-                let workspace = std::path::Path::new(path);
-                if workspace.is_dir() {
-                    let _ = prompts::load_prompt_workspace(workspace);
-                }
-            }
+    if let SetupOutcome::Updated { snapshot } = &outcome
+        && snapshot.setup_complete
+        && let Some(path) = snapshot.workspace_path.as_deref()
+    {
+        let workspace = std::path::Path::new(path);
+        if workspace.is_dir() {
+            let _ = prompts::load_prompt_workspace(workspace);
         }
     }
     Ok(outcome)
@@ -168,9 +164,9 @@ fn prompt_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBu
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before editing prompts.".to_string()
-        }));
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Complete Workspace setup before editing prompts.".to_string()));
     }
     let Some(path) = snapshot.workspace_path else {
         return Err("Choose a Workspace before editing prompts.".to_string());
@@ -212,10 +208,11 @@ fn reset_prompt_override(app: tauri::AppHandle, key: String) -> PromptOutcome {
 }
 
 fn app_settings_store(app: &tauri::AppHandle) -> FileSettingsStore {
-    let config_dir = app
-        .path()
-        .app_config_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("email-style-agent").join("config"));
+    let config_dir = app.path().app_config_dir().unwrap_or_else(|_| {
+        std::env::temp_dir()
+            .join("email-style-agent")
+            .join("config")
+    });
     FileSettingsStore::new(settings_path_in(&config_dir))
 }
 
@@ -345,7 +342,9 @@ fn pilot_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
-        return Err("Workspace folder not found. Reopen a valid Workspace and try again.".to_string());
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
     }
     Ok(workspace)
 }
@@ -359,14 +358,13 @@ async fn run_pilot(app: tauri::AppHandle) -> pilot::PilotOutcome {
     let workspace = match pilot_workspace_from_app(&app) {
         Ok(path) => path,
         Err(message) => {
-            return pilot::failure_with_message(pilot::PilotErrorCode::WorkspaceMissing, message)
+            return pilot::failure_with_message(pilot::PilotErrorCode::WorkspaceMissing, message);
         }
     };
     let paths = pipeline_paths(&app);
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        pilot::run_default_pilot(&paths, &workspace)
-    })
-    .await;
+    let result =
+        tauri::async_runtime::spawn_blocking(move || pilot::run_default_pilot(&paths, &workspace))
+            .await;
     match result {
         Ok(outcome) => outcome,
         Err(_) => pilot::unexpected_failure(),
@@ -400,10 +398,9 @@ fn review_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBu
 fn get_redaction_review(app: tauri::AppHandle) -> ReviewOutcome {
     match review_workspace_from_app(&app) {
         Ok(workspace) => review::get_review_snapshot(&workspace),
-        Err(message) => review::review_failure_with_message(
-            ReviewErrorCode::WorkspaceMissing,
-            message,
-        ),
+        Err(message) => {
+            review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message)
+        }
     }
 }
 
@@ -414,7 +411,7 @@ async fn add_private_name(app: tauri::AppHandle, name: String) -> ReviewOutcome 
     let workspace = match review_workspace_from_app(&app) {
         Ok(path) => path,
         Err(message) => {
-            return review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message)
+            return review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message);
         }
     };
     let paths = pipeline_paths(&app);
@@ -441,7 +438,7 @@ async fn rerun_redaction(app: tauri::AppHandle) -> ReviewOutcome {
     let workspace = match review_workspace_from_app(&app) {
         Ok(path) => path,
         Err(message) => {
-            return review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message)
+            return review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message);
         }
     };
     let paths = pipeline_paths(&app);
@@ -471,7 +468,7 @@ async fn approve_checkpoint1(app: tauri::AppHandle, seed: Option<u64>) -> Checkp
             return review::checkpoint_failure_with_message(
                 ReviewErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -541,11 +538,7 @@ fn get_sources(app: tauri::AppHandle) -> SourcesView {
 
 /// Thin Tauri adapter: "Add source" → register a Source with a stable id.
 #[tauri::command]
-fn add_source(
-    app: tauri::AppHandle,
-    source_type: String,
-    label: String,
-) -> AddSourceOutcome {
+fn add_source(app: tauri::AppHandle, source_type: String, label: String) -> AddSourceOutcome {
     match source_workspace_from_app(&app) {
         Ok(workspace) => sources::add_source(
             &workspace,
@@ -599,14 +592,7 @@ async fn import_pst_source(
     let adapter = sources::PstSourceAdapter::new(pipeline_paths(&app));
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        sources::import_pst(
-            &workspace,
-            &adapter,
-            &now,
-            &source_id,
-            &pst_path,
-            &folders,
-        )
+        sources::import_pst(&workspace, &adapter, &now, &source_id, &pst_path, &folders)
     })
     .await;
     match result {
@@ -661,7 +647,7 @@ async fn approve_embedding_model(app: tauri::AppHandle) -> index::EmbeddingDecis
             return index::embedding_failure_with_message(
                 index::IndexErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let cache_dir = index_cache_dir_from_app(&app);
@@ -690,7 +676,7 @@ fn refuse_embedding_model(app: tauri::AppHandle) -> index::EmbeddingDecisionOutc
             return index::embedding_failure_with_message(
                 index::IndexErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let cache_dir = index_cache_dir_from_app(&app);
@@ -707,7 +693,7 @@ async fn build_index(app: tauri::AppHandle) -> index::BuildIndexOutcome {
             return index::build_failure_with_message(
                 index::IndexErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let cache_dir = index_cache_dir_from_app(&app);
@@ -746,7 +732,7 @@ async fn retrieve_index(
             return index::retrieve_failure_with_message(
                 index::IndexErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let cache_dir = index_cache_dir_from_app(&app);
@@ -772,9 +758,9 @@ fn analysis_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::Path
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before running analysis.".to_string()
-        }));
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Complete Workspace setup before running analysis.".to_string()));
     }
     let Some(path) = snapshot.workspace_path else {
         return Err("Choose a Workspace before running analysis.".to_string());
@@ -819,18 +805,14 @@ fn get_analysis_snapshot(app: tauri::AppHandle) -> Result<analysis::AnalysisSnap
 /// Thin Tauri adapter: Run analysis (full or quick): deterministic stats +
 /// seeded stratified samples + per-language Style Profiles via the Composer.
 #[tauri::command]
-async fn run_analysis(
-    app: tauri::AppHandle,
-    mode: String,
-    seed: Option<u64>,
-) -> AnalysisOutcome {
+async fn run_analysis(app: tauri::AppHandle, mode: String, seed: Option<u64>) -> AnalysisOutcome {
     let workspace = match analysis_workspace_from_app(&app) {
         Ok(path) => path,
         Err(message) => {
             return analysis::failure_with_message(
                 analysis::AnalysisErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let Some(mode) = analysis::AnalysisMode::parse(&mode) else {
@@ -876,7 +858,9 @@ fn recipients_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::Pa
 /// Thin Tauri adapter: Recipients screen snapshot (categories, aliases,
 /// evidence, people notes, Markdown). Reads Safe Zone profile files only.
 #[tauri::command]
-fn get_recipients_snapshot(app: tauri::AppHandle) -> Result<recipients::RecipientsSnapshot, String> {
+fn get_recipients_snapshot(
+    app: tauri::AppHandle,
+) -> Result<recipients::RecipientsSnapshot, String> {
     let workspace = recipients_workspace_from_app(&app)?;
     Ok(recipients::get_recipients_snapshot(&workspace))
 }
@@ -891,7 +875,7 @@ async fn run_recipients_inference(app: tauri::AppHandle) -> recipients::Recipien
             return recipients::failure_with_message(
                 recipients::RecipientsErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -918,7 +902,7 @@ async fn confirm_recipient_category(
             return recipients::failure_with_message(
                 recipients::RecipientsErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -947,7 +931,7 @@ async fn rename_recipient_category(
             return recipients::failure_with_message(
                 recipients::RecipientsErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -975,7 +959,7 @@ async fn assign_recipient_category(
             return recipients::failure_with_message(
                 recipients::RecipientsErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1014,7 +998,9 @@ fn email_types_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::P
 /// Variations, weights summary, avoid phrases, signature templates). Reads
 /// Safe Zone profile files only.
 #[tauri::command]
-fn get_email_types_snapshot(app: tauri::AppHandle) -> Result<email_types::EmailTypesSnapshot, String> {
+fn get_email_types_snapshot(
+    app: tauri::AppHandle,
+) -> Result<email_types::EmailTypesSnapshot, String> {
     let workspace = email_types_workspace_from_app(&app)?;
     Ok(email_types::get_email_types_snapshot(&workspace))
 }
@@ -1033,7 +1019,7 @@ async fn run_email_types(
             return email_types::failure_with_message(
                 email_types::EmailTypesErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1077,7 +1063,9 @@ fn answer_bank_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::P
 /// Thin Tauri adapter: Answer Bank snapshot (entries, values/provenance,
 /// Checkpoint 2 summary, policy). Reads Safe Zone profile files only.
 #[tauri::command]
-fn get_answer_bank_snapshot(app: tauri::AppHandle) -> Result<answer_bank::AnswerBankSnapshot, String> {
+fn get_answer_bank_snapshot(
+    app: tauri::AppHandle,
+) -> Result<answer_bank::AnswerBankSnapshot, String> {
     let workspace = answer_bank_workspace_from_app(&app)?;
     Ok(answer_bank::get_answer_bank_snapshot(&workspace))
 }
@@ -1091,7 +1079,7 @@ async fn run_answer_bank_extraction(app: tauri::AppHandle) -> answer_bank::Answe
             return answer_bank::failure_with_message(
                 answer_bank::AnswerBankErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1120,19 +1108,13 @@ async fn set_answer_bank_sensitivity(
             return answer_bank::failure_with_message(
                 answer_bank::AnswerBankErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        answer_bank::set_answer_bank_sensitivity(
-            &paths,
-            &workspace,
-            &entry_id,
-            &sensitivity,
-            &now,
-        )
+        answer_bank::set_answer_bank_sensitivity(&paths, &workspace, &entry_id, &sensitivity, &now)
     })
     .await;
     match result {
@@ -1170,13 +1152,7 @@ async fn preview_answer_suggestions(
     let limit = k.unwrap_or(answer_bank::MAX_SUGGESTIONS);
     let result = tauri::async_runtime::spawn_blocking(move || {
         answer_bank::preview_answer_suggestions(
-            &paths,
-            &workspace,
-            &lang,
-            &query,
-            &recipient,
-            limit,
-            &now,
+            &paths, &workspace, &lang, &query, &recipient, limit, &now,
         )
     })
     .await;
@@ -1226,7 +1202,7 @@ async fn generate_draft(
     let workspace = match draft_workspace_from_app(&app) {
         Ok(path) => path,
         Err(message) => {
-            return draft::failure_with_message(draft::DraftErrorCode::WorkspaceMissing, message)
+            return draft::failure_with_message(draft::DraftErrorCode::WorkspaceMissing, message);
         }
     };
     let paths = pipeline_paths(&app);
@@ -1307,7 +1283,7 @@ async fn preview_restore(
             return restore::preview_failure_with_message(
                 restore::RestoreErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -1335,7 +1311,7 @@ async fn copy_restore(
             return restore::copy_failure_with_message(
                 restore::RestoreErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -1364,7 +1340,7 @@ async fn save_restore(
             return restore::save_failure_with_message(
                 restore::RestoreErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let now = workspace::utc_timestamp_now();
@@ -1395,19 +1371,14 @@ async fn preview_draft_suggestions(
             return draft_suggestions::failure_with_message(
                 draft_suggestions::DraftSuggestionErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         draft_suggestions::get_draft_suggestions(
-            &paths,
-            &workspace,
-            &language,
-            &recipient,
-            &context,
-            &now,
+            &paths, &workspace, &language, &recipient, &context, &now,
         )
     })
     .await;
@@ -1432,7 +1403,7 @@ async fn apply_draft_suggestion_answers(
             return draft_suggestions::answers_failure_with_message(
                 draft_suggestions::DraftSuggestionErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1452,10 +1423,9 @@ async fn apply_draft_suggestion_answers(
 fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
     match reply_workspace_from_app(&app) {
         Ok(workspace) => reply::load_reply_intake(&workspace),
-        Err(message) => reply::failure_with_message(
-            reply::ReplyErrorCode::WorkspaceMissing,
-            message,
-        ),
+        Err(message) => {
+            reply::failure_with_message(reply::ReplyErrorCode::WorkspaceMissing, message)
+        }
     }
 }
 
@@ -1467,10 +1437,7 @@ async fn submit_reply(app: tauri::AppHandle, text: String) -> reply::ReplyOutcom
     let workspace = match reply_workspace_from_app(&app) {
         Ok(path) => path,
         Err(message) => {
-            return reply::failure_with_message(
-                reply::ReplyErrorCode::WorkspaceMissing,
-                message,
-            )
+            return reply::failure_with_message(reply::ReplyErrorCode::WorkspaceMissing, message);
         }
     };
     let paths = pipeline_paths(&app);
@@ -1512,7 +1479,7 @@ async fn preview_reply_question_suggestions(
             return reply_draft::suggestions_failure_with_message(
                 reply_draft::ReplyDraftErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1547,7 +1514,7 @@ async fn generate_reply_draft(
             return reply_draft::failure_with_message(
                 reply_draft::ReplyDraftErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1609,7 +1576,7 @@ async fn pick_draft_option(
             return learning::failure_with_message(
                 learning::LearningErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1637,7 +1604,7 @@ async fn apply_draft_edit(
             return learning::failure_with_message(
                 learning::LearningErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1666,7 +1633,7 @@ async fn finalize_draft(
             return learning::failure_with_message(
                 learning::LearningErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1698,7 +1665,7 @@ async fn record_suggestion_feedback(
                 message,
                 hint: "Complete the Workspace setup steps, then open the feedback panel again."
                     .to_string(),
-            }
+            };
         }
     };
     let paths = pipeline_paths(&app);
@@ -1723,7 +1690,7 @@ async fn get_lessons_snapshot(app: tauri::AppHandle) -> lessons::LessonsSnapshot
             return lessons::snapshot_failure_with_message(
                 lessons::LessonsErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);
@@ -1750,7 +1717,7 @@ async fn confirm_lesson_question(
             return lessons::confirm_failure_with_message(
                 lessons::LessonsErrorCode::WorkspaceMissing,
                 message,
-            )
+            );
         }
     };
     let paths = pipeline_paths(&app);

@@ -185,7 +185,9 @@ pub enum AnswerBankOutcome {
     rename_all_fields = "camelCase"
 )]
 pub enum SuggestionOutcome {
-    Suggested { result: SuggestionResult },
+    Suggested {
+        result: SuggestionResult,
+    },
     Failure {
         code: AnswerBankErrorCode,
         title: String,
@@ -740,8 +742,10 @@ pub fn get_answer_bank_snapshot(workspace: &Path) -> AnswerBankSnapshot {
 
     let mut languages: BTreeMap<String, u32> = BTreeMap::new();
     let mut summary: Vec<Checkpoint2RowView> = Vec::new();
-    let mut counts = AnswerBankCounts::default();
-    counts.entries = entries.len() as u32;
+    let mut counts = AnswerBankCounts {
+        entries: entries.len() as u32,
+        ..Default::default()
+    };
     let mut total_values = 0u32;
     for entry in &entries {
         *languages.entry(entry.lang.clone()).or_insert(0) += 1;
@@ -850,10 +854,7 @@ fn run_json_script(
             });
         }
     };
-    let status_text = parsed
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let status_text = parsed.get("status").and_then(Value::as_str).unwrap_or("");
     if status_text == "error" {
         let code_text = parsed
             .get("code")
@@ -1169,7 +1170,7 @@ pub fn preview_answer_suggestions(
                 title,
                 message,
                 hint,
-            }
+            };
         }
         Err(_) => return unexpected_suggestion_failure(),
     };

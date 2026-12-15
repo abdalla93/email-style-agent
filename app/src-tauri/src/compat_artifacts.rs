@@ -28,8 +28,7 @@ pub const ARTIFACT_MANIFEST_REL_PATH: &str = "prompts/.generated-artifacts.json"
 
 pub const ESCAPE_HATCH_STATEMENT: &str =
     "The TUI entry is a compatibility escape hatch, not a supported parity path.";
-pub const UNAFFILIATED_NOTE: &str =
-    "Built on OpenCode (MIT); unaffiliated with the OpenCode team.";
+pub const UNAFFILIATED_NOTE: &str = "Built on OpenCode (MIT); unaffiliated with the OpenCode team.";
 
 /// Spec Stage 10 command set generated under `.opencode/commands/`.
 pub const COMMAND_NAMES: [&str; 8] = [
@@ -93,10 +92,7 @@ fn provenance_label(provenance: &PromptProvenance) -> &'static str {
     }
 }
 
-fn find_prompt(
-    prompts: &[ResolvedPrompt],
-    key: PromptKey,
-) -> Result<&ResolvedPrompt, PromptError> {
+fn find_prompt(prompts: &[ResolvedPrompt], key: PromptKey) -> Result<&ResolvedPrompt, PromptError> {
     prompts
         .iter()
         .find(|prompt| prompt.key == key)
@@ -198,7 +194,9 @@ pub fn generate_agents_markdown(prompts: &[ResolvedPrompt]) -> Result<String, Pr
     out.push_str("- `tests/` — synthetic fixtures and expected results.\n");
     out.push_str("- `prompts/` — Workspace prompt overrides (`overrides.json`) and generated-artifact bookkeeping; edit prompts in the App, not here.\n");
     out.push_str("- `.opencode/commands/` — generated compatibility command stubs.\n");
-    out.push_str("- `scripts/` — deterministic pipeline scripts invoked by the App (where present).\n\n");
+    out.push_str(
+        "- `scripts/` — deterministic pipeline scripts invoked by the App (where present).\n\n",
+    );
     out.push_str("## Two zones and no-leak rules\n");
     out.push_str("1. The model and TUI agent never read the Private Zone (`data/private/**`): not with read, grep, glob, shell, python, or any other tool. Only the App's local pipeline touches it.\n");
     out.push_str("2. Work only with Safe Zone text (`data/safe/` and redacted/derived `profile/` files) through deterministic scripts. Never print raw email content, names, addresses, amounts, dates, or numbers from private data.\n");
@@ -213,8 +211,12 @@ pub fn generate_agents_markdown(prompts: &[ResolvedPrompt]) -> Result<String, Pr
     out.push_str("- `/draft` — Draft flow (`draft` prompt source): `$ARGUMENTS` = `<type> <en|ar> <recipient> <context>`.\n");
     out.push_str("- `/reply` — Reply flow (`reply` prompt source): reads incoming mail only through `scripts/redact_incoming.py`; `$ARGUMENTS` is an optional language override.\n");
     out.push_str("- `/suggest` — Show past answers on a topic with provenance; LOW values with counts, MASKED values as placeholders only; no drafting.\n");
-    out.push_str("- `/refresh` — Reconcile newly exported sent mail and flag style drift (v1.1).\n");
-    out.push_str("- `/unlearn` — Revert the last learned change from the latest Snapshot (v1.1).\n");
+    out.push_str(
+        "- `/refresh` — Reconcile newly exported sent mail and flag style drift (v1.1).\n",
+    );
+    out.push_str(
+        "- `/unlearn` — Revert the last learned change from the latest Snapshot (v1.1).\n",
+    );
     out.push_str("- `/profile` — Show what has been learned plus KPIs (v1.1).\n");
     out.push_str("- `/export` — Write a portable Markdown style export with redacted examples only (v1.1).\n\n");
     out.push_str("## Prompt sources (App defaults with optional Workspace overrides)\n");
@@ -400,8 +402,12 @@ fn write_manifest(workspace: &Path, manifest: &ArtifactManifest) -> Result<(), P
     let mut text = serde_json::to_string_pretty(manifest)
         .map_err(|err| io_error("Could not serialize generated-artifact manifest", err))?;
     text.push('\n');
-    fs::write(&path, text)
-        .map_err(|err| io_error(&format!("Could not write {ARTIFACT_MANIFEST_REL_PATH}"), err))
+    fs::write(&path, text).map_err(|err| {
+        io_error(
+            &format!("Could not write {ARTIFACT_MANIFEST_REL_PATH}"),
+            err,
+        )
+    })
 }
 
 /// Regenerate all compatibility artifacts from prepared resolved prompts.
@@ -479,9 +485,7 @@ pub fn regenerate_with_prompts(
                     }
                 }
                 None => {
-                    let message = format!(
-                        "Unrelated existing file was left untouched: {rel_path}"
-                    );
+                    let message = format!("Unrelated existing file was left untouched: {rel_path}");
                     conflicts.push(message.clone());
                     statuses.push(ArtifactFileStatus {
                         path: rel_path.clone(),

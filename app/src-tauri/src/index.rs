@@ -527,10 +527,7 @@ pub fn embedding_failure(code: IndexErrorCode) -> EmbeddingDecisionOutcome {
     }
 }
 
-pub fn build_failure_with_message(
-    code: IndexErrorCode,
-    message: String,
-) -> BuildIndexOutcome {
+pub fn build_failure_with_message(code: IndexErrorCode, message: String) -> BuildIndexOutcome {
     let (title, _default_message, hint) = code.presentation();
     BuildIndexOutcome::Failure {
         code,
@@ -550,10 +547,7 @@ pub fn build_failure(code: IndexErrorCode) -> BuildIndexOutcome {
     }
 }
 
-pub fn retrieve_failure_with_message(
-    code: IndexErrorCode,
-    message: String,
-) -> RetrieveOutcome {
+pub fn retrieve_failure_with_message(code: IndexErrorCode, message: String) -> RetrieveOutcome {
     let (title, _default_message, hint) = code.presentation();
     RetrieveOutcome::Failure {
         code,
@@ -615,10 +609,10 @@ pub fn validate_cache_dir(
     if path_is_inside(cache_dir, workspace) || path_is_inside(cache_dir, pipeline_root) {
         return Err(IndexErrorCode::CacheDirInvalid);
     }
-    if let Some(parent) = pipeline_root.parent() {
-        if path_is_inside(cache_dir, parent) {
-            return Err(IndexErrorCode::CacheDirInvalid);
-        }
+    if let Some(parent) = pipeline_root.parent()
+        && path_is_inside(cache_dir, parent)
+    {
+        return Err(IndexErrorCode::CacheDirInvalid);
     }
     Ok(())
 }
@@ -648,7 +642,9 @@ fn cached_model_ready(spec: &EmbeddingModelInfo, cache_dir: &Path) -> bool {
     if marker.get("id").and_then(|value| value.as_str()) != Some(spec.id.as_str()) {
         return false;
     }
-    if marker.get("checksumSha256").and_then(|value| value.as_str())
+    if marker
+        .get("checksumSha256")
+        .and_then(|value| value.as_str())
         != Some(spec.checksum_sha256.as_str())
     {
         return false;
@@ -711,9 +707,8 @@ fn read_index_state(workspace: &Path) -> IndexStateView {
             }
         },
         Err(_) => {
-            state.problem = Some(
-                "The index metadata file is missing. Build the index again.".to_string(),
-            );
+            state.problem =
+                Some("The index metadata file is missing. Build the index again.".to_string());
         }
     }
     state
@@ -724,42 +719,49 @@ fn read_index_state(workspace: &Path) -> IndexStateView {
 pub fn get_index_snapshot(workspace: &Path, cache_dir: &Path) -> IndexSnapshot {
     let catalog = model_catalog();
     let record = read_choice_file(workspace);
-    let (choice, decided_at, selected_model_id, selected_model_name, fallback_used, status, error_code) =
-        match record {
-            Some(record) => {
-                let choice = match record.choice.as_str() {
-                    "approved" => EmbeddingChoice::Approved,
-                    "refused" => EmbeddingChoice::Refused,
-                    _ => EmbeddingChoice::Undecided,
-                };
-                (
-                    choice,
-                    if record.decided_at.is_empty() {
-                        None
-                    } else {
-                        Some(record.decided_at)
-                    },
-                    record.selected_model_id,
-                    record.model_name,
-                    record.fallback_used,
-                    if record.status.is_empty() {
-                        None
-                    } else {
-                        Some(record.status)
-                    },
-                    record.error_code,
-                )
-            }
-            None => (
-                EmbeddingChoice::Undecided,
-                None,
-                None,
-                None,
-                false,
-                None,
-                None,
-            ),
-        };
+    let (
+        choice,
+        decided_at,
+        selected_model_id,
+        selected_model_name,
+        fallback_used,
+        status,
+        error_code,
+    ) = match record {
+        Some(record) => {
+            let choice = match record.choice.as_str() {
+                "approved" => EmbeddingChoice::Approved,
+                "refused" => EmbeddingChoice::Refused,
+                _ => EmbeddingChoice::Undecided,
+            };
+            (
+                choice,
+                if record.decided_at.is_empty() {
+                    None
+                } else {
+                    Some(record.decided_at)
+                },
+                record.selected_model_id,
+                record.model_name,
+                record.fallback_used,
+                if record.status.is_empty() {
+                    None
+                } else {
+                    Some(record.status)
+                },
+                record.error_code,
+            )
+        }
+        None => (
+            EmbeddingChoice::Undecided,
+            None,
+            None,
+            None,
+            false,
+            None,
+            None,
+        ),
+    };
     let spec = selected_model_id
         .as_deref()
         .and_then(|id| find_spec(&catalog, id));
@@ -835,10 +837,7 @@ fn safe_failure_detail(output: &ScriptRunOutput) -> String {
     }
 }
 
-fn emit_progress_line<F: FnMut(IndexProgress)>(
-    progress: &mut F,
-    line: &str,
-) {
+fn emit_progress_line<F: FnMut(IndexProgress)>(progress: &mut F, line: &str) {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
         return;
     };
@@ -1068,10 +1067,10 @@ pub fn build_index<F: FnMut(IndexProgress) + Send>(
     if !workspace.is_dir() {
         return build_failure(IndexErrorCode::WorkspaceMissing);
     }
-    if mode == EmbedderMode::Real {
-        if let Err(code) = validate_cache_dir(cache_dir, workspace, paths.root()) {
-            return build_failure(code);
-        }
+    if mode == EmbedderMode::Real
+        && let Err(code) = validate_cache_dir(cache_dir, workspace, paths.root())
+    {
+        return build_failure(code);
     }
 
     let mut args: Vec<OsString> = vec![
@@ -1185,7 +1184,7 @@ pub fn build_index<F: FnMut(IndexProgress) + Send>(
             return build_failure_with_message(
                 IndexErrorCode::MalformedOutput,
                 "The index script returned an unreadable report.".to_string(),
-            )
+            );
         }
     };
     BuildIndexOutcome::Built {
@@ -1261,23 +1260,18 @@ pub fn retrieve_index(
         args.push(OsString::from(now));
     }
     let script = paths.retrieve_script();
-    let output = match pipeline::run_pipeline_script(
-        paths,
-        &script,
-        &args,
-        workspace,
-        RETRIEVE_TIMEOUT,
-    ) {
-        Ok(output) => output,
-        Err(error) => {
-            let (code, detail) = run_error_outcome(IndexErrorCode::InvocationFailed, error);
-            return if detail.is_empty() {
-                retrieve_failure(code)
-            } else {
-                retrieve_failure_with_message(code, detail)
-            };
-        }
-    };
+    let output =
+        match pipeline::run_pipeline_script(paths, &script, &args, workspace, RETRIEVE_TIMEOUT) {
+            Ok(output) => output,
+            Err(error) => {
+                let (code, detail) = run_error_outcome(IndexErrorCode::InvocationFailed, error);
+                return if detail.is_empty() {
+                    retrieve_failure(code)
+                } else {
+                    retrieve_failure_with_message(code, detail)
+                };
+            }
+        };
     if output.timed_out {
         return retrieve_failure_with_message(
             IndexErrorCode::Timeout,
@@ -1323,7 +1317,7 @@ pub fn retrieve_index(
             return retrieve_failure_with_message(
                 IndexErrorCode::MalformedOutput,
                 "The retrieval script returned an unreadable result.".to_string(),
-            )
+            );
         }
     };
     RetrieveOutcome::Ok { result }

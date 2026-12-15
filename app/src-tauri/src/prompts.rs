@@ -287,18 +287,15 @@ pub struct PromptWorkspaceView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum PromptOutcome {
-    Updated {
-        view: PromptWorkspaceView,
-    },
-    Invalid {
-        field: String,
-        message: String,
-    },
-    Failed {
-        message: String,
-    },
+    Updated { view: PromptWorkspaceView },
+    Invalid { field: String, message: String },
+    Failed { message: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -336,7 +333,10 @@ impl fmt::Display for PromptError {
                 write!(formatter, "Prompt template contains a NUL character.")
             }
             PromptError::InvalidOverrides(message) => {
-                write!(formatter, "Workspace prompt overrides are invalid: {message}")
+                write!(
+                    formatter,
+                    "Workspace prompt overrides are invalid: {message}"
+                )
             }
             PromptError::MissingVariable(name) => {
                 write!(formatter, "Prompt variable is missing: {name}")
@@ -466,9 +466,7 @@ fn validate_template_text(text: &str) -> Result<String, PromptError> {
 }
 
 pub fn overrides_path(workspace: &Path) -> PathBuf {
-    workspace
-        .join(PROMPTS_DIR)
-        .join("overrides.json")
+    workspace.join(PROMPTS_DIR).join("overrides.json")
 }
 
 /// Read and validate persisted Workspace overrides. Unknown/unsafe keys and
@@ -482,7 +480,7 @@ pub fn read_overrides(workspace: &Path) -> Result<BTreeMap<PromptKey, String>, P
             return Err(io_error(
                 &format!("Could not read {}", OVERRIDES_REL_PATH),
                 err,
-            ))
+            ));
         }
     };
     if text.trim().is_empty() {
@@ -528,7 +526,10 @@ fn write_overrides(
     let mut object = serde_json::Map::new();
     for key in PromptKey::ALL {
         if let Some(template) = overrides.get(&key) {
-            object.insert(key.id().to_string(), serde_json::Value::String(template.clone()));
+            object.insert(
+                key.id().to_string(),
+                serde_json::Value::String(template.clone()),
+            );
         }
     }
     let mut text = serde_json::to_string_pretty(&serde_json::Value::Object(object))
@@ -541,10 +542,7 @@ fn write_overrides(
 fn resolved_for(default: &PromptDefault, override_template: Option<&String>) -> ResolvedPrompt {
     let (template, provenance) = match override_template {
         Some(text) => (text.clone(), PromptProvenance::WorkspaceOverride),
-        None => (
-            default.template.to_string(),
-            PromptProvenance::AppDefault,
-        ),
+        None => (default.template.to_string(), PromptProvenance::AppDefault),
     };
     let variables = template_variables(&template);
     ResolvedPrompt {
@@ -684,7 +682,7 @@ pub fn save_prompt_override(workspace: &Path, key: &str, template: &str) -> Prom
             return PromptOutcome::Invalid {
                 field: "key".to_string(),
                 message: err.to_string(),
-            }
+            };
         }
     };
     let cleaned = match validate_template_text(template) {
@@ -693,7 +691,7 @@ pub fn save_prompt_override(workspace: &Path, key: &str, template: &str) -> Prom
             return PromptOutcome::Invalid {
                 field: "template".to_string(),
                 message: err.to_string(),
-            }
+            };
         }
     };
     let mut overrides = match read_overrides(workspace) {
@@ -701,7 +699,7 @@ pub fn save_prompt_override(workspace: &Path, key: &str, template: &str) -> Prom
         Err(err) => {
             return PromptOutcome::Failed {
                 message: err.to_string(),
-            }
+            };
         }
     };
     overrides.insert(key, cleaned);
@@ -726,7 +724,7 @@ pub fn reset_prompt_override(workspace: &Path, key: &str) -> PromptOutcome {
             return PromptOutcome::Invalid {
                 field: "key".to_string(),
                 message: err.to_string(),
-            }
+            };
         }
     };
     let mut overrides = match read_overrides(workspace) {
@@ -734,16 +732,14 @@ pub fn reset_prompt_override(workspace: &Path, key: &str) -> PromptOutcome {
         Err(err) => {
             return PromptOutcome::Failed {
                 message: err.to_string(),
-            }
+            };
         }
     };
     let changed = overrides.remove(&key).is_some();
-    if changed {
-        if let Err(err) = write_overrides(workspace, &overrides) {
-            return PromptOutcome::Failed {
-                message: err.to_string(),
-            };
-        }
+    if changed && let Err(err) = write_overrides(workspace, &overrides) {
+        return PromptOutcome::Failed {
+            message: err.to_string(),
+        };
     }
     let resolved = resolve_all_from(&overrides);
     let (artifacts, problem) = regenerate_after_change(workspace, &resolved);

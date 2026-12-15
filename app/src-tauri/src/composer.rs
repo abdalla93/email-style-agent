@@ -176,15 +176,9 @@ pub fn build_run_args(invocation: &ComposerInvocation) -> Vec<String> {
     ]
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct OpenCodeComposer {
     binary: Option<OsString>,
-}
-
-impl Default for OpenCodeComposer {
-    fn default() -> Self {
-        Self { binary: None }
-    }
 }
 
 impl OpenCodeComposer {
@@ -301,10 +295,10 @@ fn resolve_in_dir(dir: &Path) -> Option<PathBuf> {
             if !candidate.is_file() {
                 continue;
             }
-            if name.ends_with(".cmd") || name.ends_with(".bat") {
-                if let Some(exe) = npm_shim_exe_target(&candidate) {
-                    return Some(exe);
-                }
+            if (name.ends_with(".cmd") || name.ends_with(".bat"))
+                && let Some(exe) = npm_shim_exe_target(&candidate)
+            {
+                return Some(exe);
             }
             return Some(candidate);
         }

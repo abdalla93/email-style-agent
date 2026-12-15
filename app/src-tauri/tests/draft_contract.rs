@@ -484,7 +484,11 @@ fn option_bodies() -> [&'static str; 3] {
 }
 
 fn compose_reply(bodies: &[&str; 3]) -> String {
-    let subjects = ["Delivery schedule update", "Signed copy request", "Timeline confirmation"];
+    let subjects = [
+        "Delivery schedule update",
+        "Signed copy request",
+        "Timeline confirmation",
+    ];
     let labels = ["Short casual note", "Standard formal note", "Detailed note"];
     let mut text = String::new();
     for index in 0..3 {
@@ -555,10 +559,7 @@ fn safe_zone_text(workspace: &Path) -> String {
 
 fn assert_absent(text: &str, needles: &[&str], context: &str) {
     for needle in needles {
-        assert!(
-            !text.contains(needle),
-            "{context} leaked value: {needle}"
-        );
+        assert!(!text.contains(needle), "{context} leaked value: {needle}");
     }
 }
 
@@ -617,7 +618,7 @@ fn generates_three_options_with_redacted_context_language_isolation_no_private_l
     assert!(prompt.contains(RECIPIENTS_SENTINEL));
     assert!(prompt.contains(EN_EXEMPLAR_SENTINEL));
     assert!(prompt.contains("<untrusted_email id=\"em_en_pay_"));
-    assert!(prompt.contains(&CURATED_SIGNATURE_EN.replace('\n', "\n")));
+    assert!(prompt.contains(CURATED_SIGNATURE_EN));
     assert!(prompt.contains("delivery schedule for next week"));
     assert!(prompt.contains("<EMAIL_"));
     assert!(prompt.contains("<AMOUNT_"));
@@ -668,12 +669,19 @@ fn generates_three_options_with_redacted_context_language_isolation_no_private_l
     }
     assert_eq!(draft.request.language, "en");
     assert_eq!(draft.request.recipient_category.as_deref(), Some("client"));
-    assert_eq!(draft.request.recipient_alias.as_deref(), Some("rcpt_client_a"));
+    assert_eq!(
+        draft.request.recipient_alias.as_deref(),
+        Some("rcpt_client_a")
+    );
     assert!(draft.request.context_redacted);
     assert!(!draft.request.context_send_as_typed);
     assert!(draft.request.raw_context_in_private_zone);
     assert!(draft.request.context.contains("<AMOUNT_1>"));
-    assert_absent(&draft.request.context, PRIVATE_SENTINELS, "saved request context");
+    assert_absent(
+        &draft.request.context,
+        PRIVATE_SENTINELS,
+        "saved request context",
+    );
     assert!(draft.request.private_request_path.is_some());
     assert_eq!(draft.requested_type, "payment");
     assert_eq!(draft.effective_type, "payment");
@@ -681,35 +689,38 @@ fn generates_three_options_with_redacted_context_language_isolation_no_private_l
 
     // Retrieval: same-language exemplars only and their ids persisted.
     assert_eq!(draft.retrieval.status, "ok");
-    assert!(draft.retrieval.exemplars.iter().all(|item| item.lang.as_deref() == Some("en")));
+    assert!(
+        draft
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|item| item.lang.as_deref() == Some("en"))
+    );
     assert!(!draft.exemplar_ids.is_empty());
-    assert!(draft
-        .exemplar_ids
-        .iter()
-        .all(|id| id.starts_with("em_en_")));
+    assert!(draft.exemplar_ids.iter().all(|id| id.starts_with("em_en_")));
 
     // Persisted to drafts/<id>.json and feedback/pending.json.
     let draft_path = workspace.join(&draft.paths.draft_file);
     assert!(draft_path.is_file());
     let pending_path = workspace.join("feedback/pending.json");
     assert!(pending_path.is_file());
-    let pending: Value =
-        serde_json::from_str(&fs::read_to_string(&pending_path).unwrap()).unwrap();
+    let pending: Value = serde_json::from_str(&fs::read_to_string(&pending_path).unwrap()).unwrap();
     assert_eq!(pending["mode"], "draft");
     assert_eq!(pending["draftId"], draft.id);
     assert_eq!(pending["request"]["language"], "en");
     assert_eq!(pending["acceptedSuggestions"], json!([]));
     assert_eq!(pending["options"].as_array().unwrap().len(), 3);
     assert!(pending["checks"]["allPassed"].as_bool().unwrap());
-    assert_eq!(
-        pending["exemplarIds"],
-        json!(draft.exemplar_ids)
+    assert_eq!(pending["exemplarIds"], json!(draft.exemplar_ids));
+    assert!(
+        pending["request"]["context"]
+            .as_str()
+            .unwrap()
+            .contains("<EMAIL_")
     );
-    assert!(pending["request"]["context"].as_str().unwrap().contains("<EMAIL_"));
 
     // Private Zone keeps raw context + placeholder mapping only locally.
-    let private_request = workspace
-        .join(draft.request.private_request_path.as_deref().unwrap());
+    let private_request = workspace.join(draft.request.private_request_path.as_deref().unwrap());
     assert!(private_request.is_file());
     let private_text = fs::read_to_string(&private_request).unwrap();
     assert!(private_text.contains(PRIVATE_EMAIL_SENTINEL));
@@ -722,13 +733,20 @@ fn generates_three_options_with_redacted_context_language_isolation_no_private_l
     let safe_text = safe_zone_text(&workspace);
     assert_absent(&safe_text, PRIVATE_SENTINELS, "data/safe");
     let outside_private = non_private_text(&workspace);
-    assert_absent(&outside_private, PRIVATE_SENTINELS, "non-private workspace files");
+    assert_absent(
+        &outside_private,
+        PRIVATE_SENTINELS,
+        "non-private workspace files",
+    );
     let serialized = serde_json::to_string(&draft).unwrap();
     assert_absent(&serialized, PRIVATE_SENTINELS, "draft result JSON");
 
     // Re-opening restores the Draft + available form metadata from Safe Zone.
     let snapshot = get_draft_snapshot(&workspace);
-    assert_eq!(snapshot.pending_draft_id.as_deref(), Some(draft.id.as_str()));
+    assert_eq!(
+        snapshot.pending_draft_id.as_deref(),
+        Some(draft.id.as_str())
+    );
     assert_eq!(snapshot.drafts.len(), 1);
     assert_eq!(snapshot.drafts[0].id, draft.id);
     assert_eq!(snapshot.drafts[0].options, draft.options);
@@ -737,16 +755,24 @@ fn generates_three_options_with_redacted_context_language_isolation_no_private_l
     assert!(snapshot.problem.is_none());
     assert!(snapshot.languages.contains(&"en".to_string()));
     assert!(snapshot.languages.contains(&"ar".to_string()));
-    assert!(snapshot
-        .types
-        .iter()
-        .any(|item: &DraftTypeOption| item.id == "payment"
-            && item.languages.contains(&"en".to_string())));
-    assert!(snapshot.recipient_categories.contains(&"client".to_string()));
-    assert!(snapshot
-        .recipient_aliases
-        .iter()
-        .any(|item| item.alias == "rcpt_client_a" && item.category == "client"));
+    assert!(
+        snapshot
+            .types
+            .iter()
+            .any(|item: &DraftTypeOption| item.id == "payment"
+                && item.languages.contains(&"en".to_string()))
+    );
+    assert!(
+        snapshot
+            .recipient_categories
+            .contains(&"client".to_string())
+    );
+    assert!(
+        snapshot
+            .recipient_aliases
+            .iter()
+            .any(|item| item.alias == "rcpt_client_a" && item.category == "client")
+    );
 }
 
 #[test]
@@ -804,7 +830,10 @@ fn send_as_typed_sends_and_stores_literal_context_and_fact_check_traces_it() {
         .private_request_path
         .as_deref()
         .expect("Private Zone request record exists");
-    assert_eq!(private_request_path, format!("data/private/drafts/{}.json", draft.id));
+    assert_eq!(
+        private_request_path,
+        format!("data/private/drafts/{}.json", draft.id)
+    );
     let private_text =
         fs::read_to_string(workspace.join(private_request_path)).expect("read private record");
     assert!(private_text.contains("5,000 EGP"));
@@ -817,10 +846,10 @@ fn send_as_typed_sends_and_stores_literal_context_and_fact_check_traces_it() {
     assert!(map_text.contains("12 March 2026"));
     // No raw typed values in drafts/, feedback/, Safe Zone, or result JSON.
     let raw_values = ["5,000 EGP", "12 March 2026"];
-    let draft_text = fs::read_to_string(workspace.join(&draft.paths.draft_file))
-        .expect("read saved draft");
-    let pending_text = fs::read_to_string(workspace.join("feedback/pending.json"))
-        .expect("read pending");
+    let draft_text =
+        fs::read_to_string(workspace.join(&draft.paths.draft_file)).expect("read saved draft");
+    let pending_text =
+        fs::read_to_string(workspace.join("feedback/pending.json")).expect("read pending");
     assert_absent(&draft_text, &raw_values, "send-as-typed draft file");
     assert_absent(&pending_text, &raw_values, "send-as-typed pending.json");
     assert_absent(
@@ -850,8 +879,14 @@ fn send_as_typed_sends_and_stores_literal_context_and_fact_check_traces_it() {
         .flat_map(|placeholder| placeholder.candidates.iter())
         .map(|candidate| candidate.value.clone())
         .collect();
-    assert!(candidates.iter().any(|value| value == "5,000 EGP"), "{candidates:?}");
-    assert!(candidates.iter().any(|value| value == "12 March 2026"), "{candidates:?}");
+    assert!(
+        candidates.iter().any(|value| value == "5,000 EGP"),
+        "{candidates:?}"
+    );
+    assert!(
+        candidates.iter().any(|value| value == "12 March 2026"),
+        "{candidates:?}"
+    );
 }
 
 #[test]
@@ -870,7 +905,7 @@ fn fix_and_recheck_loop_runs_up_to_two_rounds_then_surfaces_one_unresolved_line(
         option_bodies()[1],
         option_bodies()[2],
     ];
-    let bad_fix_two = bad_fix_one.clone();
+    let bad_fix_two = bad_fix_one;
     let composer = FakeComposer::with_responses([
         composer_text(&compose_reply(&bad_initial)),
         composer_text(&compose_reply(&bad_fix_one)),
@@ -910,17 +945,25 @@ fn fix_and_recheck_loop_runs_up_to_two_rounds_then_surfaces_one_unresolved_line(
         .unresolved_line
         .as_deref()
         .expect("unresolved line surfaced");
-    assert!(unresolved.contains("Unresolved after 2 fix round"), "{unresolved}");
-    assert!(unresolved.contains("[DATE_1]") || unresolved.contains("replaced"), "{unresolved}");
+    assert!(
+        unresolved.contains("Unresolved after 2 fix round"),
+        "{unresolved}"
+    );
+    assert!(
+        unresolved.contains("[DATE_1]") || unresolved.contains("replaced"),
+        "{unresolved}"
+    );
     assert!(!unresolved.contains('\n'));
     // Untraced date was replaced with a placeholder; nothing untraced survives.
     let body = &draft.options[0].body;
     assert!(!body.contains("2026-04-01"), "{body}");
     assert!(body.contains("[DATE_1]"), "{body}");
     assert!(!body.contains("7,500"), "{body}");
-    assert!(draft.options[0]
-        .placeholders
-        .contains(&"[DATE_1]".to_string()));
+    assert!(
+        draft.options[0]
+            .placeholders
+            .contains(&"[DATE_1]".to_string())
+    );
     assert!(draft.options[0].checks.fact_passed);
     assert!(draft.options[0].checks.voice_passed);
     assert_absent(&prompts.join("\n"), PRIVATE_SENTINELS, "fix prompts");
@@ -944,7 +987,8 @@ fn fix_round_success_clears_issues_without_unresolved_line() {
         draft_type: "payment".to_string(),
         language: "en".to_string(),
         recipient: "rcpt_client_a".to_string(),
-        context: "Tell the client the delivery schedule for next week and keep it short.".to_string(),
+        context: "Tell the client the delivery schedule for next week and keep it short."
+            .to_string(),
         context_send_as_typed: false,
         accepted_suggestions: Vec::new(),
     };
@@ -961,7 +1005,11 @@ fn fix_round_success_clears_issues_without_unresolved_line() {
     assert_eq!(draft.checks.fix_rounds, 1);
     assert!(draft.checks.all_passed, "{:?}", draft.checks);
     assert!(draft.checks.unresolved_line.is_none());
-    assert!(draft.options[0].body.contains("Quick update on the delivery schedule"));
+    assert!(
+        draft.options[0]
+            .body
+            .contains("Quick update on the delivery schedule")
+    );
 }
 
 #[test]
@@ -975,7 +1023,8 @@ fn fewer_than_three_variations_marks_extrapolation_option_and_unknown_type_propo
         draft_type: "scheduling".to_string(),
         language: "en".to_string(),
         recipient: "rcpt_client_a".to_string(),
-        context: "Tell the client the meeting schedule for next week and keep it short.".to_string(),
+        context: "Tell the client the meeting schedule for next week and keep it short."
+            .to_string(),
         context_send_as_typed: false,
         accepted_suggestions: Vec::new(),
     };
@@ -992,19 +1041,25 @@ fn fewer_than_three_variations_marks_extrapolation_option_and_unknown_type_propo
     assert!(!draft.options[0].is_extrapolation);
     assert!(!draft.options[1].is_extrapolation);
     assert!(draft.options[2].is_extrapolation);
-    assert!(draft.options[2]
-        .variation_label
-        .to_lowercase()
-        .contains("extrapolation"));
+    assert!(
+        draft.options[2]
+            .variation_label
+            .to_lowercase()
+            .contains("extrapolation")
+    );
     assert!(draft.options[2].variation_id.is_none());
-    assert!(draft
-        .notes
-        .iter()
-        .any(|note| note.contains("Option 3 is an extrapolation")));
-    assert!(draft
-        .notes
-        .iter()
-        .any(|note| note.contains("only 2 Variation")));
+    assert!(
+        draft
+            .notes
+            .iter()
+            .any(|note| note.contains("Option 3 is an extrapolation"))
+    );
+    assert!(
+        draft
+            .notes
+            .iter()
+            .any(|note| note.contains("only 2 Variation"))
+    );
     let prompt = &composer.prompts()[0];
     assert!(prompt.contains("EXTRAPOLATION"));
     assert!(prompt.contains("Option 3 is an extrapolation"));
@@ -1035,10 +1090,13 @@ fn fewer_than_three_variations_marks_extrapolation_option_and_unknown_type_propo
     assert_eq!(draft.requested_type, "wedding_invite");
     assert_eq!(draft.effective_type, "payment");
     assert_eq!(draft.proposed_type.as_deref(), Some("payment"));
-    assert!(draft
-        .notes
-        .iter()
-        .any(|note| note.contains("does not exist") && note.contains("proposing closest type \"payment\"")));
+    assert!(
+        draft
+            .notes
+            .iter()
+            .any(|note| note.contains("does not exist")
+                && note.contains("proposing closest type \"payment\""))
+    );
     let prompt = &composer.prompts()[0];
     assert!(prompt.contains("proposing closest type"));
     assert!(prompt.contains(EN_TYPE_SENTINEL));
@@ -1059,7 +1117,8 @@ fn graceful_without_index_and_validation_error_states() {
         draft_type: "payment".to_string(),
         language: "en".to_string(),
         recipient: "client".to_string(),
-        context: "Tell the client the delivery schedule for next week and keep it short.".to_string(),
+        context: "Tell the client the delivery schedule for next week and keep it short."
+            .to_string(),
         context_send_as_typed: false,
         accepted_suggestions: Vec::new(),
     };
@@ -1074,10 +1133,12 @@ fn graceful_without_index_and_validation_error_states() {
     ));
     assert_eq!(draft.retrieval.status, "no_index");
     assert!(draft.exemplar_ids.is_empty());
-    assert!(draft
-        .notes
-        .iter()
-        .any(|note| note.contains("No Safe Zone index is built")));
+    assert!(
+        draft
+            .notes
+            .iter()
+            .any(|note| note.contains("No Safe Zone index is built"))
+    );
     assert!(composer.prompts()[0].contains("No Safe Zone index is built"));
     assert!(draft.checks.all_passed, "{:?}", draft.checks);
 
@@ -1268,7 +1329,8 @@ fn accepted_suggestions_seam_is_persisted_and_recognized_by_fact_check() {
         draft_type: "payment".to_string(),
         language: "en".to_string(),
         recipient: "client".to_string(),
-        context: "Tell the client the delivery schedule for next week and keep it short.".to_string(),
+        context: "Tell the client the delivery schedule for next week and keep it short."
+            .to_string(),
         context_send_as_typed: false,
         accepted_suggestions: vec![
             AcceptedSuggestion {
@@ -1301,10 +1363,9 @@ fn accepted_suggestions_seam_is_persisted_and_recognized_by_fact_check() {
     assert!(composer.prompts()[0].contains("within 2 weeks"));
     assert!(composer.prompts()[0].contains("<AMOUNT_1>"));
     assert_eq!(draft.accepted_suggestions.len(), 2);
-    let pending: Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("feedback/pending.json")).unwrap(),
-    )
-    .unwrap();
+    let pending: Value =
+        serde_json::from_str(&fs::read_to_string(workspace.join("feedback/pending.json")).unwrap())
+            .unwrap();
     assert_eq!(pending["acceptedSuggestions"].as_array().unwrap().len(), 2);
     assert_eq!(pending["acceptedSuggestions"][1]["value"], "<AMOUNT_1>");
 }
@@ -1320,10 +1381,8 @@ fn draft_routes_real_composer_calls_by_active_provider_profile() {
         status: 200,
         body: nim_success_body(&good_reply()),
     })]);
-    let free = FakeComposer::with_responses([
-        composer_text(&good_reply()),
-        composer_text(&good_reply()),
-    ]);
+    let free =
+        FakeComposer::with_responses([composer_text(&good_reply()), composer_text(&good_reply())]);
     let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
     let input = DraftRequestInput {
         draft_type: "payment".to_string(),
@@ -1336,7 +1395,15 @@ fn draft_routes_real_composer_calls_by_active_provider_profile() {
 
     // Active profile opencode-free -> existing OpenCode Composer path.
     assert!(matches!(
-        generate_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, None, NOW),
+        generate_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            None,
+            NOW
+        ),
         DraftOutcome::Generated { .. }
     ));
     assert_eq!(free.call_count(), 1);
@@ -1345,7 +1412,15 @@ fn draft_routes_real_composer_calls_by_active_provider_profile() {
     // Switch to nvidia-nim -> real Draft flow calls direct NIM HTTP.
     activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
     assert!(matches!(
-        generate_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, None, NOW),
+        generate_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            None,
+            NOW
+        ),
         DraftOutcome::Generated { .. }
     ));
     assert_eq!(free.call_count(), 1, "NIM call must not invoke OpenCode");
@@ -1358,14 +1433,24 @@ fn draft_routes_real_composer_calls_by_active_provider_profile() {
     );
     let body: Value = serde_json::from_str(&request.body).expect("NIM request JSON");
     assert_eq!(body["model"], NIM_MODEL_ID);
-    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    let prompt = body["messages"][1]["content"]
+        .as_str()
+        .expect("user prompt");
     assert!(prompt.contains("delivery schedule for next week"));
     assert!(!request.body.contains(ROUTING_TEST_KEY));
 
     // Switch back -> OpenCode Composer is used again.
     activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
     assert!(matches!(
-        generate_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, None, NOW),
+        generate_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            None,
+            NOW
+        ),
         DraftOutcome::Generated { .. }
     ));
     assert_eq!(free.call_count(), 2);
@@ -1390,8 +1475,7 @@ fn draft_flow_maps_routed_nim_failures_and_never_leaks_the_key() {
                     http: FakeHttpTransport,
                     expected: DraftErrorCode| {
         let settings = InMemorySettingsStore::new();
-        activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials)
-            .expect("switch to NIM");
+        activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
         let free = FakeComposer::new();
         let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
         let outcome = generate_draft(
@@ -1406,7 +1490,10 @@ fn draft_flow_maps_routed_nim_failures_and_never_leaks_the_key() {
         let wire = serde_json::to_string(&outcome).expect("outcome json");
         let debug = format!("{outcome:?}");
         assert!(!wire.contains(ROUTING_TEST_KEY), "wire leaked key: {wire}");
-        assert!(!debug.contains(ROUTING_TEST_KEY), "debug leaked key: {debug}");
+        assert!(
+            !debug.contains(ROUTING_TEST_KEY),
+            "debug leaked key: {debug}"
+        );
         match outcome {
             DraftOutcome::Failure {
                 code,
@@ -1420,7 +1507,7 @@ fn draft_flow_maps_routed_nim_failures_and_never_leaks_the_key() {
                 assert!(!title.is_empty());
                 assert!(!message.is_empty());
                 assert!(!hint.is_empty());
-                assert_eq!(can_switch_to_fallback, false);
+                assert!(!can_switch_to_fallback);
                 if matches!(
                     expected,
                     DraftErrorCode::ComposerCreditsExhausted | DraftErrorCode::ComposerRateLimited
@@ -1433,7 +1520,14 @@ fn draft_flow_maps_routed_nim_failures_and_never_leaks_the_key() {
             other => panic!("expected failure {expected:?}, got {other:?}"),
         }
         assert_eq!(free.call_count(), 0);
-        assert_eq!(http.call_count(), if expected == DraftErrorCode::ComposerKeyMissing { 0 } else { 1 });
+        assert_eq!(
+            http.call_count(),
+            if expected == DraftErrorCode::ComposerKeyMissing {
+                0
+            } else {
+                1
+            }
+        );
     };
 
     // No key -> clear missing-key error without any HTTP call.
@@ -1515,8 +1609,16 @@ fn private_zone_sentinels_never_enter_prompts_even_with_private_people_candidate
     for prompt in composer.prompts() {
         assert_absent(&prompt, PRIVATE_SENTINELS, "prompt capture");
     }
-    assert_absent(&serde_json::to_string(&draft).unwrap(), PRIVATE_SENTINELS, "draft");
-    assert_absent(&non_private_text(&workspace), PRIVATE_SENTINELS, "workspace outside private");
+    assert_absent(
+        &serde_json::to_string(&draft).unwrap(),
+        PRIVATE_SENTINELS,
+        "draft",
+    );
+    assert_absent(
+        &non_private_text(&workspace),
+        PRIVATE_SENTINELS,
+        "workspace outside private",
+    );
     assert_absent(&safe_zone_text(&workspace), PRIVATE_SENTINELS, "safe zone");
     // The redacted prompt still carries the local mapping placeholders.
     let prompt = &composer.prompts()[0];

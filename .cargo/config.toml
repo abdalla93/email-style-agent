@@ -1,0 +1,3 @@
+# Keep Rust build artifacts on H: (C: is small on this machine; worktrees may live on C:).
+[build]
+target-dir = "H:/work/email-target/cargo"

@@ -22,9 +22,7 @@ use email_style_agent_lib::learning::{
     EditInput, FinalInput, LearningErrorCode, LearningOutcome, PickInput, apply_edit,
     finalize_draft, pick_option,
 };
-use email_style_agent_lib::pipeline::{
-    self, PipelineMode, PipelinePaths, resolve_pipeline_root,
-};
+use email_style_agent_lib::pipeline::{self, PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::reply::{ReplyOutcome, submit_reply};
 use email_style_agent_lib::reply_draft::{
     ReplyDraftInput, ReplyDraftOutcome, generate_reply_draft,
@@ -433,9 +431,7 @@ fn seed_safe_zone(workspace: &Path) {
 fn seed_private_sentinels(workspace: &Path) {
     fs::write(
         workspace.join("data/private/raw/secret.eml"),
-        format!(
-            "From: Private Email <private-raw-sentinel-7781@example.org>\r\nSubject: PRIVATE-RAW-SENTINEL-9001\r\n\r\nPRIVATE-RAW-SENTINEL-9001\r\n"
-        ),
+        "From: Private Email <private-raw-sentinel-7781@example.org>\r\nSubject: PRIVATE-RAW-SENTINEL-9001\r\n\r\nPRIVATE-RAW-SENTINEL-9001\r\n",
     )
     .expect("private raw");
     write_json(
@@ -487,7 +483,11 @@ fn standard_workspace(harness: &Harness) -> PathBuf {
 }
 
 fn compose_draft(bodies: &[&str; 3]) -> String {
-    let subjects = ["Delivery schedule update", "Signed copy request", "Timeline confirmation"];
+    let subjects = [
+        "Delivery schedule update",
+        "Signed copy request",
+        "Timeline confirmation",
+    ];
     let labels = ["Short casual note", "Standard formal note", "Detailed note"];
     let mut text = String::new();
     for index in 0..3 {
@@ -509,7 +509,8 @@ fn generate_test_draft(composer: &FakeComposer, paths: &PipelinePaths, workspace
         draft_type: "payment".to_string(),
         language: "en".to_string(),
         recipient: "rcpt_client_a".to_string(),
-        context: "Please confirm the invoice payment is approved and send the signed copy.".to_string(),
+        context: "Please confirm the invoice payment is approved and send the signed copy."
+            .to_string(),
         context_send_as_typed: false,
         accepted_suggestions: vec![AcceptedSuggestion {
             entry_id: "ans_en_payment_terms_1".to_string(),
@@ -629,10 +630,7 @@ fn non_private_text(workspace: &Path) -> String {
 
 fn assert_absent(text: &str, needles: &[&str], context: &str) {
     for needle in needles {
-        assert!(
-            !text.contains(needle),
-            "{context} leaked value: {needle}"
-        );
+        assert!(!text.contains(needle), "{context} leaked value: {needle}");
     }
 }
 
@@ -659,7 +657,12 @@ fn run_retrieve(paths: &PipelinePaths, workspace: &Path, query: &str, k: u32) ->
         Duration::from_secs(120),
     )
     .expect("retrieve invocation");
-    assert_eq!(output.exit_code, Some(0), "retrieve failed: {}", output.stderr);
+    assert_eq!(
+        output.exit_code,
+        Some(0),
+        "retrieve failed: {}",
+        output.stderr
+    );
     let line = output
         .stdout
         .lines()
@@ -726,14 +729,14 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
     assert_eq!(choices[0]["chosen"]["optionIndex"], 1);
     let weights_after = read_json(&workspace.join("profile/weights.json"));
     let chosen_variation = draft.options[0].variation_id.clone().unwrap();
-    let before_weight = weights_before["types"]["payment"]["en"]["variations"][&chosen_variation]
-        ["weight"]
-        .as_f64()
-        .unwrap();
-    let after_weight = weights_after["types"]["payment"]["en"]["variations"][&chosen_variation]
-        ["weight"]
-        .as_f64()
-        .unwrap();
+    let before_weight =
+        weights_before["types"]["payment"]["en"]["variations"][&chosen_variation]["weight"]
+            .as_f64()
+            .unwrap();
+    let after_weight =
+        weights_after["types"]["payment"]["en"]["variations"][&chosen_variation]["weight"]
+            .as_f64()
+            .unwrap();
     assert!(after_weight > before_weight);
     for (vid, entry) in weights_after["types"]["payment"]["en"]["variations"]
         .as_object()
@@ -810,13 +813,15 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
     assert!(category_weights.iter().all(|weight| *weight >= 0.1 - 1e-9));
     assert!((category_weights.iter().sum::<f64>() - 1.0).abs() < 0.001);
     assert!(
-        preference["types"]["payment"]["en"]["variations"][&chosen_variation]
-            ["recipientCategories"]["client"]
+        preference["types"]["payment"]["en"]["variations"][&chosen_variation]["recipientCategories"]
+            ["client"]
             .as_f64()
-            .unwrap()
-            > 0.7
+            .unwrap() > 0.7
     );
-    assert_eq!(read_jsonl(&workspace.join("feedback/choices.jsonl")).len(), 3);
+    assert_eq!(
+        read_jsonl(&workspace.join("feedback/choices.jsonl")).len(),
+        3
+    );
 
     // EDIT: raw pair only in Private Zone, redacted feedback log, diff computed,
     // criticized/removed phrases feed avoid list, snapshot + CHANGELOG.
@@ -847,7 +852,10 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
     assert!(!edit_result.diff.added_phrases.is_empty());
     assert!(!edit_result.final_text.body.contains("\n\n\n"));
     assert_absent(
-        &format!("{}\n{}", edit_result.final_text.subject, edit_result.final_text.body),
+        &format!(
+            "{}\n{}",
+            edit_result.final_text.subject, edit_result.final_text.body
+        ),
         EDIT_SENTINELS,
         "returned redacted edit",
     );
@@ -869,7 +877,11 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
     assert_eq!(edit_rows.len(), 1);
     assert_eq!(edit_rows[0]["editId"], edit_result.edit_id);
     assert!(edit_rows[0]["critiqueProvided"].as_bool().unwrap());
-    assert_absent(&edit_rows[0].to_string(), EDIT_SENTINELS, "feedback edits log");
+    assert_absent(
+        &edit_rows[0].to_string(),
+        EDIT_SENTINELS,
+        "feedback edits log",
+    );
     let avoid_text = fs::read_to_string(workspace.join("profile/avoid_phrases.txt")).unwrap();
     assert!(avoid_text.contains("I hope this email finds you well"));
     assert_absent(&avoid_text, EDIT_SENTINELS, "avoid phrases");
@@ -882,9 +894,11 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
             .any(|item| item.as_str() == Some("I hope this email finds you well"))
     );
     assert!(workspace.join(&edit.snapshot_path).is_dir());
-    assert!(fs::read_to_string(workspace.join("profile/CHANGELOG.md"))
-        .unwrap()
-        .contains("Edit:"));
+    assert!(
+        fs::read_to_string(workspace.join("profile/CHANGELOG.md"))
+            .unwrap()
+            .contains("Edit:")
+    );
 
     // FINAL: local redaction first, approved_draft promotion (redacted only),
     // snapshot + CHANGELOG, one-line summary, no Composer call.
@@ -932,11 +946,19 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
     assert_eq!(finals_rows.len(), 1);
     assert_eq!(finals_rows[0]["source"], "approved_draft");
     assert_eq!(finals_rows[0]["indexId"], final_info.index_id);
-    assert_absent(&finals_rows[0].to_string(), EDIT_SENTINELS, "feedback finals log");
+    assert_absent(
+        &finals_rows[0].to_string(),
+        EDIT_SENTINELS,
+        "feedback finals log",
+    );
     let approved_rows = read_jsonl(&workspace.join("data/safe/approved_drafts.jsonl"));
     assert_eq!(approved_rows.len(), 1);
     assert_eq!(approved_rows[0]["source"], "approved_draft");
-    assert_absent(&approved_rows[0].to_string(), EDIT_SENTINELS, "approved drafts store");
+    assert_absent(
+        &approved_rows[0].to_string(),
+        EDIT_SENTINELS,
+        "approved drafts store",
+    );
     assert!(workspace.join(&final_result.snapshot_path).is_dir());
     let changelog = fs::read_to_string(workspace.join("profile/CHANGELOG.md")).unwrap();
     assert!(changelog.contains("Final:"));
@@ -977,7 +999,10 @@ fn draft_pick_edit_final_workflow_logs_weights_diff_redaction_index_snapshot_and
         .iter()
         .filter(|item| item["source"].as_str() == Some("approved_draft"))
         .count();
-    assert!(approved_count >= 1, "expected some approved drafts selected");
+    assert!(
+        approved_count >= 1,
+        "expected some approved drafts selected"
+    );
     assert!(
         approved_count <= (0.4 * selected.len() as f64).floor() as usize,
         "approved drafts {approved_count} exceeded 40% cap of {}",
@@ -1079,7 +1104,10 @@ fn reply_draft_pick_edit_final_workflow_is_two_zone_safe_and_no_composer() {
     let edit_result = edit.edit.as_ref().unwrap();
     assert!(!edit.summary.contains('\n'));
     assert_absent(
-        &format!("{}\n{}", edit_result.final_text.subject, edit_result.final_text.body),
+        &format!(
+            "{}\n{}",
+            edit_result.final_text.subject, edit_result.final_text.body
+        ),
         EDIT_SENTINELS,
         "reply edit response",
     );
@@ -1092,11 +1120,13 @@ fn reply_draft_pick_edit_final_workflow_is_two_zone_safe_and_no_composer() {
     assert!(avoid_text.contains("handover takes within 3 weeks"));
     assert_absent(&avoid_text, EDIT_SENTINELS, "reply avoid phrases");
     assert!(workspace.join(&edit.snapshot_path).is_dir());
-    assert!(read_jsonl(&workspace.join("feedback/edits.jsonl"))
-        .last()
-        .unwrap()["diff"]["removedPhrases"]
-        .as_array()
-        .is_some());
+    assert!(
+        read_jsonl(&workspace.join("feedback/edits.jsonl"))
+            .last()
+            .unwrap()["diff"]["removedPhrases"]
+            .as_array()
+            .is_some()
+    );
 
     let final_result = completed(finalize_draft(
         &paths,
@@ -1123,7 +1153,11 @@ fn reply_draft_pick_edit_final_workflow_is_two_zone_safe_and_no_composer() {
     assert_eq!(finals_rows.len(), 1);
     assert_eq!(finals_rows[0]["mode"], "reply");
     assert_eq!(finals_rows[0]["editId"], edit_result.edit_id);
-    assert_absent(&finals_rows[0].to_string(), EDIT_SENTINELS, "reply final log");
+    assert_absent(
+        &finals_rows[0].to_string(),
+        EDIT_SENTINELS,
+        "reply final log",
+    );
     let retrieved = run_retrieve(&paths, &workspace, "finalpromo", 5);
     let promoted = retrieved["results"]
         .as_array()
@@ -1133,12 +1167,20 @@ fn reply_draft_pick_edit_final_workflow_is_two_zone_safe_and_no_composer() {
         .expect("reply final approved_draft in index");
     assert_eq!(promoted["source"], "approved_draft");
     assert_absent(&retrieved.to_string(), EDIT_SENTINELS, "reply retrieval");
-    assert!(fs::read_to_string(workspace.join("profile/CHANGELOG.md"))
-        .unwrap()
-        .contains("Edit:"));
-    assert!(fs::read_to_string(workspace.join("profile/CHANGELOG.md"))
-        .unwrap()
-        .contains("Final:"));
+    assert!(
+        fs::read_to_string(workspace.join("profile/CHANGELOG.md"))
+            .unwrap()
+            .contains("Edit:")
+    );
+    assert!(
+        fs::read_to_string(workspace.join("profile/CHANGELOG.md"))
+            .unwrap()
+            .contains("Final:")
+    );
     // Private Zone raw incoming mail sentinels never appear in non-private text.
-    assert_absent(&non_private_text(&workspace), RAW_SENTINELS, "reply workspace");
+    assert_absent(
+        &non_private_text(&workspace),
+        RAW_SENTINELS,
+        "reply workspace",
+    );
 }

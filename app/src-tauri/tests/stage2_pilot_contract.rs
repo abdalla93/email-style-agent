@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pilot::{
-    PilotErrorCode, PilotOutcome, PILOT_DEFAULT_LIMIT, PILOT_TIMEOUT, run_pilot,
+    PILOT_DEFAULT_LIMIT, PILOT_TIMEOUT, PilotErrorCode, PilotOutcome, run_pilot,
 };
 use email_style_agent_lib::pipeline::{
     PipelineMode, PipelinePaths, TEST_TIMEOUT, resolve_pipeline_root,
@@ -122,14 +122,7 @@ fn copy_stage2_fixtures(workspace: &Path) {
     }
 }
 
-fn failure(
-    outcome: PilotOutcome,
-) -> (
-    PilotErrorCode,
-    String,
-    String,
-    String,
-) {
+fn failure(outcome: PilotOutcome) -> (PilotErrorCode, String, String, String) {
     match outcome {
         PilotOutcome::Failure {
             code,
@@ -202,9 +195,12 @@ fn run_pilot_returns_safe_redacted_report_and_zero_hit_audit() {
     };
 
     // Tests are gated and reported.
-    assert_eq!(report.tests.passed >= 50, true);
+    assert!(report.tests.passed >= 50);
     assert_eq!(report.tests.failed, 0);
-    assert_eq!(report.tests.status, email_style_agent_lib::pipeline::TestStatus::Passed);
+    assert_eq!(
+        report.tests.status,
+        email_style_agent_lib::pipeline::TestStatus::Passed
+    );
 
     // Aggregates from the 12 synthetic fixtures (5 kept, 7 dropped, 1 injected).
     assert_eq!(report.limit, Some(50));
@@ -212,7 +208,11 @@ fn run_pilot_returns_safe_redacted_report_and_zero_hit_audit() {
     assert_eq!(report.selected, 12);
     assert_eq!(report.kept, 5);
     assert_eq!(
-        (report.language_counts.en, report.language_counts.ar, report.language_counts.mixed),
+        (
+            report.language_counts.en,
+            report.language_counts.ar,
+            report.language_counts.mixed
+        ),
         (3, 1, 1)
     );
     assert_eq!(report.date_range.from.as_deref(), Some("2026-01-05"));
@@ -260,10 +260,12 @@ fn run_pilot_returns_safe_redacted_report_and_zero_hit_audit() {
     assert!(serialized.contains("<PERSON_"));
     assert!(serialized.contains("<ME>"));
     assert!(serialized.contains("<EMAIL_"));
-    assert!(report
-        .samples
-        .iter()
-        .all(|sample| !sample.body.is_empty() && !sample.id.is_empty()));
+    assert!(
+        report
+            .samples
+            .iter()
+            .all(|sample| !sample.body.is_empty() && !sample.id.is_empty())
+    );
 
     // Artifacts exist in the right zones.
     let private_files = [
@@ -277,13 +279,19 @@ fn run_pilot_returns_safe_redacted_report_and_zero_hit_audit() {
         "data/private/review/side_by_side.html",
     ];
     for relative in private_files {
-        assert!(workspace.join(relative).is_file(), "missing private artifact {relative}");
+        assert!(
+            workspace.join(relative).is_file(),
+            "missing private artifact {relative}"
+        );
     }
     for relative in [
         "data/safe/emails_redacted.jsonl",
         "data/safe/stats/pilot_report.json",
     ] {
-        assert!(workspace.join(relative).is_file(), "missing safe artifact {relative}");
+        assert!(
+            workspace.join(relative).is_file(),
+            "missing safe artifact {relative}"
+        );
     }
 
     // Safe Zone contains no raw values; private review files do (for the user's eyes).
@@ -299,13 +307,12 @@ fn run_pilot_returns_safe_redacted_report_and_zero_hit_audit() {
     assert!(side_by_side.contains("Dear Friend One"));
     assert!(side_by_side.contains("&lt;PERSON_"));
     assert!(side_by_side.contains("SyntheticPass-9988"));
-    let candidates = fs::read_to_string(
-        workspace.join("data/private/review/unredacted_candidates.txt"),
-    )
-    .expect("read candidates");
+    let candidates =
+        fs::read_to_string(workspace.join("data/private/review/unredacted_candidates.txt"))
+            .expect("read candidates");
     assert!(candidates.contains("Tarek"));
-    let names = fs::read_to_string(workspace.join("data/private/maps/names.txt"))
-        .expect("read names.txt");
+    let names =
+        fs::read_to_string(workspace.join("data/private/maps/names.txt")).expect("read names.txt");
     assert!(names.contains("Mira Hanna"));
     let parsed_raw = fs::read_to_string(workspace.join("data/private/parsed_raw.jsonl"))
         .expect("read parsed raw");

@@ -14,22 +14,21 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::composer::ComposerFailure;
 use email_style_agent_lib::credential_store::InMemoryCredentialStore;
+use email_style_agent_lib::email_types::{
+    AVOID_PHRASES_REL, EMAIL_TYPES_STATE_REL, EmailTypesErrorCode, EmailTypesOutcome,
+    EmailTypesSnapshot, SIGNATURE_AR_REL, SIGNATURE_EN_REL, WEIGHTS_REL, get_email_types_snapshot,
+    run_email_types,
+};
+use email_style_agent_lib::index::{
+    BuildIndexOutcome, EmbedderMode, RetrieveOutcome, RetrieveRequest, build_index, retrieve_index,
+};
 use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID};
+use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::provider_profiles::{
     FREE_PROFILE_ID, InMemorySettingsStore, NIM_PROFILE_ID, activate_provider_profile,
 };
 use email_style_agent_lib::provider_routing::RoutedComposer;
-use email_style_agent_lib::email_types::{
-    AVOID_PHRASES_REL, EMAIL_TYPES_STATE_REL, EmailTypesErrorCode, EmailTypesOutcome,
-    EmailTypesSnapshot, SIGNATURE_AR_REL, SIGNATURE_EN_REL, WEIGHTS_REL,
-    get_email_types_snapshot, run_email_types,
-};
 use email_style_agent_lib::reply::canonical_email_type_for_reply;
-use email_style_agent_lib::index::{
-    BuildIndexOutcome, EmbedderMode, RetrieveOutcome, RetrieveRequest, build_index,
-    retrieve_index,
-};
-use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::testing::{FakeComposer, FakeHttpTransport, FakeResponse};
 use serde_json::{Value, json};
 
@@ -343,10 +342,12 @@ fn write_dataset(workspace: &Path, include_mixed: bool) {
     }
     // Arabic acknowledgement: 2 (thin), one contains a seeded avoid opener.
     for index in 0..2 {
-        let phrase = if index == 0 { "أتمنى أن تكون بخير " } else { "" };
-        let body = format!(
-            "{AR_SENTINEL} {phrase}شكرا جزيلا على التوضيح، تم الاستلام بنجاح {index}."
-        );
+        let phrase = if index == 0 {
+            "أتمنى أن تكون بخير "
+        } else {
+            ""
+        };
+        let body = format!("{AR_SENTINEL} {phrase}شكرا جزيلا على التوضيح، تم الاستلام بنجاح {index}.");
         rows.push(make_record(
             &format!("em_ar_ack_{index:02}"),
             "ar",
@@ -422,7 +423,12 @@ fn retrieve(
     }
 }
 
-fn analyzed(outcome: EmailTypesOutcome) -> (email_style_agent_lib::email_types::EmailTypesResult, EmailTypesSnapshot) {
+fn analyzed(
+    outcome: EmailTypesOutcome,
+) -> (
+    email_style_agent_lib::email_types::EmailTypesResult,
+    EmailTypesSnapshot,
+) {
     match outcome {
         EmailTypesOutcome::Analyzed { result, snapshot } => (result, snapshot),
         other => panic!("expected analyzed outcome, got: {other:?}"),
@@ -487,7 +493,8 @@ fn assert_no_private_leaks(workspace: &Path, snapshot: &EmailTypesSnapshot) {
             "Safe Zone artifact leaked private value {sentinel}"
         );
     }
-    for text in [&snapshot_json] {
+    {
+        let text = &snapshot_json;
         assert!(!text.contains('@'), "snapshot contains an address-like @");
     }
 }
@@ -605,7 +612,10 @@ fn end_to_end_types_variations_weights_avoid_signatures_and_index_tags_rebuild()
         assert!(!entry.variations.is_empty(), "{language} variations");
         assert!(entry.variations.len() <= 3);
         let share_sum: f64 = entry.variations.iter().map(|item| item.share).sum();
-        assert!((share_sum - 1.0).abs() < 0.005, "{language} share sum {share_sum}");
+        assert!(
+            (share_sum - 1.0).abs() < 0.005,
+            "{language} share sum {share_sum}"
+        );
         for variation in &entry.variations {
             assert!(!variation.id.is_empty());
             assert!(!variation.name.is_empty());
@@ -663,9 +673,8 @@ fn end_to_end_types_variations_weights_avoid_signatures_and_index_tags_rebuild()
         .expect("scheduling_en.md");
     assert!(sched_md.contains("Thin: yes"));
     assert!(sched_md.contains("7 of 15"));
-    let ack_md =
-        fs::read_to_string(workspace.join("profile/email_types/acknowledgement_ar.md"))
-            .expect("ack.md");
+    let ack_md = fs::read_to_string(workspace.join("profile/email_types/acknowledgement_ar.md"))
+        .expect("ack.md");
     assert!(ack_md.contains("Thin: yes"));
     assert!(ack_md.contains("2 of 10"));
 
@@ -701,36 +710,48 @@ fn end_to_end_types_variations_weights_avoid_signatures_and_index_tags_rebuild()
 
     // Avoid phrases: seeded openers/closers in both languages minus used ones.
     assert_eq!(snapshot.avoid_phrases.path, AVOID_PHRASES_REL);
-    assert!(!snapshot
-        .avoid_phrases
-        .phrases
-        .iter()
-        .any(|phrase| phrase == "I hope this email finds you well"));
-    assert!(!snapshot
-        .avoid_phrases
-        .phrases
-        .iter()
-        .any(|phrase| phrase == "أتمنى أن تكون بخير"));
-    assert!(snapshot
-        .avoid_phrases
-        .phrases
-        .iter()
-        .any(|phrase| phrase == "I hope this message finds you well"));
-    assert!(snapshot
-        .avoid_phrases
-        .phrases
-        .iter()
-        .any(|phrase| phrase == "لا تتردد في التواصل معي"));
-    assert!(snapshot
-        .avoid_phrases
-        .removed
-        .iter()
-        .any(|phrase| phrase == "I hope this email finds you well"));
-    assert!(snapshot
-        .avoid_phrases
-        .removed
-        .iter()
-        .any(|phrase| phrase == "أتمنى أن تكون بخير"));
+    assert!(
+        !snapshot
+            .avoid_phrases
+            .phrases
+            .iter()
+            .any(|phrase| phrase == "I hope this email finds you well")
+    );
+    assert!(
+        !snapshot
+            .avoid_phrases
+            .phrases
+            .iter()
+            .any(|phrase| phrase == "أتمنى أن تكون بخير")
+    );
+    assert!(
+        snapshot
+            .avoid_phrases
+            .phrases
+            .iter()
+            .any(|phrase| phrase == "I hope this message finds you well")
+    );
+    assert!(
+        snapshot
+            .avoid_phrases
+            .phrases
+            .iter()
+            .any(|phrase| phrase == "لا تتردد في التواصل معي")
+    );
+    assert!(
+        snapshot
+            .avoid_phrases
+            .removed
+            .iter()
+            .any(|phrase| phrase == "I hope this email finds you well")
+    );
+    assert!(
+        snapshot
+            .avoid_phrases
+            .removed
+            .iter()
+            .any(|phrase| phrase == "أتمنى أن تكون بخير")
+    );
     let avoid_file = fs::read_to_string(workspace.join(AVOID_PHRASES_REL)).unwrap();
     assert!(avoid_file.contains("I hope this message finds you well"));
     assert!(avoid_file.contains("أتطلع إلى سماع ردكم"));
@@ -762,20 +783,66 @@ fn end_to_end_types_variations_weights_avoid_signatures_and_index_tags_rebuild()
             Some("friendly" | "neutral" | "urgent" | "angry")
         ));
     }
-    assert!(en_payment.iter().any(|item| item.tone.as_deref() == Some("urgent")));
-    assert!(en_payment.iter().any(|item| item.tone.as_deref() == Some("angry")));
-    assert!(en_payment.iter().any(|item| item.tone.as_deref() == Some("friendly")));
-    assert!(en_payment.iter().any(|item| item.tone.as_deref() == Some("neutral")));
-    let en_sched = retrieve(&paths, &workspace, &cache, "en", Some("scheduling"), "meeting");
+    assert!(
+        en_payment
+            .iter()
+            .any(|item| item.tone.as_deref() == Some("urgent"))
+    );
+    assert!(
+        en_payment
+            .iter()
+            .any(|item| item.tone.as_deref() == Some("angry"))
+    );
+    assert!(
+        en_payment
+            .iter()
+            .any(|item| item.tone.as_deref() == Some("friendly"))
+    );
+    assert!(
+        en_payment
+            .iter()
+            .any(|item| item.tone.as_deref() == Some("neutral"))
+    );
+    let en_sched = retrieve(
+        &paths,
+        &workspace,
+        &cache,
+        "en",
+        Some("scheduling"),
+        "meeting",
+    );
     assert_eq!(en_sched.len(), 7);
-    let ar_payment = retrieve(&paths, &workspace, &cache, "ar", Some("payment"), "الفاتورة");
+    let ar_payment = retrieve(
+        &paths,
+        &workspace,
+        &cache,
+        "ar",
+        Some("payment"),
+        "الفاتورة",
+    );
     assert_eq!(ar_payment.len(), 8);
-    assert!(ar_payment
-        .iter()
-        .all(|item| item.id.starts_with("em_ar_pay_") && item.lang == "ar"));
-    let ar_ack = retrieve(&paths, &workspace, &cache, "ar", Some("acknowledgement"), "شكرا");
+    assert!(
+        ar_payment
+            .iter()
+            .all(|item| item.id.starts_with("em_ar_pay_") && item.lang == "ar")
+    );
+    let ar_ack = retrieve(
+        &paths,
+        &workspace,
+        &cache,
+        "ar",
+        Some("acknowledgement"),
+        "شكرا",
+    );
     assert_eq!(ar_ack.len(), 2);
-    let mixed = retrieve(&paths, &workspace, &cache, "mixed", Some("payment"), "invoice");
+    let mixed = retrieve(
+        &paths,
+        &workspace,
+        &cache,
+        "mixed",
+        Some("payment"),
+        "invoice",
+    );
     assert_eq!(mixed.len(), 1);
     assert_eq!(mixed[0].id, "em_mixed_00");
 
@@ -783,12 +850,21 @@ fn end_to_end_types_variations_weights_avoid_signatures_and_index_tags_rebuild()
     build_fake_index(&paths, &workspace, &cache);
     let rebuilt = retrieve(&paths, &workspace, &cache, "en", Some("payment"), "invoice");
     assert_eq!(rebuilt.len(), 8);
-    assert!(rebuilt
-        .iter()
-        .all(|item| item.email_type.as_deref() == Some("payment")
-            && item.recipient_category.as_deref() == Some("client")
-            && item.tone.is_some()));
-    let rebuilt_ar = retrieve(&paths, &workspace, &cache, "ar", Some("acknowledgement"), "شكرا");
+    assert!(
+        rebuilt
+            .iter()
+            .all(|item| item.email_type.as_deref() == Some("payment")
+                && item.recipient_category.as_deref() == Some("client")
+                && item.tone.is_some())
+    );
+    let rebuilt_ar = retrieve(
+        &paths,
+        &workspace,
+        &cache,
+        "ar",
+        Some("acknowledgement"),
+        "شكرا",
+    );
     assert_eq!(rebuilt_ar.len(), 2);
 
     // Snapshot survives reload; no Private Zone values leaked anywhere.
@@ -921,7 +997,10 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
         "Short formal payment note with a direct receipt request."
     );
     let updated_ar = updated_payment.languages.get("ar").unwrap();
-    assert_eq!(updated_ar.when_used, "يستخدم لتأكيد دفع الفواتير مع العملاء.");
+    assert_eq!(
+        updated_ar.when_used,
+        "يستخدم لتأكيد دفع الفواتير مع العملاء."
+    );
     let updated_ar_variation = updated_ar
         .variations
         .iter()
@@ -938,17 +1017,21 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
         updated_scheduling.languages.get("en").unwrap().when_used,
         "Used when agreeing a meeting time."
     );
-    let pay_en_md = fs::read_to_string(workspace.join("profile/email_types/payment_en.md")).unwrap();
+    let pay_en_md =
+        fs::read_to_string(workspace.join("profile/email_types/payment_en.md")).unwrap();
     assert!(pay_en_md.contains("When you use it: Used when settling client invoices."));
     assert!(pay_en_md.contains("Swift invoice confirmation"));
-    let pay_ar_md = fs::read_to_string(workspace.join("profile/email_types/payment_ar.md")).unwrap();
+    let pay_ar_md =
+        fs::read_to_string(workspace.join("profile/email_types/payment_ar.md")).unwrap();
     assert!(pay_ar_md.contains("يستخدم لتأكيد دفع الفواتير مع العملاء."));
     let weights_json: Value =
         serde_json::from_str(&fs::read_to_string(workspace.join(WEIGHTS_REL)).unwrap()).unwrap();
-    assert!(weights_json["types"]["payment"]["en"]["variations"][variation_id.as_str()]["name"]
-        .as_str()
-        .unwrap()
-        .contains("Swift invoice confirmation"));
+    assert!(
+        weights_json["types"]["payment"]["en"]["variations"][variation_id.as_str()]["name"]
+            .as_str()
+            .unwrap()
+            .contains("Swift invoice confirmation")
+    );
     assert_no_private_leaks(&workspace, &snapshot);
 
     // Free-limit / 429 surfaces as a switchable Composer failure instead of
@@ -971,13 +1054,7 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
     let unavailable = FakeComposer::with_responses([Err(ComposerFailure::SpawnFailed(
         "OpenCode spawn failed".to_string(),
     ))]);
-    let (result, snapshot) = analyzed(run_email_types(
-        &unavailable,
-        &paths,
-        &workspace,
-        true,
-        NOW,
-    ));
+    let (result, snapshot) = analyzed(run_email_types(&unavailable, &paths, &workspace, true, NOW));
     assert_eq!(unavailable.call_count(), 1);
     assert_eq!(result.labels_status, "fallback");
     assert_eq!(result.composer_calls, 1);
@@ -991,7 +1068,10 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
         .find(|entry| entry.id == "payment")
         .unwrap();
     let deterministic_en = payment.languages.get("en").unwrap();
-    assert_ne!(deterministic_en.when_used, "Used when settling client invoices.");
+    assert_ne!(
+        deterministic_en.when_used,
+        "Used when settling client invoices."
+    );
     let deterministic_variation = deterministic_en
         .variations
         .iter()
@@ -1007,13 +1087,7 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
     })
     .to_string();
     let bad_labels = FakeComposer::with_responses([stream_reply(&bad_reply)]);
-    let (result, snapshot) = analyzed(run_email_types(
-        &bad_labels,
-        &paths,
-        &workspace,
-        true,
-        NOW,
-    ));
+    let (result, snapshot) = analyzed(run_email_types(&bad_labels, &paths, &workspace, true, NOW));
     assert_eq!(result.labels_status, "fallback");
     assert_eq!(snapshot.composer_labels.status, "fallback");
     assert!(result.composer_note.is_some());
@@ -1025,7 +1099,10 @@ fn composer_labeling_is_optional_validated_and_falls_back_cleanly() {
         .languages
         .get("en")
         .unwrap();
-    assert_ne!(deterministic.when_used, "Used when settling client invoices.");
+    assert_ne!(
+        deterministic.when_used,
+        "Used when settling client invoices."
+    );
 }
 
 #[test]
@@ -1067,7 +1144,7 @@ fn signature_fallback_redacts_private_signature_lines_locally() {
         "{\"schema\":1,\"placeholders\":{}}\n",
     )
     .expect("map");
-    let rows = vec![
+    let rows = [
         make_record(
             "em_learn_1",
             "en",
@@ -1163,10 +1240,7 @@ fn email_types_composer_labeling_routes_real_calls_by_active_provider_profile() 
         status: 200,
         body: nim_body,
     })]);
-    let free = FakeComposer::with_responses([
-        stream_reply("{}"),
-        stream_reply("{}"),
-    ]);
+    let free = FakeComposer::with_responses([stream_reply("{}"), stream_reply("{}")]);
     let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
 
     assert!(matches!(
@@ -1185,10 +1259,15 @@ fn email_types_composer_labeling_routes_real_calls_by_active_provider_profile() 
     assert_eq!(http.call_count(), 1);
     let request = &http.requests()[0];
     assert_eq!(request.url, NIM_ENDPOINT_URL);
-    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    assert_eq!(
+        request.header("Authorization"),
+        Some(format!("Bearer {key}").as_str())
+    );
     let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
     assert_eq!(body["model"], NIM_MODEL_ID);
-    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    let prompt = body["messages"][1]["content"]
+        .as_str()
+        .expect("user prompt");
     assert!(prompt.contains("Email type and variation labels"));
     assert!(!request.body.contains(key));
 
@@ -1208,13 +1287,7 @@ fn error_states_corrupt_state_and_empty_snapshot_are_clear() {
     let composer = FakeComposer::new();
 
     // Missing workspace.
-    let missing = run_email_types(
-        &composer,
-        &paths,
-        &harness.root.join("missing"),
-        false,
-        NOW,
-    );
+    let missing = run_email_types(&composer, &paths, &harness.root.join("missing"), false, NOW);
     assert_eq!(failure_code(missing), EmailTypesErrorCode::WorkspaceMissing);
 
     // Empty workspace -> no_emails.

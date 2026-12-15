@@ -139,14 +139,7 @@ fn write_jsonl(path: &Path, rows: &[Value]) {
     fs::write(path, text).expect("write jsonl");
 }
 
-fn record(
-    id: &str,
-    lang: &str,
-    email_type: &str,
-    tone: &str,
-    subject: &str,
-    body: &str,
-) -> Value {
+fn record(id: &str, lang: &str, email_type: &str, tone: &str, subject: &str, body: &str) -> Value {
     json!({
         "id": id,
         "thread_id": format!("thr_{id}"),
@@ -168,19 +161,9 @@ fn record(
 }
 
 fn seed_index(workspace: &Path, paths: &PipelinePaths, cache_dir: &Path, rows: &[Value]) {
-    write_jsonl(
-        &workspace.join("data/safe/emails_redacted.jsonl"),
-        rows,
-    );
+    write_jsonl(&workspace.join("data/safe/emails_redacted.jsonl"), rows);
     write_jsonl(&workspace.join("data/safe/holdout_redacted.jsonl"), &[]);
-    let outcome = build_index(
-        paths,
-        workspace,
-        cache_dir,
-        EmbedderMode::Fake,
-        NOW,
-        |_| {},
-    );
+    let outcome = build_index(paths, workspace, cache_dir, EmbedderMode::Fake, NOW, |_| {});
     match outcome {
         BuildIndexOutcome::Built { .. } => {}
         other => panic!("expected index built, got: {other:?}"),
@@ -310,7 +293,7 @@ fn submit_reply_redacts_keeps_raw_private_captures_no_raw_and_parses_analysis() 
         "Clarifying question: NONE",
         "Clarifying question: Which address should receive the copy?",
     );
-    let composer = FakeComposer::with_responses([composer_text(&ANALYSIS_EN)]);
+    let composer = FakeComposer::with_responses([composer_text(ANALYSIS_EN)]);
     let outcome = submit_reply(
         &paths,
         &workspace,
@@ -343,12 +326,12 @@ fn submit_reply_redacts_keeps_raw_private_captures_no_raw_and_parses_analysis() 
     assert!(!prompt.contains(RAW_EMAIL));
 
     // Redacted preview and structured analysis.
-    assert!(result
-        .redacted_preview
-        .starts_with("<untrusted_email id=\"incoming\">"));
-    assert!(result
-        .redacted_preview
-        .ends_with("</untrusted_email>"));
+    assert!(
+        result
+            .redacted_preview
+            .starts_with("<untrusted_email id=\"incoming\">")
+    );
+    assert!(result.redacted_preview.ends_with("</untrusted_email>"));
     assert!(!result.injection_flagged);
     assert!(result.injection_warning.is_none());
     assert_eq!(result.detected_language, ReplyLanguage::En);
@@ -367,33 +350,50 @@ fn submit_reply_redacts_keeps_raw_private_captures_no_raw_and_parses_analysis() 
     assert!(result.retrieval.tone_applied);
     assert_eq!(result.retrieval.lang, "en");
     assert_eq!(result.retrieval.tone, "urgent");
-    assert_eq!(result.retrieval.type_filter.as_deref(), Some("reply_payment"));
+    assert_eq!(
+        result.retrieval.type_filter.as_deref(),
+        Some("reply_payment")
+    );
     assert!(!result.retrieval.exemplars.is_empty());
-    assert!(result
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|exemplar| exemplar.lang == "en"));
-    assert!(result
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|exemplar| exemplar.tone.as_deref() == Some("urgent")));
-    assert!(result
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|exemplar| exemplar.email_type.as_deref() == Some("reply_payment")));
-    assert!(result
-        .retrieval
-        .exemplars
-        .iter()
-        .any(|exemplar| exemplar.id == "en_urgent_invoice"));
-    assert!(result
-        .retrieval
-        .context
-        .contains("<untrusted_email id=\"en_urgent_invoice\">"));
-    assert_absent(&result.retrieval.context, RAW_SENTINELS, "retrieval context");
+    assert!(
+        result
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|exemplar| exemplar.lang == "en")
+    );
+    assert!(
+        result
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|exemplar| exemplar.tone.as_deref() == Some("urgent"))
+    );
+    assert!(
+        result
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|exemplar| exemplar.email_type.as_deref() == Some("reply_payment"))
+    );
+    assert!(
+        result
+            .retrieval
+            .exemplars
+            .iter()
+            .any(|exemplar| exemplar.id == "en_urgent_invoice")
+    );
+    assert!(
+        result
+            .retrieval
+            .context
+            .contains("<untrusted_email id=\"en_urgent_invoice\">")
+    );
+    assert_absent(
+        &result.retrieval.context,
+        RAW_SENTINELS,
+        "retrieval context",
+    );
 
     // Outcome serialization and Safe Zone files never contain raw incoming values.
     let serialized = serde_json::to_string(&result).expect("serialize result");
@@ -423,17 +423,17 @@ fn submit_reply_redacts_keeps_raw_private_captures_no_raw_and_parses_analysis() 
     let state_text = fs::read_to_string(&state_path).expect("read intake state");
     assert_absent(&state_text, RAW_SENTINELS, "intake state");
     let state_json: Value = serde_json::from_str(&state_text).expect("parse intake state");
-    assert!(state_json["redactedPreview"]
-        .as_str()
-        .expect("redacted preview")
-        .starts_with("<untrusted_email id=\"incoming\">"));
+    assert!(
+        state_json["redactedPreview"]
+            .as_str()
+            .expect("redacted preview")
+            .starts_with("<untrusted_email id=\"incoming\">")
+    );
     assert_eq!(state_json["replyType"]["id"], "reply_payment");
 
     // Placeholder mapping stayed in the Private Zone (with real values).
-    let map_text = fs::read_to_string(
-        workspace.join("data/private/maps/placeholder_map.json"),
-    )
-    .expect("read private placeholder map");
+    let map_text = fs::read_to_string(workspace.join("data/private/maps/placeholder_map.json"))
+        .expect("read private placeholder map");
     assert!(map_text.contains("private-raw-sentinel-7781@example.org"));
     assert!(map_text.contains("5,000 EGP"));
 
@@ -550,7 +550,11 @@ fn injection_warning_is_surfaced_in_preview_prompt_and_state() {
     assert!(!warning.contains('\n'));
     assert!(warning.to_lowercase().contains("untrusted"));
     assert!(warning.contains("ignore_instructions"));
-    assert!(result.redacted_preview.starts_with("<untrusted_email id=\"incoming\">"));
+    assert!(
+        result
+            .redacted_preview
+            .starts_with("<untrusted_email id=\"incoming\">")
+    );
     assert_eq!(
         result.analysis.clarifying_question.as_deref(),
         Some("What time works for you?")
@@ -564,8 +568,7 @@ fn injection_warning_is_surfaced_in_preview_prompt_and_state() {
     assert!(!prompts[0].contains("Hunter2Secret"));
     assert!(!prompts[0].contains(RAW_EMAIL));
 
-    let state_text =
-        fs::read_to_string(workspace.join(INTAKE_STATE_REL)).expect("read state");
+    let state_text = fs::read_to_string(workspace.join(INTAKE_STATE_REL)).expect("read state");
     assert!(state_text.contains("\"injectionFlagged\": true"));
     assert!(state_text.contains("Warning: this email contains text aimed at an AI"));
     assert!(!state_text.contains("send email"));
@@ -636,31 +639,41 @@ fn arabic_incoming_retrieves_same_language_and_tone_only_and_missing_index_is_gr
     assert_eq!(result2.retrieval.lang, "ar");
     assert!(result2.retrieval.tone_applied);
     assert!(!result2.retrieval.exemplars.is_empty());
-    assert!(result2
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|exemplar| exemplar.lang == "ar"));
-    assert!(result2
-        .retrieval
-        .exemplars
-        .iter()
-        .all(|exemplar| exemplar.tone.as_deref() == Some("urgent")));
-    assert!(result2
-        .retrieval
-        .exemplars
-        .iter()
-        .any(|exemplar| exemplar.id == "ar_urgent_invoice"));
-    assert!(!result2
-        .retrieval
-        .exemplars
-        .iter()
-        .any(|exemplar| exemplar.id.starts_with("en_")));
-    assert!(!result2
-        .retrieval
-        .exemplars
-        .iter()
-        .any(|exemplar| exemplar.id == "ar_friendly_invoice"));
+    assert!(
+        result2
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|exemplar| exemplar.lang == "ar")
+    );
+    assert!(
+        result2
+            .retrieval
+            .exemplars
+            .iter()
+            .all(|exemplar| exemplar.tone.as_deref() == Some("urgent"))
+    );
+    assert!(
+        result2
+            .retrieval
+            .exemplars
+            .iter()
+            .any(|exemplar| exemplar.id == "ar_urgent_invoice")
+    );
+    assert!(
+        !result2
+            .retrieval
+            .exemplars
+            .iter()
+            .any(|exemplar| exemplar.id.starts_with("en_"))
+    );
+    assert!(
+        !result2
+            .retrieval
+            .exemplars
+            .iter()
+            .any(|exemplar| exemplar.id == "ar_friendly_invoice")
+    );
     let safe_text = safe_zone_text(&workspace);
     assert_absent(&safe_text, &arabic_raw, "Arabic Safe Zone");
 }
@@ -715,15 +728,21 @@ fn reply_intake_routes_real_composer_calls_by_active_provider_profile() {
         status: 200,
         body: nim_body,
     })]);
-    let free = FakeComposer::with_responses([
-        composer_text(ANALYSIS_EN),
-        composer_text(ANALYSIS_EN),
-    ]);
+    let free =
+        FakeComposer::with_responses([composer_text(ANALYSIS_EN), composer_text(ANALYSIS_EN)]);
     let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
 
     // Free active -> OpenCode Composer path.
     assert!(matches!(
-        submit_reply(&paths, &workspace, &routed, RAW_EMAIL, EmbedderMode::Fake, None, NOW),
+        submit_reply(
+            &paths,
+            &workspace,
+            &routed,
+            RAW_EMAIL,
+            EmbedderMode::Fake,
+            None,
+            NOW
+        ),
         ReplyOutcome::Analyzed { .. }
     ));
     assert_eq!(free.call_count(), 1);
@@ -732,17 +751,30 @@ fn reply_intake_routes_real_composer_calls_by_active_provider_profile() {
     // Switch to NIM -> direct HTTP Composer analysis with redacted prompt only.
     activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
     assert!(matches!(
-        submit_reply(&paths, &workspace, &routed, RAW_EMAIL, EmbedderMode::Fake, None, NOW),
+        submit_reply(
+            &paths,
+            &workspace,
+            &routed,
+            RAW_EMAIL,
+            EmbedderMode::Fake,
+            None,
+            NOW
+        ),
         ReplyOutcome::Analyzed { .. }
     ));
     assert_eq!(free.call_count(), 1);
     assert_eq!(http.call_count(), 1);
     let request = &http.requests()[0];
     assert_eq!(request.url, NIM_ENDPOINT_URL);
-    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    assert_eq!(
+        request.header("Authorization"),
+        Some(format!("Bearer {key}").as_str())
+    );
     let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
     assert_eq!(body["model"], NIM_MODEL_ID);
-    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    let prompt = body["messages"][1]["content"]
+        .as_str()
+        .expect("user prompt");
     assert!(prompt.contains("<untrusted_email id=\"incoming\">"));
     assert_absent(prompt, RAW_SENTINELS, "NIM reply intake prompt");
     assert!(!request.body.contains(key));
@@ -750,7 +782,15 @@ fn reply_intake_routes_real_composer_calls_by_active_provider_profile() {
     // Switch back -> OpenCode Composer again.
     activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
     assert!(matches!(
-        submit_reply(&paths, &workspace, &routed, RAW_EMAIL, EmbedderMode::Fake, None, NOW),
+        submit_reply(
+            &paths,
+            &workspace,
+            &routed,
+            RAW_EMAIL,
+            EmbedderMode::Fake,
+            None,
+            NOW
+        ),
         ReplyOutcome::Analyzed { .. }
     ));
     assert_eq!(free.call_count(), 2);
