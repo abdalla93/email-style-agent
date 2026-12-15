@@ -216,6 +216,7 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
         "scripts/build_index.py",
         "scripts/retrieve.py",
         "scripts/stats.py",
+        "scripts/redact_incoming.py",
         "scripts/embedding_smoke.py",
     ] {
         fs::write(temp_root.join(relative), "# placeholder for gate test\n").expect("write stub");

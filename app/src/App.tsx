@@ -9,6 +9,7 @@ import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
 import RedactionReview from "./RedactionReview";
+import ReplyScreen from "./ReplyScreen";
 import { useProviderProfiles } from "./useProviderProfiles";
 import type { FreeModelProfile, FreeModelTestOutcome, SetupSnapshot } from "./types";
 import WorkspaceSetup from "./WorkspaceSetup";
@@ -16,7 +17,7 @@ import { WorkspaceStatus } from "./WorkspaceStatus";
 import { tauriWorkspaceApi } from "./workspaceApi";
 import "./App.css";
 
-const UPCOMING_SECTIONS = ["Draft", "Reply", "Dashboard"];
+const UPCOMING_SECTIONS = ["Draft", "Dashboard"];
 
 function formatCost(costUsd: number): string {
   if (costUsd === 0) {
@@ -157,7 +158,7 @@ function App() {
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
   const [section, setSection] = useState<
-    "settings" | "sources" | "pilot" | "review" | "index" | "analysis" | "diagnostics"
+    "settings" | "sources" | "pilot" | "review" | "index" | "analysis" | "reply" | "diagnostics"
   >("settings");
 
   useEffect(() => {
@@ -306,6 +307,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "reply" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "reply" ? "page" : undefined}
+                onClick={() => setSection("reply")}
+              >
+                Reply
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "settings" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "settings" ? "page" : undefined}
@@ -397,6 +410,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Analyze</h2>
                 <p>Finish Workspace setup before running analysis.</p>
+              </div>
+            </section>
+          )
+        ) : section === "reply" ? (
+          workspace?.setupComplete ? (
+            <ReplyScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="reply-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Reply</h2>
+                <p>Finish Workspace setup before using Reply.</p>
               </div>
             </section>
           )

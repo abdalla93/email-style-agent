@@ -27,6 +27,8 @@ pipeline/
 │   ├── build_index.py        # Stage 3: Safe Zone -> data/safe/index.sqlite (FTS5 + embeddings)
 │   ├── retrieve.py           # Stage 3: hybrid retrieval, filters, RRF, cap, budget, <untrusted_email>
 │   ├── stats.py              # Stage 4: deterministic aggregates, Arabic script habits, thin flags, stratified samples
+
+│   ├── redact_incoming.py    # Stage 7: Private Zone inbox -> sanitize, injection-scan, redact, audit, wrapped preview
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
 │   ├── vendor_python.py      # fetch/extract CPython 3.13.17 embeddable + enable site-packages
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
@@ -45,6 +47,8 @@ pipeline/
 │   ├── test_full_run.py           # full run/holdout determinism/name-add re-run/no-leak tests
 │   ├── test_hybrid_index.py       # Arabic normalization, RRF math, filters, cap, budget, wrapping, fake embedder
 │   ├── test_stats.py              # Stage 4 aggregates, Arabic habits, thin noise, seeded stratified sampling
+
+│   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
 └── vendor/                   # gitignored build output
     └── python/               # python.exe, python313._pth, Lib/site-packages
@@ -101,7 +105,7 @@ The runner prints only safe per-test ids/statuses and a final machine-readable
 line:
 
 ```
-PIPELINE_RESULT {"failed": 0, "passed": 96, "schema": 1, "skipped": 0, "tests": [...], "total": 96}
+PIPELINE_RESULT {"failed": 0, "passed": 107, "schema": 1, "skipped": 0, "tests": [...], "total": 107}
 ```
 
 Exit code is 0 only when at least one test ran and none failed. Failure
@@ -327,8 +331,9 @@ pipeline\vendor\python\python.exe pipeline\scripts\retrieve.py `
   BM25 only (`vectorUsed: false`). An undecided Workspace also builds
   keyword-only and downloads nothing.
 - **Retrieval pipeline:** hard `lang` filter (`en|ar|mixed`) plus optional
-  `type` (`"type"` column) and `recipient` (`recipient_alias` OR
-  `recipient_category`) filters; holdout rows are **always** excluded
+  `type` (`"type"` column), `recipient` (`recipient_alias` OR
+  `recipient_category`), and `tone` (`tone` column, used by Reply intake)
+  filters; holdout rows are **always** excluded
   (`is_holdout = 0`, `--exclude-holdout` accepted); BM25 and vector ranked id
   lists are fused with Reciprocal Rank Fusion `k = 60` (`sum 1/(60+rank)`,
   tie-break by id); fused score is multiplied by recency weight
@@ -357,12 +362,12 @@ pipeline\vendor\python\python.exe pipeline\scripts\retrieve.py `
   loaded and scored top-1 5/6 (accuracy 0.8333, MRR 0.9167; one English
   meeting query ranked the Arabic meeting email first). Both weights are in
   the external cache; nothing model-related is committed.
-- **Tests:** `tests/test_hybrid_index.py` adds 25 deterministic tests (88
-  pipeline tests total) covering Arabic normalization and FTS matching, RRF
-  math, recency half-life, token estimate/wrapper, catalog facts, fake
-  embedder determinism, model-prepare fallback/error codes with mocked
+- **Tests:** `tests/test_hybrid_index.py` adds 26 deterministic tests (99
+  pipeline tests total with Stage 7) covering Arabic normalization and FTS
+  matching, RRF math, recency half-life, token estimate/wrapper, catalog facts,
+  fake embedder determinism, model-prepare fallback/error codes with mocked
   loaders, index schema/metadata/embeddings/Safe-Zone-only build, holdout
-  exclusion, hard language/type/recipient filters, vector fusion/rank
+  exclusion, hard language/type/recipient/tone filters, vector fusion/rank
   reporting, source weight reordering, approved_draft 40% cap, token budget,
   `<untrusted_email>` wrapping, CLI determinism, and safe error output.
 
@@ -410,12 +415,46 @@ pipeline\vendor\python\python.exe pipeline\scripts\stats.py `
 - **Outputs:** `data/safe/stats/stats.json` holds aggregates plus sample metadata/paths;
   samples live under `data/safe/samples/` (scanned by the redaction audit). The script
   prints one safe JSON payload via `safe_print.run_safely`.
-- **Tests:** `tests/test_stats.py` adds 8 synthetic-fixture tests (96 pipeline tests
-  total) covering known English aggregates/percentiles/questions/emoji/recency/noise,
+- **Tests:** `tests/test_stats.py` adds 8 synthetic-fixture tests (107 pipeline tests
+  total with ticket 17) covering known English aggregates/percentiles/questions/emoji/recency/noise,
   Arabic digit/punctuation/honorific/tashkeel/tatweel/Arabizi/code-switching habits,
   thin thresholds at 39/40/149/150, seeded stratified sampling determinism/coverage/
   language separation/quick provisional mode, aggregate-only/no-private-leak checks, and
   safe error output.
+
+## Stage 7 reply intake redaction (ticket 17)
+
+- **`redact_incoming.py`** reads the incoming email saved by the App at
+  `data/private/inbox/incoming.txt` (Private Zone). If the file is a raw
+  MIME `.eml` (header block + blank line), it extracts the header-decoded
+  Subject and the visible plain/HTML body through the shared `parse.py`
+  helpers; otherwise it decodes text/HTML, strips invisible/bidi smuggling
+  characters, and renders only visible HTML. It injection-scans the sanitized
+  text (`injection_scan.py`), redacts locally with the shared `redact.py`
+  context/registry (same Private Zone placeholder map, numbered placeholders
+  reused across runs; unknown-name candidates go to
+  `data/private/review/incoming_candidates.txt`), and audits the redacted
+  preview against private names/patterns before returning anything. A
+  non-zero audit blocks the preview with `audit_hits` (counts only).
+- **Output:** one safe JSON line via `safe_print.run_safely` with `status`
+  (`ok` / `empty` / `error`), `redacted`, `wrapped`
+  (`<untrusted_email id="incoming">…</untrusted_email>`), `injectionFlagged`,
+  `injectionRules` (rule names only), one-line `injectionWarning`,
+  deterministic `language`, `lengthWords`, placeholder counts, audit counts,
+  and private paths. Missing/empty/whitespace-only input returns `status:
+  "empty"` with a message telling the user to save the email in the inbox.
+  Raw incoming text is never printed, logged, or written to `data/safe/`.
+- **Tone retrieval:** `retrieve.py --tone <tone>` adds an optional hard tone
+  filter alongside `--lang`, `--type`, and `--recipient`.
+- **Tests:** `tests/test_reply_intake.py` adds 10 synthetic tests (107 pipeline tests
+  total with ticket 10) covering
+  empty/missing/whitespace input, English secrets/amounts/dates/names/IBAN/ID
+  redaction with Private Zone-only mappings, stable placeholder reuse, Arabic
+  Outlook-style blocks + mixed RTL/LTR, visible-only HTML, MIME `.eml`
+  body/subject extraction with hidden-HTML drop, English/Arabic injection
+  one-line warnings, HTML hidden injection drop, residual audit gating,
+  missing workspace/unknown-argument safe failures, and no raw leak to
+  stdout/stderr or Safe Zone files.
 
 ## No-leak contract
 

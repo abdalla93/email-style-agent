@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -8,10 +8,12 @@ parse/redaction pilot with a "Run pilot" action and safe pilot report, the nativ
 review + Checkpoint 1 approval/full run (side-by-side viewer, unknown-name candidates with
 add-name re-run, approval gate, seeded ~10% thread holdout), the Stage 3 hybrid index
 screen with explicit embedding-model approval, index build progress/result, and a retrieval
-test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context), and the
-Stage 4 Analyze screen with deterministic stats dashboards (incl. Arabic script habits),
-thin-data warnings, a full/quick analysis action, and separate English/Arabic Style Profile
-viewers. Settings shows
+test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context), plus the
+Reply intake screen (paste/import/drop, local redaction to Private Zone inbox + redacted
+preview, injection warning, Composer analysis fields, optional clarifying question, reply type
+and tone-filtered exemplars), and the Stage 4 Analyze screen with deterministic stats dashboards
+(incl. Arabic script habits), thin-data warnings, a full/quick analysis action, and separate
+English/Arabic Style Profile viewers. Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -53,10 +55,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (89 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Analyze)
+npm test                    # frontend Vitest UI tests (95 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (12 unit + 84 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, and Stage 4 stats/Style Profiles)
+cargo test                  # headless core/workflow-contract tests (16 unit + 90 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, and Stage 4 stats/Style Profiles)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -614,10 +616,57 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   full run, quick/seed provisional run, dashboard details/noise warnings/Arabic habits,
   too-thin defaults/feedback path, failure/request errors, load-error retry, running
   disabled state, and sidebar navigation.
-- **Verification:** pipeline tests 96 total (8 new), Rust 12 unit + 84 contract tests (5
-  new), Vitest 89 tests (8 new), and `npm run build` pass. A live desktop click-through and
-  live Composer Style Profile generation were not performed in this session; the workflow
-  seam, embedded interpreter, and UI are covered by tests with FakeComposer.
+- **Verification:** pipeline tests 107 total after merging ticket 17 (8 new for ticket 10),
+  Rust 16 unit + 90 contract tests (5 new), Vitest 95 tests (8 new), and `npm run build`
+  pass. A live desktop click-through and live Composer Style Profile generation were not
+  performed in this session; the workflow seam, embedded interpreter, and UI are covered by
+  tests with FakeComposer.
+
+## Reply intake and analysis (ticket 17)
+
+- **Pipeline script:** `pipeline/scripts/redact_incoming.py` reads
+  `data/private/inbox/incoming.txt` (Private Zone), sanitizes (shared
+  `parse.py` decoding/invisible-bidi stripping/visible HTML/`.eml` body
+  extraction), injection-scans, redacts through the shared `redact.py`
+  context/registry so placeholders stay consistent with the Private Zone
+  `data/private/maps/placeholder_map.json`, audits the preview (non-zero hits
+  blocks output with `audit_hits`), and prints one safe JSON line with only the
+  redacted `<untrusted_email id="incoming">`-wrapped preview, a one-line
+  injection warning when flagged, and aggregate counts/paths. Raw incoming text
+  is never printed or stored in the Safe Zone.
+- **Rust workflow seam (`src-tauri/src/reply.rs`):** `submit_reply` handles
+  empty/whitespace input with zero Composer calls and leaves the inbox
+  untouched. Otherwise it writes raw text ONLY to
+  `data/private/inbox/incoming.txt`, runs `redact_incoming.py`, builds the
+  writer-only analysis prompt from the redacted wrapped preview only, calls the
+  Composer (FakeComposer in tests), parses the returned 2-3 line analysis into
+  sender category, language, tone (`friendly|neutral|angry|urgent`), every
+  question/request, every deadline, and an optional single clarifying question
+  (only when present; `NONE` variants are skipped), classifies the reply type
+  deterministically, retrieves same-language exemplars using the incoming tone
+  and reply type via `retrieve.py` (fake embedder in tests; missing index is
+  handled gracefully as `no_index` and never mixes languages), and persists
+  only redacted intake state at `data/safe/reply/intake.json` for ticket 18.
+  Thin Tauri commands `submit_reply` and `get_reply_intake` wrap the workflow;
+  `pipeline::verify_bundle` also requires `scripts/redact_incoming.py`.
+- **UI:** new `src/ReplyScreen.tsx` (with `src/replyApi.ts`,
+  `src/incomingFile.ts`, `src/reply.css`) adds the sidebar Reply entry via
+  minimal additive edits to `src/App.tsx` and `src/types.ts`: paste textarea,
+  drop zone, `.txt`/`.eml` file import behind the testable `IncomingFileAdapter`,
+  loading/empty/error states, redacted preview with injection warning, analysis
+  card fields with clarifying question when present, reply type and exemplar
+  cards, and missing-index notice.
+- **Tests:** Python `pipeline/tests/test_reply_intake.py` (10 synthetic tests;
+  107 pipeline tests total after merging ticket 10), Rust `src-tauri/tests/reply_intake_contract.rs`
+  (6 workflow-seam contract tests using temp Workspaces, the real embedded
+  interpreter, FakeComposer, and fake embedder mode: captured prompts contain
+  no raw sentinels, empty input makes zero Composer calls, analysis fields and
+  clarifying-question rule parsed, reply type/tone/language retrieval never
+  mixes languages, missing index graceful, errors clear), and Vitest
+  `src/ReplyScreen.test.tsx` (6 UI tests: loading/preview/warning/analysis/
+  clarifying/exemplars, clear analysis + no-index, empty/server-empty,
+  failure/request errors, file import/drop adapter errors, mount loading/load
+  error/sidebar navigation; 95 UI tests total after merging ticket 10).
 
 ## Notes
 
