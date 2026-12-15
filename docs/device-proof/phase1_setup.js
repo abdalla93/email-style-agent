@@ -1,0 +1,31 @@
+const out = {};
+await __ui.waitFor(() => __ui.byTest('workspace-setup') || __ui.q('.app-shell'), 20000, 'app shell or setup');
+out.initialUrl = location.href;
+out.initialTitle = document.title;
+if (__ui.byTest('workspace-setup')) {
+  out.detectedOs = __ui.text('[data-testid="detected-os"]');
+  out.setupShell = (document.body.innerText || '').slice(0, 400);
+  __ui.setSel('#workspace-location', 'H:\\work\\email-target\\device-proof-21\\Workspace');
+  __ui.clickText('Continue');
+  await __ui.waitFor(() => __ui.q('#display-name-latin'), 10000, 'names step');
+  __ui.setSel('#display-name-latin', 'Mira Hanna');
+  __ui.setSel('#display-name-arabic', 'ميرا حنا');
+  __ui.clickText('Continue');
+  await __ui.waitFor(() => __ui.q('#sending-address-0'), 10000, 'addresses step');
+  __ui.setSel('#sending-address-0', 'mira@example.com');
+  __ui.clickText('Add another address');
+  await __ui.waitFor(() => __ui.q('#sending-address-1'), 10000, 'second address input');
+  __ui.setSel('#sending-address-1', 'mira.ar@example.org');
+  __ui.clickText('Continue');
+  await __ui.waitFor(() => __ui.byTest('review-path'), 10000, 'review step');
+  out.reviewPath = __ui.text('[data-testid="review-path"]');
+  __ui.clickText('Create Workspace');
+  await __ui.waitTest('setup-complete', 30000);
+  out.completePath = __ui.text('[data-testid="complete-path"]');
+  out.completeText = __ui.text('[data-testid="setup-complete"]');
+  __ui.clickText('Open Workspace');
+  await __ui.waitFor(() => __ui.q('nav'), 15000, 'main shell nav');
+}
+out.nav = __ui.qa('nav button').map((b) => b.innerText.trim());
+out.profileHeading = __ui.qa('h2').map((h) => h.innerText.trim()).slice(0, 5);
+return out;

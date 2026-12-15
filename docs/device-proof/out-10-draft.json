@@ -1,0 +1,38 @@
+{
+  "problem": null,
+  "aliases": [
+    "manager",
+    "colleague",
+    "client",
+    "vendor",
+    "friend",
+    "official",
+    "unknown",
+    "rcpt_4cszqh47sl",
+    "rcpt_7q5p3pp6p3",
+    "rcpt_bq7g6efggk",
+    "rcpt_er5y7fejqs",
+    "rcpt_o5dq4vvpnb",
+    "rcpt_vsh2fpnuwc"
+  ],
+  "selectedRecipient": "rcpt_4cszqh47sl",
+  "suggestionText": "Previous with this recipient: 2026-07-29 relative_dates (╪ú┘é╪»╪▒ ┘à╪│╪º╪╣╪»╪¬┘â┘à ┘ê╪│╪ú╪▒╪º╪¼╪╣┘ç╪º <RELATIVE_DATE> ┘à╪╣ ╪º┘ä┘ü╪▒┘è┘é); 2026-06-24 availability (┘â┘à╪º ╪ú╪▒╪¼┘ê ╪¬╪ú┘â┘è╪» ┘é╪º╪ª┘à╪⌐ ╪º┘ä╪¡╪╢┘ê╪▒ ╪º┘ä┘å┘ç╪º╪ª┘è╪⌐ ┘ä┘ä╪º╪¼╪¬┘à╪º╪╣); 2026-04-15 availability (╪ú┘å╪º ┘à╪¬╪º╪¡ ┘è┘ê┘à ╪º┘ä╪½┘ä╪º╪½╪º╪í ╪╡╪¿╪º╪¡╪º┘ï ╪ú┘ê ╪º┘ä╪ú╪▒╪¿╪╣╪º╪í ╪¿╪╣╪» ╪º┘ä╪╕┘ç╪▒╪î ┘è╪▒╪¼┘ë ┘à╪┤╪º╪▒┘â╪⌐ ╪º┘ä┘ê┘é╪¬ ╪º┘ä┘à┘å╪º╪│╪¿ ┘ä┘â┘à); 2026-03-11 availability (┘è╪▒╪¼┘ë ╪¬╪ú┘â┘è╪» ┘à┘ê╪╣╪» ╪º┘ä╪¬╪¡┘ê┘è┘ä ┘ê╪Ñ╪▒╪│╪º┘ä ╪Ñ┘è╪╡╪º┘ä ╪º┘ä╪»┘ü╪╣ ╪¿╪╣╪» ╪Ñ╪¬┘à╪º┘à ╪º┘ä╪╣┘à┘ä┘è╪⌐); 2025-12-31 contacts (The team will work remotely on <PERSON_14> and the main line will remain open as usual)\n\nPayment terms\n\nSelect all that apply\n\nCould you confirm the payment schedule and let me know when the transfer will be sent\nLOW ┬╖ Used 2├ù ┬╖ Last used 2025-03-05 12:00:00 ┬╖ from other recipients ┬╖ client, unknown ┬╖ may be outdated\nLOW\nfrom other recipients\nmay be outdated\nI have marked the invoice as settled and attached the receipt for your records\nLOW ┬╖ Used 1├ù ┬╖ Last used 2025-02-19 10:00:00 ┬╖ same recipient ┬╖ client ┬╖ may be outdated\nLOW\nmay be outdated\nPlease keep a copy for your billing team and let me know if you need anything else for the audit\nLOW ┬╖ Used 1├ù ┬╖ Last used 2025-02-19 10:00:00 ┬╖ same recipient ┬╖ client ┬╖ may be outdated\nLOW\nmay be outdated\nLet me know if you need a receipt or a copy of the bank transfer details\nLOW ┬╖ Used 1├ù ┬╖ Last used 2025-01-15 10:00:00 ┬╖ same recipient ┬╖ client ┬╖ may be outdated\nLOW\nmay be outdated\nCustom answer\nStandard commitments\n\nSelect all that apply\n\nOnce I receive the file I will share it with the team and we can approve the plan together\nLOW ┬╖ Used",
+  "suggestionError": null,
+  "draftId": null,
+  "errorCode": "composer_limit",
+  "errorText": "DRAFT FAILED\n\nFree usage limit reached\n\nOpenCode's free model usage limit was reached while drafting Options.\n\nSWITCH PROFILE\n\nSwitch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.\n\nSwitch to NVIDIA NIM fallback",
+  "invalidText": null,
+  "requestError": null,
+  "metaType": null,
+  "metaLanguage": null,
+  "metaRecipient": null,
+  "metaContextMode": null,
+  "requestContext": null,
+  "options": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "detailText": null
+}

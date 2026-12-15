@@ -1,0 +1,6 @@
+{
+  "cacheDir": "H:\\work\\email-target\\model-cache-v1-proof",
+  "primaryModel": "Preferred: multilingual-e5-small (int8 ONNX, custom)\nModel name\nintfloat/multilingual-e5-small\nDownload size\n112.8 MiB weights ┬╖ 129.1 MiB total (118,308,185 bytes weights)\nLicense\nMIT ┬╖ intfloat/multilingual-e5-small (MIT); int8 ONNX conversion from Xenova/multilingual-e5-small\nChecksum (SHA-256)\nf80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193\nDimensions / source\n384 dims ┬╖ Xenova/multilingual-e5-small @ 761b726dd34f ┬╖ onnx/model_quantized.onnx",
+  "fallbackModel": "Automatic fallback: paraphrase-multilingual-MiniLM-L12-v2 (built-in)\nModel name\nsentence-transformers/paraphrase-multilingual-MiniLM-L12-v2\nDownload size\n224.2 MiB weights ┬╖ 240.5 MiB total (235,052,644 bytes weights)\nLicense\nApache-2.0 ┬╖ sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0)\nChecksum (SHA-256)\n634d0f66c29dc934c8fa72b8a4fe91dd4d420a22f1d82a241058d4316e659a99\nDimensions / source\n384 dims ┬╖ Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q @ faf4aa422582 ┬╖ model_optimized.onnx",
+  "indexModeNote": "Keyword-only index (BM25): embeddings are not approved yet and no model will be downloaded."
+}

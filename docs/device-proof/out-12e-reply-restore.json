@@ -1,0 +1,39 @@
+{
+  "restoreButtonPresent": true,
+  "restoreRecipient": "Recipient rcpt_4cszqh47sl (client)",
+  "restorePlaceholders": [
+    {
+      "placeholder": "<AMOUNT_4>",
+      "manual": "false",
+      "text": "<AMOUNT_4>\nAMOUNT\n1 candidate\n$3,400\nThis Draft's request context (local redaction mapping) ┬╖ Answer Bank payment_terms (ans_ar_payment_terms_25c25fd735) ΓÇö used 1├ù with this recipient, last used 2026-03-11 ┬╖ Answer Bank payment_terms (ans_en_payment_terms_6db9664172) ΓÇö used 1├ù with this recipient, last used 2025-02-19 ┬╖ Answer Bank payment_terms (ans_en_payment_terms_7aacb6417a) ΓÇö used 1├ù with thi"
+    },
+    {
+      "placeholder": "<PERSON_9>",
+      "manual": "false",
+      "text": "<PERSON_9>\nPERSON\n1 candidate\nOmar Hassan\nPlaceholder mapping ΓÇö used 12├ù with this recipient (rcpt_4cszqh47sl) in redacted mail, last used 2026-02-04, source src_outlook_0002\nKeep <PERSON_9> intact\nLeave the placeholder in the preview and fill it in later."
+    },
+    {
+      "placeholder": "<EMAIL_1>",
+      "manual": "false",
+      "text": "<EMAIL_1>\nEMAIL\n1 candidate\nnadia.kamel@example.com\nThis Draft's request context (local redaction mapping)\nKeep <EMAIL_1> intact\nLeave the placeholder in the preview and fill it in later."
+    },
+    {
+      "placeholder": "<DATE_5>",
+      "manual": "false",
+      "text": "<DATE_5>\nDATE\n1 candidate\n22 April 2026\nThis Draft's request context (local redaction mapping) ┬╖ Answer Bank deadlines (ans_ar_deadlines_f701d1d87d) ΓÇö used 1├ù with this recipient, last used 2026-06-24 ┬╖ Answer Bank payment_terms (ans_ar_payment_terms_25c25fd735) ΓÇö used 1├ù with this recipient, last used 2026-03-11 ┬╖ Answer Bank deadlines (ans_en_deadlines_053e7df8a4) ΓÇö used 1├ù with this recipient, "
+    },
+    {
+      "placeholder": "<PERSON_3>",
+      "manual": "true",
+      "text": "<PERSON_3>\nPERSON\nManual fill\n\nNo previous value was used for this placeholder with this Recipient Alias. Leave it as a placeholder, copy the restored text, and fill it in manually."
+    }
+  ],
+  "previewSubject": "Re: Invoice payment confirmation ($3,400)",
+  "previewBody": "Hi Omar Hassan,\n\nYes, the invoice payment of $3,400 is approved. I will send the signed copy to nadia.kamel@example.com by 22 April 2026. The transfer will be completed within 3 business days. Please coordinate with <PERSON_3> if anything changes.\n\nBest,",
+  "remaining": "Still contains placeholders: <PERSON_3>.",
+  "manualNote": "Manual fill needed for: <PERSON_3>. You can still copy or save the text with these placeholders intact.",
+  "allRestored": null,
+  "copyEnabled": true,
+  "copyStatus": "Copied restored text to the Windows clipboard.",
+  "actionFailure": null
+}

@@ -1,0 +1,8 @@
+{
+  "imported": "3",
+  "skipped": "1",
+  "dropped": "0",
+  "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 1",
+  "resultText": "IMPORT COMPLETE\n\nSynthetic committed fixture\nIMPORTED\n3\nSKIPPED\n1\nDROPPED\n0\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\nFOLDERS\nSent Items\nCONVERTED MAIL\ndata/private/eml/src_outlook_0001\nIMPORT MANIFEST\ndata/private/eml/src_outlook_0001/import_manifest.jsonl\nSOURCE ID\nsrc_outlook_0001\n\nThe original .pst file was not modified.",
+  "sourcesTextAfter1": "MAIL SOURCES\n\nMail sources\n\nOne source is one mail account or export. Outlook (classic desktop) converts Sent mail into plain .eml files in your Private Zone. Every email records which source it came from, and the original export is never modified.\n\n1 source in this Workspace. Metadata lives in data/safe/sources.json.\n\nAdd source\nSynthetic committed fixture\n\nOutlook (classic desktop)\n\nImported\nSOURCE ID\nsrc_outlook_0001\nADDED\n2026-12-15T09:46:11Z\nLAST IMPORT\n3 imported ┬╖ 1 skipped ┬╖ 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_outlook_0001\nMANIFEST\ndata/private/eml/src_outlook_0001/import_manifest.jsonl"
+}

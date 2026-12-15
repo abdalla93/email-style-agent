@@ -135,10 +135,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (164 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
+npm test                    # frontend Vitest UI tests (170 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (26 unit + 127 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
+cargo test                  # headless core/workflow-contract tests (26 unit + 134 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository

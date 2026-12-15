@@ -1,0 +1,9 @@
+{
+  "previewBody": "Hi Omar Hassan,\n\nYes, the invoice payment of $3,400 is approved. I will send the signed copy to nadia.kamel@example.com by 22 April 2026. The transfer will be completed within 3 business days. Please coordinate with <PERSON_3> if anything changes.\n\nBest,",
+  "saveEnabled": true,
+  "saveStatus": "Saved restored text to data/private/restored/draft_reply_fixture_2113_option_1.txt.",
+  "saveFailure": null,
+  "mainReplyBodyAfterRestore": "Hi <PERSON_9>,\n\nYes, the invoice payment of <AMOUNT_4> is approved. I will send the signed copy to <EMAIL_1> by <DATE_5>. The transfer will be completed within 3 business days. Please coordinate with <PERSON_3> if anything changes.\n\nBest,",
+  "mainReplyStillRedacted": true,
+  "mainReplyLeaksRealValues": false
+}

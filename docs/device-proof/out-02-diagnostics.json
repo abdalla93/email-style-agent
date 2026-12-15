@@ -1,0 +1,19 @@
+{
+  "bundleReady": "Bundled Python 3.13.17\nReady\n\n\\\\?\\H:\\work\\email-portable\\v1\\pipeline\\vendor\\python\\python.exe\n\nRequired imports: pypff, mailparser_reply, bs4, dateutil, numpy, fastembed, onnxruntime\n\nRun diagnostics\n\nRuns the pipeline test suite and a smoke roundtrip through the embedded interpreter.",
+  "pythonPath": "\\\\?\\H:\\work\\email-portable\\v1\\pipeline\\vendor\\python\\python.exe",
+  "bundleMissing": null,
+  "testsStatus": "passed",
+  "testsPassed": "197",
+  "testsFailed": "0",
+  "testsSkipped": "0",
+  "testsTotal": "197",
+  "testsExit": "0",
+  "smokeStatus": "passed",
+  "smokePython": "3.13.17",
+  "smokeSqlite": "3.50.4",
+  "smokeFts5": "OK",
+  "smokeWorkspace": "OK",
+  "smokeNonce": "OK",
+  "smokeExit": "0",
+  "failure": null
+}

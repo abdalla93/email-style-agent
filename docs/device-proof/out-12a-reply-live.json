@@ -1,0 +1,14 @@
+{
+  "idleState": null,
+  "pastedLength": 306,
+  "previewShown": false,
+  "previewText": null,
+  "injectionWarning": null,
+  "errorCode": "composer_limit",
+  "errorText": "REPLY INTAKE FAILED\n\nFree usage limit reached\n\nOpenCode's free model usage limit was reached while analyzing the incoming email.\n\nSWITCH PROFILE\n\nSwitch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.\n\nSwitch to NVIDIA NIM fallback",
+  "errorHint": "SWITCH PROFILE\n\nSwitch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.\n\nSwitch to NVIDIA NIM fallback",
+  "requestError": null,
+  "emptyMessage": null,
+  "draftPanelVisible": true,
+  "draftListText": "PERSISTED REPLY DRAFTS\n\nSaved reply drafts\n0\n\nNo saved reply Drafts yet. Analyze an incoming email and choose Draft reply to persist one in drafts/ and feedback/pending.json.\n\nSTAGE 7 ┬╖ REPLY DRAFTING\n\nDraft 3 reply Options\n\nRedact and analyze an incoming email first, then choose Draft reply. Three Options are generated in the incoming language by default and checked by Voice Check, Fact Check, and every-question Coverage Check before display.\n\nEMPTY\n\nNo reply Draft yet\n\nChoose Draft reply after analyzing the incoming email. Each Option answers every question/request; Voice Check, Fact Check, and Coverage Check run before display."
+}

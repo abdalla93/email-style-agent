@@ -1,0 +1,48 @@
+{
+  "hasProblem": false,
+  "problemText": null,
+  "buttonText": "Infer categories",
+  "categories": [
+    {
+      "testid": "recipient-category-colleague",
+      "text": "RECIPIENT CATEGORY\n\ncolleague\nok\nconfidence high\nnot confirmed\n\n2 Recipient Alias(es) ┬╖ 32 email(s)\n\n2 Recipient Alias(es) ┬╖ 32 email(s).\nDomain types: internal (2).\nLanguages: ar (11), en (21).\nAverage formality: 0.17 (casual).\nConfirm\nRename"
+    },
+    {
+      "testid": "recipient-category-client",
+      "text": "RECIPIENT CATEGORY\n\nclient\nok\nconfidence medium\nnot confirmed\n\n2 Recipient Alias(es) ┬╖ 33 email(s)\n\n2 Recipient Alias(es) ┬╖ 33 email(s).\nDomain types: corporate (2).\nLanguages: ar (11), en (22).\nAverage formality: 0.10 (casual).\nConfirm\nRename"
+    },
+    {
+      "testid": "recipient-category-unknown",
+      "text": "RECIPIENT CATEGORY\n\nunknown\nthin\nconfidence low\nnot confirmed\n\n2 Recipient Alias(es) ┬╖ 17 email(s)\n\n2 Recipient Alias(es) ┬╖ 17 email(s).\nDomain types: corporate (1), internal (1).\nLanguages: ar (5), en (12).\nAverage formality: 0.43 (mixed).\nThin/unknown history for 2 alias(es) ΓÇö marked unknown/thin "
+    }
+  ],
+  "aliases": [
+    {
+      "testid": "recipient-alias-rcpt_4cszqh47sl",
+      "text": "rcpt_4cszqh47sl\n\n16 email(s) ┬╖ inferred client ┬╖ domain type corporate\n\nok\nconfidence medium\nCategory for rcpt_4cszqh47sl\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: corporate/custom domain.\nHistory: 16 email(s) with this Recipient Alias.\nTone: mostly casual"
+    },
+    {
+      "testid": "recipient-alias-rcpt_7q5p3pp6p3",
+      "text": "rcpt_7q5p3pp6p3\n\n1 email(s) ┬╖ inferred unknown ┬╖ domain type corporate\n\nthin\nconfidence low\nCategory for rcpt_7q5p3pp6p3\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: corporate/custom domain.\nHistory: 1 email(s) with this Recipient Alias.\nTone: mostly casual ("
+    },
+    {
+      "testid": "recipient-alias-rcpt_bq7g6efggk",
+      "text": "rcpt_bq7g6efggk\n\n17 email(s) ┬╖ inferred client ┬╖ domain type corporate\n\nok\nconfidence medium\nCategory for rcpt_bq7g6efggk\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: corporate/custom domain.\nHistory: 17 email(s) with this Recipient Alias.\nTone: mostly casual"
+    },
+    {
+      "testid": "recipient-alias-rcpt_er5y7fejqs",
+      "text": "rcpt_er5y7fejqs\n\n16 email(s) ┬╖ inferred colleague ┬╖ domain type internal\n\nok\nconfidence high\nCategory for rcpt_er5y7fejqs\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: internal (same organization as the sender).\nHistory: 16 email(s) with this Recipient Alias.\n"
+    },
+    {
+      "testid": "recipient-alias-rcpt_o5dq4vvpnb",
+      "text": "rcpt_o5dq4vvpnb\n\n16 email(s) ┬╖ inferred unknown ┬╖ domain type internal\n\nunknown\nconfidence low\nCategory for rcpt_o5dq4vvpnb\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: internal (same organization as the sender).\nHistory: 16 email(s) with this Recipient Alias"
+    },
+    {
+      "testid": "recipient-alias-rcpt_vsh2fpnuwc",
+      "text": "rcpt_vsh2fpnuwc\n\n16 email(s) ┬╖ inferred colleague ┬╖ domain type internal\n\nok\nconfidence high\nCategory for rcpt_vsh2fpnuwc\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: internal (same organization as the sender).\nHistory: 16 email(s) with this Recipient Alias.\n"
+    }
+  ],
+  "error": null,
+  "text": "STAGE 4 ┬╖ SAFE ZONE ONLY\n\nRecipients\n\nInfer Recipient Categories from counts, tone, and domain type (never names), confirm or rename categories, and review per-Recipient-Alias notes. Only aliases, categories, aggregate evidence, and notes are stored ΓÇö names and addresses stay in the Private Zone.\n\nRECIPIENT CATEGORIES + PEOPLE NOTES\n\nInfer categories\nUpdated 2026-12-15T10:24:06Z\n\nWrites canonical category state, regenerates profile/recipients.md, tags index rows, and produces per-alias notes in profile/people.json. History under 3 emails is marked unknown/thin rather than guessed. Re-running inference keeps your renames, confirmations, and alias assignments.\n\nInfer categories\n\nState: profile/recipients_state.json\n\nCONFIRM OR RENAME\n\nCategories\n\n6 Recipient Alias(es) ┬╖ 82 email(s) ┬╖ renames update profile/recipients.md and index tags persistently.\n\nRECIPIENT CATEGORY\n\ncolleague\nok\nconfidence high\nnot confirmed\n\n2 Recipient Alias(es) ┬╖ 32 email(s)\n\n2 Recipient Alias(es) ┬╖ 32 email(s).\nDomain types: internal (2).\nLanguages: ar (11), en (21).\nAverage formality: 0.17 (casual).\nConfirm\nRename\n\nRECIPIENT CATEGORY\n\nclient\nok\nconfidence medium\nnot confirmed\n\n2 Recipient Alias(es) ┬╖ 33 email(s)\n\n2 Recipient Alias(es) ┬╖ 33 email(s).\nDomain types: corporate (2).\nLanguages: ar (11), en (22).\nAverage formality: 0.10 (casual).\nConfirm\nRename\n\nRECIPIENT CATEGORY\n\nunknown\nthin\nconfidence low\nnot confirmed\n\n2 Recipient Alias(es) ┬╖ 17 email(s)\n\n2 Recipient Alias(es) ┬╖ 17 email(s).\nDomain types: corporate (1), internal (1).\nLanguages: ar (5), en (12).\nAverage formality: 0.43 (mixed).\nThin/unknown history for 2 alias(es) ΓÇö marked unknown/thin rather than guessed.\nConfirm\n\nALIASES ONLY ┬╖ NO NAMES OR ADDRESSES\n\nRecipient Aliases and notes\nrcpt_4cszqh47sl\n\n16 email(s) ┬╖ inferred client ┬╖ domain type corporate\n\nok\nconfidence medium\nCategory for rcpt_4cszqh47sl\nmanager\ncolleague\nclient\nvendor\nfriend\nofficial\nunknown\nsource: inferred\nDomain type: corporate/custom domain.\nHistory: 16 email(s) with this Recipient Alias.\nTone: mostly casual (casual greetings/sign-offs, shorter messages, emoji/exclamation).\nFormal greetings in 31% of emails; casual greetings in 69%.\nFormal sign-offs in 31% of emails; casual sign-offs in 38%.\nClient/project wording in 31% of emails.\nExternal organization domain with formal/project tone suggests a client.\nPEOPLE NOTES\nLanguage\nen\nRegister\ncasual\nUsual greeting\nHi <PERSON>,\nUsual sign-off\nBest,\n16 email(s) observed in en.\nRegister: casual.\nUsual greeting: ",
+  "markdown": "# Recipient Categories\r\n\r\n> Generated by Email Style Agent ┬╖ Safe Zone only ┬╖ aliases, categories, and aggregate\r\n> evidence only (no names, addresses, or raw email text).\r\n> Generated: 2026-12-15T10:24:06Z ┬╖ Updated: 2026-12-15T10:24:06Z\r\n\r\n## Overview\r\n- Recipient Aliases: 6 ┬╖ Emails: 82\r\n- Categories: 3 ┬╖ Confirmed: 0 of 3\r\n- Overall formality: 0.20 (casual) ┬╖ mean 28.7 words\r\n- Overall languages: ar (27), en (55)\r\n- Thin/unknown history: 2 alias(es) marked unknown/thin because history is insufficient.\r\n\r\n## colleague\r\n- Status: ok ┬╖ Confidence: high ┬╖ Confirmed: no\r\n- Aliases: 2 ┬╖ Emails: 32\r\n- Evidence:\r\n  - 2 Recipient Alias(es) ┬╖ 32 email(s).\r\n  - Domain types: internal (2).\r\n  - Languages: ar (11), en (21).\r\n  - Average formality: 0.17 (casual).\r\n### How your style shifts\r\n- Length: mean 28.0 words (overall 28.7; -0.7).\r\n- Formality: 0.17 (casual; overall 0.20).\r\n- Greetings: formal in 16% of emails ┬╖ casual in 84%.\r\n- Sign-offs: formal in 16% of emails ┬╖ casual in 66%.\r\n- Questions in 34% of emails ┬╖ exclamation 0.00/email ┬╖ emoji 0.00/email.\r\n- Languages: ar (11), en (21)\r\n- Recipient Aliases: rcpt_er5y7fejqs (16 emails, confidence high, status ok); rcpt_vsh2fpnuwc (16 emails, confidence high, status ok)\r\n\r\n## client\r\n- Status: ok ┬╖ Confidence: medium ┬╖ Confirmed: no\r\n- Aliases: 2 ┬╖ Emails: 33\r\n- Evidence:\r\n  - 2 Recipient Alias(es) ┬╖ 33 email(s).\r\n  - Domain types: corporate (2).\r\n  - Languages: ar (11), en (22).\r\n  - Average formality: 0.10 (casual).\r\n### How your style shifts\r\n- Length: mean 28.1 words (overall 28.7; -0.7).\r\n- Formality: 0.10 (casual; overall 0.20).\r\n- Greetings: formal in 15% of emails ┬╖ casual in 85%.\r\n- Sign-offs: formal in 15% of emails ┬╖ casual in 70%.\r\n- Questions in 39% of emails ┬╖ exclamation 0.00/email ┬╖ emoji 0.00/email.\r\n- Languages: ar (11), en (22)\r\n- Recipient Aliases: rcpt_4cszqh47sl (16 emails, confidence medium, status ok); rcpt_bq7g6efggk (17 emails, confidence medium, status ok)\r\n\r\n## unknown\r\n- Status: thin ┬╖ Confide"
+}
