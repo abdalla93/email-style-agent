@@ -9,4 +9,4 @@ Read these before changing anything:
 - Running checks — `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1` (single source of truth: pipeline tests, Rust fmt/clippy/tests, frontend tests/build, ticket + vocabulary lints).
 - Bootstrapping a worktree — `scripts/setup-worktree.ps1` (vendors the Python bundle, installs npm deps); cleanup — `scripts/remove-worktree.ps1`, `scripts/cleanup-worktrees.ps1`. Cargo artifacts go to `H:\work\email-target\cargo` via `.cargo/config.toml`.
 - Live Windows UI proof — probe the free model with `scripts/model-probe.ps1`, then reuse `docs/device-proof/ui.mjs` (WebView2 CDP port 9223) instead of writing a new driver.
-- Deep docs — `README.md` (quick start), `app/README.md`, `pipeline/README.md`, `docs/device-proof-v1.md`.
+- Deep docs — `README.md` (product page), `docs/DEVELOPMENT.md` (developer quick start, build, checks, packaging), `app/README.md`, `pipeline/README.md`, `docs/device-proof-v1.md`.
