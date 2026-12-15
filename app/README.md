@@ -56,6 +56,72 @@ npm run tauri dev
 
 Build the frontend only: `npm run build` (TypeScript check + Vite build).
 
+## Portable v1 build (Windows, no installer)
+
+The v1 deliverable is a portable folder (no installer, no code signing; v1.1 adds
+installer/signing). The folder contains the release executable, the embedded CPython
+3.13.17 runtime + wheels, the pipeline scripts/tests, the user guide, and a start
+script. It does not include model weights or mail data.
+
+Build on the build machine (once per checkout, from the repository root):
+
+```powershell
+python pipeline/scripts/vendor_python.py
+python pipeline/scripts/vendor_wheels.py
+$env:CARGO_TARGET_DIR = "H:\work\email-target\ticket-21"
+powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination H:\work\email-portable\v1
+```
+
+`build-portable.ps1` runs `npm run build` (skip with `-SkipFrontend`), runs
+`cargo build --release --features tauri/custom-protocol` with `CARGO_TARGET_DIR`
+(the `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain
+`cargo build --release` would leave WebView2 pointing at the Vite dev URL), and
+assembles the folder. Tauri's
+build script copies the `pipeline` resources into the release target directory; the
+script copies the exe and that resource tree into the destination, adds the start
+script, copies `app/portable/README.md` as `README.md`, and writes `BUILD-INFO.txt`
+with the build commit and exe SHA-256. It refuses to overwrite a drive root or the
+source tree, and replaces the destination folder. Close a running portable app before
+rebuilding.
+
+Portable folder layout (`H:\work\email-portable\v1` in the device proof):
+
+```
+v1\
+├── email-style-agent.exe        # Tauri 2 release binary (WebView2)
+├── Start Email Style Agent.cmd  # small launcher (starts the exe next to it)
+├── README.md                    # user guide: usage, reply intake, Restore, backups, limitations
+├── BUILD-INFO.txt               # build UTC time, commit, exe SHA-256, total size
+└── pipeline\
+    ├── run_tests.py
+    ├── embedding_models.json
+    ├── scripts\                 # deterministic pipeline scripts
+    ├── tests\                   # pipeline tests + synthetic fixtures
+    └── vendor\python\           # embedded CPython 3.13.17 + Lib\site-packages wheels
+```
+
+Run it:
+
+```powershell
+# Normal launch (no system Python needed; OpenCode CLI is only needed for the free model profile)
+& "H:\work\email-portable\v1\Start Email Style Agent.cmd"
+# or directly, with the model cache kept off C: (optional; the default is the app local-data folder)
+$env:EMAIL_STYLE_AGENT_MODEL_CACHE = "H:\work\email-target\model-cache"
+& "H:\work\email-portable\v1\email-style-agent.exe"
+```
+
+Tauri's Windows resource directory is the executable's folder, so
+`pipeline::resolve_pipeline_root(Packaged, ...)` resolves to `<exe folder>\pipeline`.
+Diagnostics runs `run_tests.py` and `smoke.py` through
+`<portable folder>\pipeline\vendor\python\python.exe` with `PYTHONPATH`/`PYTHONHOME`
+removed, so a machine without system Python (or with Python removed from `PATH`) works.
+Model weights are downloaded only after approval in the Index screen into
+`EMAIL_STYLE_AGENT_MODEL_CACHE` (or `%LOCALAPPDATA%\com.emailstyleagent.app\model-cache`);
+the cache inside the Workspace or repository is rejected. Never commit the portable
+output, `pipeline/vendor/`, `node_modules/`, `dist/`, `target/`, `*.pdb`, or model
+weights; those paths are gitignored. The full v1 device proof and known limitations are
+recorded in [docs/device-proof-v1.md](../docs/device-proof-v1.md).
+
 ## Test
 
 First vendor the embedded Python bundle on the build machine (once per checkout; `pipeline/vendor/` is gitignored):
