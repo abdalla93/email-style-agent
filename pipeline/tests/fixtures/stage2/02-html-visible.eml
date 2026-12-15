@@ -1,0 +1,22 @@
+From: Mira Hanna <mira@example.com>
+To: Client Team <client@example.net>
+Date: Tue, 06 Jan 2026 10:15:00 +0000
+Message-ID: <stage2-002@example.com>
+Subject: Visible HTML update
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body>
+<div style="display:none">HIDDEN-TEXT-SENTINEL</div>
+<!-- HIDDEN-COMMENT-SENTINEL -->
+<script>var hidden = "HIDDEN-SCRIPT-SENTINEL";</script>
+<style>.hidden { color: red; } /* HIDDEN-STYLE-SENTINEL */</style>
+<span style="visibility:hidden">HIDDEN-VISIBILITY-SENTINEL</span>
+<div style="width:0;height:0;overflow:hidden">HIDDEN-ZERO-SENTINEL</div>
+<span style="color:#ffffff">HIDDEN-COLOR-SENTINEL</span>
+<span style="position:absolute;left:-9999px">HIDDEN-OFFSCREEN-SENTINEL</span>
+<p>Hello Client Team,</p>
+<p>This is the visible HTML body for the synthetic project update. It has enough words to pass the minimum length rule and keeps Arabic RTL text like مرحباً while removing zero​width, tag󠁁character, and bidi‮ controls.</p>
+<p>Regards,<br>Mira Hanna</p>
+</body></html>

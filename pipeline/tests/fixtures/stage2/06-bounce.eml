@@ -1,0 +1,18 @@
+From: Mira Hanna <mira@example.com>
+To: Friend One <friend@example.net>
+Date: Wed, 07 Jan 2026 11:00:00 +0000
+Message-ID: <stage2-006@example.com>
+Subject: Mail delivery failed
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status; boundary="bounce-boundary"
+
+--bounce-boundary
+Content-Type: text/plain; charset="utf-8"
+
+This message could not be delivered to the recipient. Please check the address and try again later.
+--bounce-boundary
+Content-Type: message/delivery-status
+
+Final-Recipient: rfc822; friend@example.net
+Action: failed
+--bounce-boundary--

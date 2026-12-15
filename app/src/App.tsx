@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
 import MailSources from "./MailSources";
+import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
 import { useProviderProfiles } from "./useProviderProfiles";
@@ -152,7 +153,7 @@ function App() {
   const [workspace, setWorkspace] = useState<SetupSnapshot | null>(null);
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
-  const [section, setSection] = useState<"settings" | "sources" | "diagnostics">("settings");
+  const [section, setSection] = useState<"settings" | "sources" | "pilot" | "diagnostics">("settings");
 
   useEffect(() => {
     let active = true;
@@ -252,6 +253,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "pilot" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "pilot" ? "page" : undefined}
+                onClick={() => setSection("pilot")}
+              >
+                Pilot
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "settings" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "settings" ? "page" : undefined}
@@ -299,6 +312,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Mail sources</h2>
                 <p>Finish Workspace setup before adding a mail source.</p>
+              </div>
+            </section>
+          )
+        ) : section === "pilot" ? (
+          workspace?.setupComplete ? (
+            <PilotReport />
+          ) : (
+            <section className="card sources-empty" data-testid="pilot-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Pilot redaction</h2>
+                <p>Finish Workspace setup before running the pilot.</p>
               </div>
             </section>
           )
