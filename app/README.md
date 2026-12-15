@@ -1,10 +1,12 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
-Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, and the Stage 2
-parse/redaction pilot with a "Run pilot" action and safe pilot report. Settings shows
+Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
+parse/redaction pilot with a "Run pilot" action and safe pilot report, and the native redaction
+review + Checkpoint 1 approval/full run (side-by-side viewer, unknown-name candidates with
+add-name re-run, approval gate, seeded ~10% thread holdout). Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -46,10 +48,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (62 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report)
+npm test                    # frontend Vitest UI tests (71 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (12 unit + 70 contract, incl. the real embedded interpreter, libpff-python PST adapter, and Stage 2 pilot)
+cargo test                  # headless core/workflow-contract tests (12 unit + 74 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, and review/full run)
 ```
 
 Keep Rust build output off the tight C: drive if needed by setting
@@ -160,6 +162,25 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   interpreter + synthetic Stage 2 `.eml` fixtures on a temporary Workspace: full report and
   zero-hit audit, limit/seed/sample cap, no-emails/missing-workspace/missing-bundle errors,
   and residual Safe Zone leak blocking the pilot with AuditHits and no leaked value.
+- `src-tauri/src/review.rs` — Stage 2 native review + Checkpoint 1 workflow seam: loads the
+  in-app review snapshot (private raw-vs-redacted email pairs, unknown-name candidates, names
+  map, pilot summary, latest audit/redaction state, full-run report, checkpoint record), validates
+  and appends names/aliases to the private names map then re-runs redaction + audit, enforces the
+  approval gate (fresh pipeline test suite green and Safe Zone audit 0 hits), runs
+  `pipeline/scripts/run_full.py` with a recorded seed, and writes `profile/checkpoint1.json`.
+  Review content stays in-app only: never written to the Safe Zone or placed in a Composer prompt.
+- `src-tauri/tests/stage2_review_contract.rs` — 4 workflow-seam tests through the real embedded
+  interpreter + synthetic Stage 2 `.eml` fixtures on temporary Workspaces: side-by-side snapshot
+  with sentinel private values proving no Safe Zone/Composer prompt leak, name-map add + re-run
+  clearing candidates with stable placeholders and 0-hit audit, approval running the full run with
+  deterministic seeded holdout and recording Checkpoint 1, and gate blocks for audit hits,
+  failing pipeline tests, missing pilot/mail/workspace/bundle.
+- `src/RedactionReview.tsx`, `src/SideBySideReview.tsx`, `src/CandidateReview.tsx`,
+  `src/CheckpointPanel.tsx`, `src/reviewApi.ts`, `src/RedactionReview.test.tsx`, `src/review.css`
+  — sidebar "Redaction review" screen: in-app raw-vs-redacted viewer, unknown-name candidates with
+  add-name/alias and re-run controls, and the Checkpoint 1 summary + approval panel (counts,
+  languages, date range, drop reasons, injection count, audit, Diagnostics test result, gate
+  blockers, full-run/holdout counts) with Vitest UI tests.
 - `src/PilotReport.tsx`, `src/pilotApi.ts`, `src/PilotReport.test.tsx`, `src/pilot.css` —
   sidebar "Pilot" screen with a "Run pilot" action (~50 random imported emails), aggregate
   report (counts per language, date range, drop reasons, injection-flagged count, tests
@@ -437,6 +458,47 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   performed; the workflow seam, embedded interpreter, and UI are covered by tests. The pilot
   ignores structured metadata date/aggregate files in the Safe Zone audit (`sources.json`,
   `stats/pilot_report.json`) and scans all other Safe Zone text/mail records.
+
+## Stage 2 native review and full run (ticket 08)
+
+- **Full-run pipeline:** `pipeline/scripts/run_full.py` parses and redacts ALL imported `.eml`
+  files across every Source (`data/private/eml/<source_id>/`), chooses ~10% of threads with a
+  recorded seed (`--seed`; deterministic for the same seed, at least one learning thread kept),
+  writes learning records to `data/safe/emails_redacted.jsonl`, holdout records to
+  `data/safe/holdout_redacted.jsonl`, raw holdout records to
+  `data/private/holdout_raw.jsonl`, aggregate stats to
+  `data/safe/stats/full_run_report.json`, and audits both Safe Zone datasets (must report 0
+  hits). Placeholder numbering is shared across both datasets and stable across runs through the
+  private placeholder map. `redact_audit.py` ignores aggregate `stats/` metadata (and
+  `sources.json`) while scanning both redacted datasets, writes the full private side-by-side
+  file (learning + holdout), and persists aggregate audit counts in
+  `data/private/review/audit_result.json`.
+- **Name-map update re-run:** the unknown-name candidates screen lists
+  `data/private/review/unredacted_candidates.txt` for in-app review. Adding a name/alias appends
+  it to `data/private/maps/names.txt` and re-runs `redact.py` + `redact_audit.py` through the
+  embedded interpreter. The candidate clears from the list, placeholders stay consistent via the
+  existing placeholder map, and the audit result refreshes (must be 0 hits before approval).
+- **Approval gate:** the Checkpoint 1 panel shows the pilot summary (kept/selected counts,
+  language counts, date range, drop reasons, injection-flagged count, placeholders/candidates),
+  the latest audit result, and the Diagnostics pipeline test result (run from the checkpoint or
+  loaded from the snapshot; pass/fail/skipped/total and failed ids are visible). "Approve and run
+  full pipeline" is disabled unless tests are green (0 failed, passed > 0) AND audit hits are 0
+  AND the checkpoint has not already passed. The Rust workflow re-runs the test suite, re-audits
+  the Safe Zone, runs the full pipeline with a recorded seed, and records the Checkpoint 1
+  outcome in `profile/checkpoint1.json`. After approval, name-map edits/re-runs/re-approval are
+  refused (`already_approved`).
+- **Native review screens / Tauri commands:** `get_redaction_review` (in-app snapshot),
+  `add_private_name` (add + re-run), `rerun_redaction`, and `approve_checkpoint1` are thin
+  wrappers over `review::*` workflow functions. Raw review data is read from the Private Zone
+  only to display it in-app; it is never written to the Safe Zone and never enters a Composer
+  prompt (contract tests capture a real `FakeComposer` prompt and assert sentinel private values
+  never appear, while they do appear in the raw review column).
+- **Verification:** 63 pipeline tests (7 new full-run/holdout/name-add tests), 4 new Rust
+  workflow-seam contract tests (plus the existing 12 unit + 70 contract tests), 9 new Vitest UI
+  tests (71 total), `npm run build`, and the full `cargo test` suite pass. A live desktop
+  click-through was not performed in this session; the workflow seam, embedded interpreter, and
+  UI are covered by tests. Holdout selection holds out at least one thread when there are at
+  least two threads, so very small Workspaces hold out more than 10% by count (~10% target).
 
 ## Notes
 
