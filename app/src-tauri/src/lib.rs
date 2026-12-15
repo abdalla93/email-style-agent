@@ -1,3 +1,4 @@
+pub mod analysis;
 pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
@@ -16,6 +17,7 @@ pub mod workspace;
 
 use std::path::Path;
 
+use analysis::AnalysisOutcome;
 use composer::OpenCodeComposer;
 use credential_store::WindowsCredentialStore;
 use free_model::{
@@ -752,6 +754,26 @@ async fn retrieve_index(
     }
 }
 
+fn analysis_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before running analysis.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before running analysis.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
 fn reply_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
@@ -770,6 +792,47 @@ fn reply_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf
         );
     }
     Ok(workspace)
+}
+
+/// Thin Tauri adapter: Analyze screen snapshot (stats, thin-data state, Style
+/// Profiles). Never reads the Private Zone.
+#[tauri::command]
+fn get_analysis_snapshot(app: tauri::AppHandle) -> Result<analysis::AnalysisSnapshot, String> {
+    let workspace = analysis_workspace_from_app(&app)?;
+    Ok(analysis::get_analysis_snapshot(&workspace))
+}
+
+/// Thin Tauri adapter: Run analysis (full or quick): deterministic stats +
+/// seeded stratified samples + per-language Style Profiles via the Composer.
+#[tauri::command]
+async fn run_analysis(
+    app: tauri::AppHandle,
+    mode: String,
+    seed: Option<u64>,
+) -> AnalysisOutcome {
+    let workspace = match analysis_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return analysis::failure_with_message(
+                analysis::AnalysisErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let Some(mode) = analysis::AnalysisMode::parse(&mode) else {
+        return analysis::failure(analysis::AnalysisErrorCode::InvalidRequest);
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let composer = OpenCodeComposer::default();
+        analysis::run_analysis(&composer, &paths, &workspace, mode, seed, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => analysis::failure(analysis::AnalysisErrorCode::InvocationFailed),
+    }
 }
 
 /// Thin Tauri adapter: load the last saved redacted reply intake state.
@@ -855,6 +918,8 @@ pub fn run() {
             refuse_embedding_model,
             build_index,
             retrieve_index,
+            get_analysis_snapshot,
+            run_analysis,
             get_reply_intake,
             submit_reply
         ])
