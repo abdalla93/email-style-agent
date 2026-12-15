@@ -32,6 +32,11 @@ pub const REDACT_SCRIPT_REL: &str = "scripts/redact.py";
 pub const REDACT_AUDIT_SCRIPT_REL: &str = "scripts/redact_audit.py";
 pub const RUN_PILOT_SCRIPT_REL: &str = "scripts/run_pilot.py";
 pub const RUN_FULL_SCRIPT_REL: &str = "scripts/run_full.py";
+pub const EMBEDDING_MODELS_SCRIPT_REL: &str = "scripts/embedding_models.py";
+pub const BUILD_INDEX_SCRIPT_REL: &str = "scripts/build_index.py";
+pub const RETRIEVE_SCRIPT_REL: &str = "scripts/retrieve.py";
+pub const EMBEDDING_SMOKE_SCRIPT_REL: &str = "scripts/embedding_smoke.py";
+pub const EMBEDDING_CATALOG_REL: &str = "embedding_models.json";
 pub const TESTS_DIR_REL: &str = "tests";
 pub const TEST_TIMEOUT: Duration = Duration::from_secs(120);
 pub const SMOKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -144,6 +149,26 @@ impl PipelinePaths {
 
     pub fn run_full_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("run_full.py")
+    }
+
+    pub fn embedding_models_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("embedding_models.py")
+    }
+
+    pub fn build_index_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("build_index.py")
+    }
+
+    pub fn retrieve_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("retrieve.py")
+    }
+
+    pub fn embedding_smoke_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("embedding_smoke.py")
+    }
+
+    pub fn embedding_catalog_file(&self) -> PathBuf {
+        self.pipeline_root.join("embedding_models.json")
     }
 
     pub fn tests_dir(&self) -> PathBuf {
@@ -430,6 +455,11 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         REDACT_AUDIT_SCRIPT_REL,
         RUN_PILOT_SCRIPT_REL,
         RUN_FULL_SCRIPT_REL,
+        EMBEDDING_MODELS_SCRIPT_REL,
+        BUILD_INDEX_SCRIPT_REL,
+        RETRIEVE_SCRIPT_REL,
+        EMBEDDING_SMOKE_SCRIPT_REL,
+        EMBEDDING_CATALOG_REL,
     ] {
         if !paths.root().join(relative).is_file() {
             missing.push(relative.to_string());
@@ -882,6 +912,117 @@ pub fn run_pipeline_script(
         stdout: output.stdout,
         stderr: output.stderr,
         timed_out: output.timed_out,
+    })
+}
+
+/// Like [`run_pipeline_script`], but invokes `on_stdout_line` for each stdout
+/// line as the script produces it (used for safe progress JSON lines).
+pub fn run_pipeline_script_streaming(
+    paths: &PipelinePaths,
+    script: &Path,
+    args: &[OsString],
+    workspace: &Path,
+    timeout: Duration,
+    on_stdout_line: &mut (dyn FnMut(&str) + Send),
+) -> Result<ScriptRunOutput, RunError> {
+    let python = paths.python_exe();
+    if !python.is_absolute() || !script.is_absolute() {
+        return Err(RunError::Invocation(
+            "Pipeline entry points must be invoked by absolute path.".to_string(),
+        ));
+    }
+
+    let mut command = Command::new(&python);
+    command.arg(script);
+    for arg in args {
+        command.arg(arg);
+    }
+    command.current_dir(working_directory(paths, workspace));
+    command
+        .env_remove("PYTHONPATH")
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONSTARTUP")
+        .env_remove("PYTHONUSERBASE")
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = command.spawn().map_err(|err| {
+        RunError::Invocation(format!(
+            "The bundled Python interpreter could not be started ({:?}).",
+            err.kind()
+        ))
+    })?;
+
+    let (stdout, stderr, status_code, timed_out) = thread::scope(|scope| {
+        let stdout_handle = child.stdout.take().map(|stdout| {
+            scope.spawn(move || {
+                use std::io::BufRead;
+                let mut collected = String::new();
+                let mut reader = std::io::BufReader::new(stdout);
+                let mut buffer: Vec<u8> = Vec::new();
+                loop {
+                    buffer.clear();
+                    match reader.read_until(b'\n', &mut buffer) {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            let line = String::from_utf8_lossy(&buffer);
+                            let trimmed = line.trim_end_matches(['\r', '\n']);
+                            on_stdout_line(trimmed);
+                            collected.push_str(trimmed);
+                            collected.push('\n');
+                        }
+                        Err(_) => break,
+                    }
+                }
+                collected
+            })
+        });
+        let stderr_handle = child.stderr.take().map(|mut stderr| {
+            scope.spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = stderr.read_to_end(&mut bytes);
+                String::from_utf8_lossy(&bytes).into_owned()
+            })
+        });
+        let deadline = Instant::now() + timeout;
+        let mut timed_out = false;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) => {
+                    if Instant::now() >= deadline {
+                        timed_out = true;
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        let stdout = stdout_handle
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        let stderr = stderr_handle
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        (stdout, stderr, status.and_then(|exit| exit.code()), timed_out)
+    });
+
+    Ok(ScriptRunOutput {
+        exit_code: status_code,
+        stdout,
+        stderr,
+        timed_out,
     })
 }
 
