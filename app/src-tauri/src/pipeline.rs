@@ -46,6 +46,9 @@ pub const ANSWER_BANK_SCRIPT_REL: &str = "scripts/answer_bank.py";
 pub const ANSWER_BANK_COMMON_SCRIPT_REL: &str = "scripts/answer_bank_common.py";
 pub const HISTORY_SCRIPT_REL: &str = "scripts/history.py";
 pub const SUGGEST_SCRIPT_REL: &str = "scripts/suggest.py";
+pub const VOICE_CHECK_SCRIPT_REL: &str = "scripts/voice_check.py";
+pub const FACT_CHECK_SCRIPT_REL: &str = "scripts/fact_check.py";
+pub const REDACT_FIELD_SCRIPT_REL: &str = "scripts/redact_field.py";
 pub const EMBEDDING_SMOKE_SCRIPT_REL: &str = "scripts/embedding_smoke.py";
 pub const EMBEDDING_CATALOG_REL: &str = "embedding_models.json";
 pub const TESTS_DIR_REL: &str = "tests";
@@ -206,6 +209,18 @@ impl PipelinePaths {
 
     pub fn suggest_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("suggest.py")
+    }
+
+    pub fn voice_check_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("voice_check.py")
+    }
+
+    pub fn fact_check_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("fact_check.py")
+    }
+
+    pub fn redact_field_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("redact_field.py")
     }
 
     pub fn embedding_smoke_script(&self) -> PathBuf {
@@ -514,6 +529,9 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         ANSWER_BANK_COMMON_SCRIPT_REL,
         HISTORY_SCRIPT_REL,
         SUGGEST_SCRIPT_REL,
+        VOICE_CHECK_SCRIPT_REL,
+        FACT_CHECK_SCRIPT_REL,
+        REDACT_FIELD_SCRIPT_REL,
         EMBEDDING_SMOKE_SCRIPT_REL,
         EMBEDDING_CATALOG_REL,
     ] {

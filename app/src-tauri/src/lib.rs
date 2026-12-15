@@ -3,6 +3,7 @@ pub mod answer_bank;
 pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
+pub mod draft;
 pub mod email_types;
 pub mod free_model;
 pub mod index;
@@ -1167,6 +1168,71 @@ async fn preview_answer_suggestions(
     }
 }
 
+fn draft_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Complete Workspace setup before using Draft.".to_string()));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before using Draft.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Draft snapshot (saved Drafts, pending Draft id, canonical
+/// types/languages, Safe Zone recipient categories/aliases). Reads Safe Zone
+/// files only; never reads Private Zone drafts or maps.
+#[tauri::command]
+fn get_draft_snapshot(app: tauri::AppHandle) -> Result<draft::DraftSnapshot, String> {
+    let workspace = draft_workspace_from_app(&app)?;
+    Ok(draft::get_draft_snapshot(&workspace))
+}
+
+/// Thin Tauri adapter: validate a Draft Request, redact typed context locally
+/// (unless send as typed), retrieve exemplars, call the writer-only Composer,
+/// run Voice + Fact checks (up to 2 fix/recheck rounds), and persist the Draft.
+#[tauri::command]
+async fn generate_draft(
+    app: tauri::AppHandle,
+    input: draft::DraftRequestInput,
+) -> draft::DraftOutcome {
+    let workspace = match draft_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return draft::failure_with_message(draft::DraftErrorCode::WorkspaceMissing, message)
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let cache_dir = index_cache_dir_from_app(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let composer = OpenCodeComposer::default();
+        draft::generate_draft(
+            &composer,
+            &paths,
+            &workspace,
+            &input,
+            index::EmbedderMode::Real,
+            Some(&cache_dir),
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => draft::unexpected_failure(),
+    }
+}
+
 /// Thin Tauri adapter: load the last saved redacted reply intake state.
 #[tauri::command]
 fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
@@ -1263,6 +1329,8 @@ pub fn run() {
             run_answer_bank_extraction,
             set_answer_bank_sensitivity,
             preview_answer_suggestions,
+            get_draft_snapshot,
+            generate_draft,
             get_reply_intake,
             submit_reply
         ])
