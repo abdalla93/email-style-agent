@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Run every automated gate for this repo: pipeline tests, Rust fmt/clippy/tests, frontend tests/build,
-  portable package verification, ticket + vocabulary lints.
+  portable package verification, ticket + vocabulary lints, release/docs contract check.
 .DESCRIPTION
   Single source of truth for verification. Auto-bootstraps a fresh worktree once via scripts/setup-worktree.ps1
   unless -NoBootstrap is passed. Use -Skip* switches only for targeted local runs.
@@ -97,6 +97,7 @@ if (-not $SkipPortable) {
 if (-not $SkipLint) {
     Invoke-Check "ticket graph lint" { & node (Join-Path $root "scripts\check-tickets.mjs") }
     Invoke-Check "vocabulary lint" { & node (Join-Path $root "scripts\lint-vocabulary.mjs") }
+    Invoke-Check "release contract check" { & node (Join-Path $root "scripts\check-release-contract.mjs") }
 }
 
 Write-Host ""

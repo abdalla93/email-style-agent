@@ -133,7 +133,7 @@ It auto-bootstraps if the vendored Python or `app/node_modules/` is missing, the
 2. Rust `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` in `app\src-tauri`
 3. frontend `npm test` (Vitest) and `npm run build` in `app`
 4. portable package verification (`scripts/verify-portable.ps1`)
-5. ticket graph lint (`scripts/check-tickets.mjs`) and vocabulary lint (`scripts/lint-vocabulary.mjs`)
+5. ticket graph lint (`scripts/check-tickets.mjs`), vocabulary lint (`scripts/lint-vocabulary.mjs`), and the offline release/docs contract check (`scripts/check-release-contract.mjs`)
 
 Useful targeted switches for local runs: `-SkipPipeline`, `-SkipRust`, `-SkipFrontend`, `-SkipPortable`, `-SkipLint`, `-NoBootstrap`. The final check before handoff or merge must run with no skip switches.
 
