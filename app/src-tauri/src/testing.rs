@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 
 use crate::composer::{Composer, ComposerFailure, ComposerInvocation, RawComposerOutput};
 use crate::nim::{HttpRequest, HttpResponse, HttpTransport, TransportError};
+use crate::restore::{Clipboard, ClipboardError};
 
 pub type FakeResponse = Result<RawComposerOutput, ComposerFailure>;
 
@@ -110,5 +111,52 @@ impl HttpTransport for FakeHttpTransport {
                 "FakeHttpTransport has no queued response".to_string(),
             ))
         })
+    }
+}
+
+/// Mock clipboard for headless Restore workflow tests: records every copied
+/// text without touching the real Windows clipboard.
+#[derive(Default)]
+pub struct FakeClipboard {
+    texts: RefCell<Vec<String>>,
+    failure: RefCell<Option<String>>,
+}
+
+impl FakeClipboard {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_failure(message: impl Into<String>) -> Self {
+        Self {
+            texts: RefCell::new(Vec::new()),
+            failure: RefCell::new(Some(message.into())),
+        }
+    }
+
+    pub fn texts(&self) -> Vec<String> {
+        self.texts.borrow().clone()
+    }
+
+    pub fn text(&self) -> Option<String> {
+        self.texts.borrow().last().cloned()
+    }
+
+    pub fn call_count(&self) -> usize {
+        self.texts.borrow().len()
+    }
+}
+
+impl Clipboard for FakeClipboard {
+    fn set_text(&self, text: &str) -> Result<(), ClipboardError> {
+        if let Some(message) = self.failure.borrow().clone() {
+            return Err(ClipboardError(message));
+        }
+        self.texts.borrow_mut().push(text.to_string());
+        Ok(())
+    }
+
+    fn label(&self) -> &'static str {
+        "test clipboard"
     }
 }
