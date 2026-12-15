@@ -87,117 +87,45 @@ jobs:
         shell: pwsh
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
-          # Stage 2 contract tests each run the full embedded pipeline suite (~60s);
-          # serialize libtest so 4-vCPU runners stay under the 120s per-run timeout.
-          RUST_TEST_THREADS: "1"
         run: |
           $ErrorActionPreference = "Stop"
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -NoBootstrap
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -NoBootstrap -Quiet
           if ($LASTEXITCODE -ne 0) { throw "scripts\check.ps1 -NoBootstrap failed with exit code $LASTEXITCODE" }
 
-      - name: Build portable zip
+      - name: Verify portable package
+        id: verify
         shell: pwsh
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
           RELEASE_ROOT: ${{ runner.temp }}\portable-release
         run: |
           $ErrorActionPreference = "Stop"
-          $releaseRoot = $env:RELEASE_ROOT
-          $dest = Join-Path $releaseRoot "email-style-agent-portable"
-          $zip = Join-Path $releaseRoot $env:RELEASE_ASSET_NAME
-          if (Test-Path -LiteralPath $releaseRoot) { Remove-Item -LiteralPath $releaseRoot -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
-
           $previousErrorAction = $ErrorActionPreference
           $ErrorActionPreference = "Continue"
           try {
-            $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination $dest -TargetDir $env:CARGO_TARGET_DIR -Zip -ZipPath $zip 2>&1
-            $buildCode = $LASTEXITCODE
+            $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\verify-portable.ps1 -WorkDir $env:RELEASE_ROOT -KeepWorkDir 2>&1
+            $verifyCode = $LASTEXITCODE
           } finally {
             $ErrorActionPreference = $previousErrorAction
           }
-          $buildText = (($output | ForEach-Object { "$_" }) -join "`n")
-          Write-Host $buildText
-          if ($buildCode -ne 0) { throw "build-portable.ps1 failed with exit code $buildCode" }
-          if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) { throw "Portable zip was not produced: $zip" }
-          if (-not (Test-Path -LiteralPath (Join-Path $dest "BUILD-INFO.txt") -PathType Leaf)) { throw "Portable BUILD-INFO.txt was not produced in $dest" }
-
-          $actualZipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          $zipHashLines = [regex]::Matches($buildText, "(?im)^\s*Zip SHA-256:\s*([0-9a-f]{64})\s*$")
-          if ($zipHashLines.Count -lt 1) { throw "build-portable.ps1 did not report a Zip SHA-256 line" }
-          $reportedZipHash = $zipHashLines[$zipHashLines.Count - 1].Groups[1].Value.ToLowerInvariant()
-          if ($reportedZipHash -ne $actualZipHash) { throw "Reported Zip SHA-256 $reportedZipHash does not match archive $actualZipHash" }
-
-          $actualExeHash = (Get-FileHash -LiteralPath (Join-Path $dest "email-style-agent.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
-          $exeHashLines = [regex]::Matches($buildText, "(?im)^\s*SHA-256:\s*([0-9a-f]{64})\s*$")
-          if ($exeHashLines.Count -lt 1) { throw "build-portable.ps1 did not report an executable SHA-256 line" }
-          $reportedExeHash = $exeHashLines[$exeHashLines.Count - 1].Groups[1].Value.ToLowerInvariant()
-          if ($reportedExeHash -ne $actualExeHash) { throw "Reported executable SHA-256 $reportedExeHash does not match executable $actualExeHash" }
-
-          Write-Host "Verified portable zip SHA-256: $actualZipHash"
-          Write-Host "Verified executable SHA-256: $actualExeHash"
-
-      - name: Smoke-test extracted zip with embedded Python
-        id: smoke
-        shell: pwsh
-        env:
-          RELEASE_ROOT: ${{ runner.temp }}\portable-release
-        run: |
-          $ErrorActionPreference = "Stop"
-          $releaseRoot = $env:RELEASE_ROOT
-          $zip = Join-Path $releaseRoot $env:RELEASE_ASSET_NAME
-          $extractRoot = Join-Path $releaseRoot "extract"
-          if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) { throw "Portable zip not found: $zip" }
-          if (Test-Path -LiteralPath $extractRoot) { Remove-Item -LiteralPath $extractRoot -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
-          Expand-Archive -LiteralPath $zip -DestinationPath $extractRoot -Force
-
-          $topLevel = @(Get-ChildItem -LiteralPath $extractRoot -Force)
-          if ($topLevel.Count -ne 1 -or -not $topLevel[0].PSIsContainer -or $topLevel[0].Name -ne "email-style-agent-portable") {
-            throw "Extracted zip must contain a single top-level folder named email-style-agent-portable"
-          }
-          $portableRoot = Join-Path $extractRoot "email-style-agent-portable"
-          $embeddedPython = Join-Path $portableRoot "pipeline\vendor\python\python.exe"
-          $runTests = Join-Path $portableRoot "pipeline\run_tests.py"
-          if (-not (Test-Path -LiteralPath $embeddedPython -PathType Leaf)) { throw "Extracted zip is missing embedded Python: $embeddedPython" }
-          if (-not (Test-Path -LiteralPath $runTests -PathType Leaf)) { throw "Extracted zip is missing pipeline tests: $runTests" }
-
-          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
-          Remove-Item Env:PYTHONHOME -ErrorAction SilentlyContinue
-
-          $previousLocation = (Get-Location).Path
-          $previousErrorAction = $ErrorActionPreference
-          $ErrorActionPreference = "Continue"
-          try {
-            Set-Location -LiteralPath $portableRoot
-            $testOutput = & $embeddedPython $runTests 2>&1
-            $testCode = $LASTEXITCODE
-          } finally {
-            Set-Location -LiteralPath $previousLocation
-            $ErrorActionPreference = $previousErrorAction
-          }
-          $testText = (($testOutput | ForEach-Object { "$_" }) -join "`n")
-          Write-Host $testText
-          if ($testCode -ne 0) { throw "Extracted embedded Python pipeline tests failed with exit code $testCode" }
-          $resultMatch = [regex]::Match($testText, "(?m)^PIPELINE_RESULT\s+(\{.*\})\s*$")
-          if (-not $resultMatch.Success) { throw "Extracted pipeline test output has no PIPELINE_RESULT line" }
-          $result = $resultMatch.Groups[1].Value | ConvertFrom-Json
-          $passed = [int]$result.passed
-          $failed = [int]$result.failed
-          $skipped = [int]$result.skipped
+          $verifyText = (($output | ForEach-Object { "$_" }) -join "`n")
+          Write-Host $verifyText
+          if ($verifyCode -ne 0) { throw "verify-portable.ps1 failed with exit code $verifyCode" }
+          $resultMatch = [regex]::Match($verifyText, "(?m)^\s*pipeline tests:\s*(\d+) passed,\s*(\d+) failed,\s*(\d+) skipped\s*$")
+          if (-not $resultMatch.Success) { throw "verify-portable.ps1 did not report extracted pipeline test counts" }
+          $passed = [int]$resultMatch.Groups[1].Value
+          $failed = [int]$resultMatch.Groups[2].Value
+          $skipped = [int]$resultMatch.Groups[3].Value
           if ($failed -ne 0) { throw "Extracted pipeline tests reported $failed failure(s)" }
           if ($passed -le 0) { throw "Extracted pipeline tests reported no passing tests" }
-
-          Write-Host "Extracted embedded Python pipeline tests: $passed passed, $failed failed, $skipped skipped"
+          Write-Host "Verified portable zip and extracted embedded Python pipeline tests: $passed passed, $failed failed, $skipped skipped"
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "passed=$passed"
-          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "failed=$failed"
-          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "skipped=$skipped"
 
       - name: Publish rolling latest release
         shell: pwsh
         env:
           RELEASE_ROOT: ${{ runner.temp }}\portable-release
-          SMOKE_PASSED: ${{ steps.smoke.outputs.passed }}
+          SMOKE_PASSED: ${{ steps.verify.outputs.passed }}
         run: |
           $ErrorActionPreference = "Stop"
           $tag = $env:RELEASE_TAG

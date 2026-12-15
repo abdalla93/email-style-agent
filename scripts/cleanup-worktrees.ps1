@@ -3,8 +3,9 @@
 .SYNOPSIS
   Prune stale git worktree registrations and delete empty orphan worktree directories.
 .DESCRIPTION
-  Prunes missing worktree registrations, prints registered worktrees, then removes empty directories left under the
-  T3 worktree bases for this repo. Non-empty directories that are not registered are reported, never deleted.
+  Prunes missing worktree registrations, prints registered worktrees, then removes empty directories left in the
+  T3 worktree containers for this repo (including linked worktrees nested under .t3\worktrees\<project> or
+  t3-worktrees\<project>). Non-empty directories that are not registered are reported, never deleted.
 #>
 [CmdletBinding()]
 param(
@@ -13,22 +14,32 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$repoName = Split-Path $root -Leaf
 
 & git -C $root worktree prune | Out-Null
 $registered = @()
+$worktreePaths = @()
 $current = $null
 foreach ($line in (& git -C $root worktree list --porcelain)) {
     if ($line -like "worktree *") {
         $current = $line.Substring(9).Trim()
         $registered += [System.IO.Path]::GetFullPath($current)
+        $worktreePaths += [System.IO.Path]::GetFullPath($current)
     }
 }
 
+$mainWorktree = if ($worktreePaths.Count -gt 0) { $worktreePaths[0] } else { $root }
+$repoName = Split-Path $mainWorktree -Leaf
 $bases = @(
     (Join-Path $env:USERPROFILE ".t3\worktrees\$repoName"),
-    (Join-Path (Split-Path $root -Parent) "t3-worktrees\$repoName")
-) | Select-Object -Unique
+    (Join-Path (Split-Path $mainWorktree -Parent) "t3-worktrees\$repoName")
+)
+foreach ($wt in $worktreePaths) {
+    $parent = Split-Path -Parent $wt
+    if ($parent -like "*\.t3\worktrees\*" -or $parent -like "*/t3-worktrees/*") {
+        $bases += $parent
+    }
+}
+$bases = @($bases | Where-Object { $_ } | Sort-Object -Unique)
 
 $removed = 0
 foreach ($base in $bases) {
@@ -45,6 +56,8 @@ foreach ($base in $bases) {
                 if (-not (Test-Path $full)) {
                     Write-Host "cleanup-worktrees: removed empty orphan $full"
                     $removed++
+                } else {
+                    Write-Host "cleanup-worktrees: empty orphan still locked: $full"
                 }
             }
         } else {

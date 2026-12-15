@@ -88,10 +88,11 @@ Pass `-Zip` (or `-ZipPath <path>`) to also produce
 is the packaging path used by local builds and CI. It refuses to overwrite a drive
 root, the repository root, or the app source tree, and replaces the destination
 folder. Close a running portable app before rebuilding.
-`scripts/verify-portable.ps1` (run by `scripts/check.ps1`) builds the real zip in a
-temporary work directory, extracts it, checks layout/legal files/BUILD-INFO hashes
-and exclusions, runs the extracted embedded interpreter's pipeline test suite, and
-checks unsafe-destination refusal.
+`scripts/verify-portable.ps1` (run by the release workflow, or locally directly /
+with `scripts/check.ps1 -WithPortable`) builds the real zip in a work directory,
+extracts it, checks layout/legal files/BUILD-INFO hashes and exclusions, runs the
+extracted embedded interpreter's pipeline test suite, and checks unsafe-destination
+refusal.
 
 Portable folder layout (`H:\work\email-portable\v1` in the device proof):
 

@@ -17,7 +17,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $target = [System.IO.Path]::GetFullPath($Path)
 if (-not (Test-Path $target)) {
     Write-Host "remove-worktree: path already gone: $target"
-    & git -C $root worktree prune
+    & git -C $root worktree prune | Out-Null
     exit 0
 }
 
@@ -30,7 +30,17 @@ try {
 $removeArgs = @("-C", $root, "worktree", "remove")
 if ($Force) { $removeArgs += "--force" }
 $removeArgs += $target
-& git @removeArgs 2>&1 | Out-Null
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    $removeOutput = & git @removeArgs 2>&1
+    $removeCode = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $previousErrorAction
+}
+if ($removeCode -ne 0) {
+    Write-Host "remove-worktree: git worktree remove reported exit $removeCode; attempting direct cleanup"
+}
 & git -C $root worktree prune | Out-Null
 
 if (Test-Path $target) {
@@ -49,9 +59,16 @@ if (Test-Path $target) {
 }
 
 if ($DeleteBranch -and $branch) {
-    if ($branch -match '^(ticket|fix)/') {
-        & git -C $root branch -d $branch 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Host "remove-worktree: branch not deleted (not merged?): $branch" }
+    if ($branch -match '^(ticket|fix|t3)/') {
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $branchOut = & git -C $root branch -d $branch 2>&1
+            $branchCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorAction
+        }
+        if ($branchCode -ne 0) { Write-Host "remove-worktree: branch not deleted (not merged?): $branch" }
         else { Write-Host "remove-worktree: deleted merged branch $branch" }
     }
 }

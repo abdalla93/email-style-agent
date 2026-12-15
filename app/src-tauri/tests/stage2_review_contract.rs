@@ -28,6 +28,9 @@ use email_style_agent_lib::workspace::{
     submit_setup_names, submit_workspace_location,
 };
 
+mod support;
+use support::{fast_test_pipeline, link_dir_all};
+
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 struct Harness {
@@ -170,26 +173,13 @@ fn run_pilot_ok(paths: &PipelinePaths, workspace: &Path, seed: u64) {
     }
 }
 
-fn copy_dir_all(src: &Path, dst: &Path) {
-    fs::create_dir_all(dst).expect("create dir");
-    for entry in fs::read_dir(src).expect("read dir") {
-        let entry = entry.expect("dir entry");
-        let target = dst.join(entry.file_name());
-        if entry.file_type().expect("file type").is_dir() {
-            copy_dir_all(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), target).expect("copy file");
-        }
-    }
-}
-
 /// Build a pipeline copy that passes bundle verification but whose test suite
 /// contains a deliberately failing test, so the approval gate can be proven
 /// to block before the full run starts.
 fn failing_test_pipeline(root: &Path) -> PipelinePaths {
     let real_root = repo_pipeline_paths().root().to_path_buf();
     let temp_root = root.join("failing-pipeline");
-    copy_dir_all(
+    link_dir_all(
         &real_root.join("vendor").join("python"),
         &temp_root.join("vendor").join("python"),
     );
@@ -389,7 +379,7 @@ fn review_snapshot_shows_private_side_by_side_and_never_leaks_to_safe_zone_or_pr
     let workspace = create_temp_workspace(&harness.root);
     copy_stage2_fixtures(&workspace);
     write_sentinel_fixture(&workspace);
-    let paths = repo_pipeline_paths();
+    let paths = fast_test_pipeline(&harness.root);
     run_pilot_ok(&paths, &workspace, 42);
 
     let snapshot = ready_snapshot(get_review_snapshot(&workspace));
@@ -484,7 +474,7 @@ fn adding_name_to_map_and_rerunning_clears_candidate_keeps_placeholder_and_audit
     let harness = Harness::new("review-name-add");
     let workspace = create_temp_workspace(&harness.root);
     copy_stage2_fixtures(&workspace);
-    let paths = repo_pipeline_paths();
+    let paths = fast_test_pipeline(&harness.root);
     run_pilot_ok(&paths, &workspace, 42);
 
     let before = ready_snapshot(get_review_snapshot(&workspace));
@@ -571,7 +561,7 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
     let harness = Harness::new("review-approve");
     let workspace = create_temp_workspace(&harness.root);
     copy_stage2_fixtures(&workspace);
-    let paths = repo_pipeline_paths();
+    let paths = fast_test_pipeline(&harness.root);
     run_pilot_ok(&paths, &workspace, 42);
 
     let outcome = approve_checkpoint1(
@@ -725,7 +715,7 @@ fn approval_runs_full_pipeline_with_seeded_holdout_and_records_checkpoint() {
 #[test]
 fn approval_gate_blocks_audit_hits_and_missing_preconditions_without_leaking() {
     let harness = Harness::new("review-gate");
-    let paths = repo_pipeline_paths();
+    let paths = fast_test_pipeline(&harness.root);
 
     // Audit hits block approval and the full run is not started.
     let workspace = create_temp_workspace(&harness.root);

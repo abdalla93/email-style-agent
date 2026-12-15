@@ -17,11 +17,12 @@ and `docs/adr/`. Don't restate those in prompts or reports — point at them.
   Do not relocate worktree roots with filesystem moves.
 
 ## Verification and TDD
-- `scripts/check.ps1` is the single verification gate: pipeline tests, `cargo fmt --check`, `cargo clippy --all-targets
-  -- -D warnings`, `cargo test`, `npm test`, `npm run build`, portable package verification
-  (`scripts/verify-portable.ps1`), ticket-graph lint, vocabulary lint, and the release/docs contract check
-  (`scripts/check-release-contract.mjs`). It auto-bootstraps if needed. A git pre-commit hook runs it (enable once with
+- `scripts/check.ps1` is the single fast verification gate; its steps, switches, and the separate portable package
+  verification (`scripts/verify-portable.ps1`, run directly or with `-WithPortable` when packaging/release files change)
+  are documented in `docs/DEVELOPMENT.md` → Verification gate. Use `-Quiet` for local/background/hook runs (full log
+  saved; failure tail prints). It auto-bootstraps if needed. A git pre-commit hook runs it (enable once with
   `git config core.hooksPath .githooks`; bypass WIP commits only with `SKIP_CHECK=1`).
+- Review-time judgement calls live in `CODING_STANDARDS.md`.
 - Load the `tdd` skill and write tests first where the harness allows. Tests use the workflow contract seam
   (`FakeComposer`, fake embedder mode, temp Workspace, real embedded Python); never download models, call live network
   providers, or touch real mail in tests. Add tests for new behavior and keep existing suites green — do not weaken or
@@ -44,4 +45,5 @@ and `docs/adr/`. Don't restate those in prompts or reports — point at them.
   captured error), decisions/open questions, and manual follow-ups for the user. Keep it short; point to files/docs
   instead of pasting them.
 - Done means: ticket acceptance criteria met (or explicitly marked blocked/unverified with evidence), `scripts/check.ps1`
-  passes on the branch, and the integration branch has been merged in.
+  passes on the branch (plus `scripts/verify-portable.ps1` when packaging/release files changed), and the integration
+  branch has been merged in.

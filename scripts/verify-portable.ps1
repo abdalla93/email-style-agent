@@ -5,11 +5,12 @@
   resulting archive contract (layout, legal files, BUILD-INFO hashes/sizes,
   exclusions, embedded interpreter smoke tests, and unsafe-destination refusal).
 .DESCRIPTION
-  Used by scripts/check.ps1 (the single verification gate) and therefore by CI.
-  It calls the real packaging script - there is no parallel packaging
-  implementation.
+  Run by the release workflow after scripts/check.ps1 passes (and available
+  locally via check.ps1 -WithPortable or directly). It calls the real packaging
+  script - there is no parallel packaging implementation.
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-portable.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-portable.ps1 -WorkDir D:\tmp\release -KeepWorkDir
 #>
 [CmdletBinding()]
 param(

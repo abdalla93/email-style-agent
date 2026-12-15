@@ -11,6 +11,7 @@ Deeper references:
 - [app/README.md](../app/README.md) — App architecture, commands, and module notes
 - [pipeline/README.md](../pipeline/README.md) — Python pipeline scripts, vendoring, and tests
 - [docs/device-proof-v1.md](device-proof-v1.md) — real Windows device-proof results and known limitations
+- [CODING_STANDARDS.md](../CODING_STANDARDS.md) — review-time judgement calls (tests, docs/steering, tooling hygiene)
 
 ## Repository layout
 
@@ -27,6 +28,7 @@ Deeper references:
 ├── LICENSES/                  LGPL-3.0-or-later.txt and GPL-3.0-or-later.txt (libpff-python)
 ├── LICENSE                    MIT license
 ├── THIRD_PARTY_NOTICES.md     third-party notices + libpff-python source link
+├── CODING_STANDARDS.md        review-time judgement calls
 ├── PLAN.md · GLOSSARY.md · README.md · AGENTS.md
 ├── .cargo/config.toml         Cargo target directory (pinned to H:\work\email-target\cargo)
 ├── .githooks/pre-commit       runs scripts/check.ps1
@@ -57,11 +59,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-worktree.ps1
 
 It:
 
-- vendors the official CPython 3.13.17 embeddable runtime and pinned wheels into the gitignored `pipeline/vendor/` folder (runs `vendor_python.py`, then `vendor_wheels.py`);
+- seeds the gitignored `pipeline/vendor/python` bundle from the shared cache at `%LOCALAPPDATA%\email-style-agent\vendor-cache` when present and valid (`vendor_wheels.py --check`), so new worktrees avoid repeating the CPython download and `pip --target` wheel install; on a miss it vendors the official CPython 3.13.17 embeddable runtime and pinned wheels (`vendor_python.py`, then `vendor_wheels.py`) and refreshes the cache;
 - on later runs, verifies the existing bundle with `vendor_wheels.py --check` and re-installs wheels if the check fails;
 - runs `npm ci` in `app/` when `app/node_modules/` is missing.
 
-Useful switches: `-SkipNpm`, `-ForceVendor`.
+Useful switches: `-SkipNpm`, `-ForceVendor`, `-VendorCache <path>` (pass an empty string to disable the shared cache).
 
 Enable the repository pre-commit hook once per clone:
 
@@ -69,7 +71,7 @@ Enable the repository pre-commit hook once per clone:
 git config core.hooksPath .githooks
 ```
 
-The hook runs `scripts/check.ps1` (slow). For work-in-progress commits only, set `$env:SKIP_CHECK='1'` in the shell before `git commit` (the hook prints a skip notice). Do not bypass checks on final commits.
+The hook runs `scripts/check.ps1 -Quiet` (fast gate: results and summary only; full log saved to a temp file and tail printed on failure). For work-in-progress commits only, set `$env:SKIP_CHECK='1'` in the shell before `git commit` (the hook prints a skip notice). Do not bypass checks on final commits.
 
 Worktree cleanup:
 
@@ -121,23 +123,24 @@ The app default is a `model-cache` folder in the app local-data directory; a cac
 
 ## Verification gate
 
-`scripts/check.ps1` is the single source of truth for checks (used locally, by the pre-commit hook, and by CI):
+`scripts/check.ps1` is the single source of truth for the fast verification gate (used locally, by the pre-commit hook, and by CI):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -Quiet
 ```
 
 It auto-bootstraps if the vendored Python or `app/node_modules/` is missing, then runs:
 
 1. pipeline tests (`pipeline\vendor\python\python.exe pipeline\run_tests.py`)
-2. Rust `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` in `app\src-tauri`
+2. Rust `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` in `app\src-tauri` (Stage 2 contract tests use the fast pipeline stub in `app/src-tauri/tests/support/`; the real embedded suite is covered by pipeline diagnostics and the full Stage 2 success test)
 3. frontend `npm test` (Vitest) and `npm run build` in `app`
-4. portable package verification (`scripts/verify-portable.ps1`)
-5. ticket graph lint (`scripts/check-tickets.mjs`), vocabulary lint (`scripts/lint-vocabulary.mjs`), and the offline release/docs contract check (`scripts/check-release-contract.mjs`)
+4. ticket graph lint (`scripts/check-tickets.mjs`), vocabulary lint (`scripts/lint-vocabulary.mjs`), and the offline release/docs contract check (`scripts/check-release-contract.mjs`)
 
-Useful targeted switches for local runs: `-SkipPipeline`, `-SkipRust`, `-SkipFrontend`, `-SkipPortable`, `-SkipLint`, `-NoBootstrap`. The final check before handoff or merge must run with no skip switches.
+Portable package verification (`scripts/verify-portable.ps1`) is intentionally **not** part of the default fast gate: it builds the release binary, assembles the 170 MiB portable folder, creates/extracts the zip, and runs the embedded pipeline suite. Run it directly (or pass `-WithPortable` to `scripts/check.ps1`) whenever packaging, workflow, legal files, or the portable guide change; the release workflow runs it after the fast gate and publishes that exact verified archive.
 
-Test rules: use the workflow contract seams (`FakeComposer`, fake HTTP transport, fake embedder, temp Workspace, real embedded Python). Tests never download models, call live model Providers, or touch real mail. Add tests for new behavior and keep existing suites green; do not weaken or skip failing tests to pass.
+Local switches: `-Quiet` prints only step results and the summary, writing full output to `-LogPath` (default `%TEMP%\email-style-agent-check-last.log`) and printing the failing tail on error. Targeted skips: `-SkipPipeline`, `-SkipRust`, `-SkipFrontend`, `-SkipLint`, `-NoBootstrap`. The final check before handoff or merge must run with no skip switches.
+
+Test rules: use the workflow contract seams (`FakeComposer`, fake HTTP transport, fake embedder, temp Workspace, real embedded Python). Tests never download models, call live model Providers, or touch real mail. Add tests for new behavior and keep existing suites green; do not weaken or skip failing tests to pass. Review-time judgement calls live in [CODING_STANDARDS.md](../CODING_STANDARDS.md).
 
 ## Portable build, zip, and release packaging
 
@@ -153,7 +156,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.p
 - It assembles the portable folder with the release executable, the `pipeline\` resource tree (scripts, tests, model manifest, vendored CPython 3.13.17 + wheels, without `__pycache__`), `Start Email Style Agent.cmd`, `README.md` (copied from `app/portable/README.md`), `BUILD-INFO.txt`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `LICENSES\` (LGPL-3.0-or-later and GPL-3.0-or-later texts).
 - `BUILD-INFO.txt` records the build UTC time, build commit, executable SHA-256, total size (bytes and MiB), embedded Python version, and a model-weights note. Model weights and mail/Workspace data are never included.
 - `-Zip` (or `-ZipPath <path>`) also produces `email-style-agent-portable-win-x64.zip` with one top-level folder named `email-style-agent-portable`, and prints the zip SHA-256. With plain `-Zip`, the zip is written next to the destination folder.
-- The same script is the single packaging path used locally and by the release workflow. The stable download link in the root README points to the rolling `latest` GitHub Release asset `email-style-agent-portable-win-x64.zip`, rebuilt from `main` only after the full check gate passes.
+- The same script is the single packaging path used locally and by the release workflow. The stable download link in the root README points to the rolling `latest` GitHub Release asset `email-style-agent-portable-win-x64.zip`, rebuilt from `main` only after the fast verification gate and portable package verification pass.
 
 Portable folder layout:
 
@@ -182,7 +185,7 @@ Verify the real packaging path with:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-portable.ps1
 ```
 
-`verify-portable.ps1` is part of `scripts/check.ps1`. It builds the real zip in a temporary work directory, extracts it, and checks the single top-level folder, required files and layout, legal files and hashes, `BUILD-INFO.txt` fields and hashes/sizes, absence of caches/Workspace/settings/keys/model weights, the extracted embedded interpreter's pipeline test suite, and refusal of unsafe destinations. Useful flags: `-WorkDir <path>`, `-KeepWorkDir`. It uses an `H:` work directory when available, otherwise the system temp directory.
+`verify-portable.ps1` builds the real zip in a work directory, extracts it, and checks the single top-level folder, required files and layout, legal files and hashes, `BUILD-INFO.txt` fields and hashes/sizes, absence of caches/Workspace/settings/keys/model weights, the extracted embedded interpreter's pipeline test suite, and refusal of unsafe destinations. Useful flags: `-WorkDir <path>`, `-KeepWorkDir`. The release workflow calls it with `-WorkDir <release root> -KeepWorkDir` so the next release step publishes that exact verified zip and extracted `BUILD-INFO.txt` without building twice. Without `-WorkDir` it uses an `H:` work directory when available, otherwise the system temp directory, and cleans up afterward.
 
 The portable user guide source is [app/portable/README.md](../app/portable/README.md); update it when user-facing behavior, update wording, or limitations change. `verify-portable.ps1` checks that the zip copy matches the source and that required license/update/disclaimer terms are present.
 
@@ -226,6 +229,7 @@ v1.1 items (Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`
 | [docs/DEVELOPMENT.md](DEVELOPMENT.md) | This guide: layout, bootstrap, vendored Python, checks, portable build, model probe |
 | [PLAN.md](../PLAN.md) | Scope, locked decisions, milestones, v1.1 deferrals, open items |
 | [GLOSSARY.md](../GLOSSARY.md) | Canonical domain vocabulary and avoided synonyms |
+| [CODING_STANDARDS.md](../CODING_STANDARDS.md) | Review-time judgement calls for tests, docs/steering, and tooling hygiene |
 | [docs/design-review-2026-12-14.md](design-review-2026-12-14.md) | Design review Q1–Q24 decision sheet |
 | [docs/adr/](adr/) | Hard-to-reverse architecture decisions (0001–0004) |
 | [docs/ORIGINAL_SPEC.md](ORIGINAL_SPEC.md) | Original functional spec (verbatim) |

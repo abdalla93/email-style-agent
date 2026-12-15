@@ -1,26 +1,40 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Run every automated gate for this repo: pipeline tests, Rust fmt/clippy/tests, frontend tests/build,
-  portable package verification, ticket + vocabulary lints, release/docs contract check.
+  Run the fast verification gate for this repo: pipeline tests, Rust fmt/clippy/tests, frontend tests/build,
+  ticket + vocabulary lints, and the release/docs contract check.
 .DESCRIPTION
-  Single source of truth for verification. Auto-bootstraps a fresh worktree once via scripts/setup-worktree.ps1
-  unless -NoBootstrap is passed. Use -Skip* switches only for targeted local runs.
+  Single source of truth for the fast verification gate; see docs/DEVELOPMENT.md "Verification gate".
+  Portable package verification (scripts/verify-portable.ps1) is intentionally separate because it builds
+  the release binary, copies the portable folder, builds/extracts the zip, and runs the embedded pipeline
+  suite. Pass -WithPortable to include it here (useful for packaging changes).
+  Auto-bootstraps a fresh worktree once via scripts/setup-worktree.ps1 unless -NoBootstrap is passed.
+  Use -Skip* switches only for targeted local runs. Use -Quiet in hooks/agent runs to print only step
+  results and the summary; full output is written to -LogPath and the tail is printed on failure.
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipPipeline,
     [switch]$SkipRust,
     [switch]$SkipFrontend,
-    [switch]$SkipPortable,
     [switch]$SkipLint,
-    [switch]$NoBootstrap
+    [switch]$NoBootstrap,
+    [switch]$Quiet,
+    [switch]$WithPortable,
+    [string]$LogPath = ""
 )
 
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $root
 $env:PATH = (Join-Path $env:USERPROFILE ".cargo\bin") + ";" + $env:PATH
+
+if ([string]::IsNullOrWhiteSpace($LogPath)) {
+    $LogPath = Join-Path ([System.IO.Path]::GetTempPath()) "email-style-agent-check-last.log"
+}
+if ($Quiet) {
+    Set-Content -LiteralPath $LogPath -Value "" -Encoding UTF8
+}
 
 $results = New-Object System.Collections.Generic.List[object]
 
@@ -31,17 +45,42 @@ function Write-Result([string]$Name, [bool]$Ok, [string]$Detail) {
 }
 
 function Invoke-Check([string]$Name, [scriptblock]$Body) {
-    Write-Host "==> $Name"
+    if (-not $Quiet) {
+        Write-Host "==> $Name"
+    }
     $global:LASTEXITCODE = 0
     try {
-        & $Body
-        $code = $LASTEXITCODE
-        if ($null -ne $code -and $code -ne 0) {
-            Write-Result $Name $false "exit code $code"
+        if ($Quiet) {
+            $previousErrorAction = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $output = @(& $Body 2>&1 | ForEach-Object { "$_" })
+                $code = $LASTEXITCODE
+            } finally {
+                $ErrorActionPreference = $previousErrorAction
+            }
+            $entry = "==> $Name`n" + ($output -join "`n")
+            Add-Content -LiteralPath $LogPath -Value $entry -Encoding UTF8
+            if ($null -ne $code -and $code -ne 0) {
+                Write-Host ("--- tail of '{0}' (full log: {1}) ---" -f $Name, $LogPath)
+                $output | Select-Object -Last 60 | ForEach-Object { Write-Host $_ }
+                Write-Result $Name $false "exit code $code"
+            } else {
+                Write-Result $Name $true ""
+            }
         } else {
-            Write-Result $Name $true ""
+            & $Body
+            $code = $LASTEXITCODE
+            if ($null -ne $code -and $code -ne 0) {
+                Write-Result $Name $false "exit code $code"
+            } else {
+                Write-Result $Name $true ""
+            }
         }
     } catch {
+        if ($Quiet) {
+            Add-Content -LiteralPath $LogPath -Value ("==> $Name failed: " + $_.Exception.Message) -Encoding UTF8
+        }
         Write-Result $Name $false $_.Exception.Message
     }
 }
@@ -88,16 +127,16 @@ if (-not $SkipFrontend) {
     }
 }
 
-if (-not $SkipPortable) {
-    Invoke-Check "portable package verification" {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "scripts\verify-portable.ps1")
-    }
-}
-
 if (-not $SkipLint) {
     Invoke-Check "ticket graph lint" { & node (Join-Path $root "scripts\check-tickets.mjs") }
     Invoke-Check "vocabulary lint" { & node (Join-Path $root "scripts\lint-vocabulary.mjs") }
     Invoke-Check "release contract check" { & node (Join-Path $root "scripts\check-release-contract.mjs") }
+}
+
+if ($WithPortable) {
+    Invoke-Check "portable package verification" {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "scripts\verify-portable.ps1")
+    }
 }
 
 Write-Host ""
@@ -105,8 +144,10 @@ Write-Host "Summary:"
 $results | Format-Table -AutoSize | Out-String | Write-Host
 $failed = @($results | Where-Object { $_.Result -eq "FAIL" }).Count
 if ($failed -gt 0) {
+    if ($Quiet) { Write-Host "Full check log: $LogPath" }
     Write-Host ("CHECK_FAILED ({0} failing)" -f $failed)
     exit 1
 }
+if ($Quiet) { Write-Host "Full check log: $LogPath" }
 Write-Host "CHECK_OK"
 exit 0

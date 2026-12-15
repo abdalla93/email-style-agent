@@ -21,6 +21,9 @@ use email_style_agent_lib::workspace::{
     submit_setup_names, submit_workspace_location,
 };
 
+mod support;
+use support::fast_test_pipeline;
+
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 struct Harness {
@@ -324,7 +327,7 @@ fn run_pilot_respects_limit_and_seed_and_caps_samples_at_ten() {
     let harness = Harness::new("pilot-limit");
     let workspace = create_temp_workspace(&harness.root);
     copy_stage2_fixtures(&workspace);
-    let paths = repo_pipeline_paths();
+    let paths = fast_test_pipeline(&harness.root);
 
     let outcome = run_pilot(
         &paths,
@@ -410,7 +413,7 @@ fn residual_safe_zone_value_blocks_pilot_with_audit_error_and_no_leak() {
         format!("{leaked_email} {leaked_date}"),
     )
     .expect("write stray leak");
-    let paths = repo_pipeline_paths();
+    let paths = fast_test_pipeline(&harness.root);
 
     let (code, title, message, hint) = failure(run_pilot(
         &paths,
