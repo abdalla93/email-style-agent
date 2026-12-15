@@ -675,3 +675,277 @@ def safe_public_entry(entry: dict[str, Any]) -> dict[str, Any]:
 
 def fact_kind_for_placeholder(token: str, placeholder_map: dict[str, Any]) -> str:
     return placeholder_kind(token, placeholder_map) or "value"
+
+
+# ---------------------------------------------------------------------------
+# Draft Request undetermined-fact helpers (ticket 15)
+# ---------------------------------------------------------------------------
+
+_BRACKET_PLACEHOLDER_RE = re.compile(r"\[([A-Z][A-Z0-9_]*(?:_\d+)?)\]")
+_DURATION_EN_RE = re.compile(
+    r"(?<![\w])(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|a|an|"
+    r"couple(?:\s+of)?|few)(?:\s+|-)(?:business\s+)?"
+    r"(?:minutes?|hours?|days?|weeks?|months?|years?)(?![\w])",
+    re.IGNORECASE,
+)
+_DURATION_AR_RE = re.compile(
+    r"(?<![\w])(?:\d+\s*(?:يوم|أيام|ايام|أسبوع|أسابيع|اسبوع|اسابيع|شهر|أشهر|اشهر|"
+    r"سنة|سنوات|عام|أعوام|اعوام|ساعة|ساعات|دقيقة|دقائق)|"
+    r"أسبوعين|اسبوعين|يومين|شهرين|سنتين|عامين|ساعتين|دقيقتين)"
+)
+_RELATIVE_EN_RE = re.compile(
+    r"\b(?:today|tomorrow|tonight|this\s+(?:morning|afternoon|evening|week|month|weekend)|"
+    r"next\s+(?:week|month|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|"
+    r"(?:the\s+)?end\s+of\s+(?:the\s+)?(?:day|week|month)|"
+    r"by\s+(?:tomorrow|tonight|next\s+week|(?:the\s+)?end\s+of\s+(?:the\s+)?(?:day|week|month)))\b",
+    re.IGNORECASE,
+)
+_RELATIVE_AR_RE = re.compile(
+    r"(?:اليوم|غدا|غداً|غدًا|الليلة|هذا\s+الأسبوع|الأسبوع\s+(?:القادم|المقبل)|"
+    r"الشهر\s+(?:القادم|المقبل)|نهاية\s+(?:الأسبوع|الشهر)|بعد\s+غد|صباح\s+الغد|مساء\s+اليوم)"
+)
+_EN_NUMBER_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "a": 1,
+    "an": 1,
+    "couple": 2,
+    "couple of": 2,
+    "few": 3,
+}
+_AR_DUAL_DURATIONS = {
+    "أسبوعين": "2 week",
+    "اسبوعين": "2 week",
+    "يومين": "2 day",
+    "شهرين": "2 month",
+    "سنتين": "2 year",
+    "عامين": "2 year",
+    "ساعتين": "2 hour",
+    "دقيقتين": "2 minute",
+}
+_AR_DURATION_UNITS = {
+    "يوم": "day",
+    "أيام": "day",
+    "ايام": "day",
+    "أسبوع": "week",
+    "أسابيع": "week",
+    "اسبوع": "week",
+    "اسابيع": "week",
+    "شهر": "month",
+    "أشهر": "month",
+    "اشهر": "month",
+    "سنة": "year",
+    "سنوات": "year",
+    "عام": "year",
+    "أعوام": "year",
+    "اعوام": "year",
+    "ساعة": "hour",
+    "ساعات": "hour",
+    "دقيقة": "minute",
+    "دقائق": "minute",
+}
+PLACEHOLDER_FACT_KINDS = {
+    "AMOUNT": "amount",
+    "DATE": "date",
+    "QUANTITY": "quantity",
+    "DURATION": "duration",
+    "RELATIVE_DATE": "relative_date",
+    "PERSON": "contact",
+    "ORG": "contact",
+    "EMAIL": "contact",
+    "PHONE": "contact",
+    "URL": "contact",
+}
+TOPIC_FACT_KINDS = {
+    "durations": ("duration",),
+    "relative_dates": ("relative_date",),
+    "deadlines": ("date",),
+    "quotes_prices": ("amount",),
+    "payment_terms": ("amount", "quantity"),
+    "quantities": ("quantity",),
+    "contacts": ("contact",),
+}
+
+
+def canonical_durations(text: str) -> set[str]:
+    """Canonical ``<number> <unit>`` forms for every duration phrase in text."""
+    source = ascii_digits(str(text or ""))
+    values: set[str] = set()
+    for match in _DURATION_EN_RE.finditer(source):
+        found = " ".join(match.group(0).lower().split())
+        parsed = re.match(
+            r"(.+?)(?:\s+|-)(?:business\s+)?"
+            r"(minutes?|hours?|days?|weeks?|months?|years?)",
+            found,
+        )
+        if not parsed:
+            continue
+        raw_number = parsed.group(1).strip()
+        unit = parsed.group(2).rstrip("s")
+        if re.fullmatch(r"\d+(?:\.\d+)?", raw_number):
+            number = raw_number
+        else:
+            number = str(_EN_NUMBER_WORDS.get(raw_number, raw_number))
+        values.add(f"{ascii_digits(number)} {unit}")
+    for dual, canonical in _AR_DUAL_DURATIONS.items():
+        if dual in source:
+            values.add(canonical)
+    for match in re.finditer(
+        r"(\d+)\s*(يوم|أيام|ايام|أسبوع|أسابيع|اسبوع|اسابيع|شهر|أشهر|اشهر|"
+        r"سنة|سنوات|عام|أعوام|اعوام|ساعة|ساعات|دقيقة|دقائق)",
+        source,
+    ):
+        unit = _AR_DURATION_UNITS.get(match.group(2), match.group(2))
+        values.add(f"{int(match.group(1))} {unit}")
+    return values
+
+
+def request_fact_kinds(text: str) -> dict[str, Any]:
+    """Concrete fact kinds already present in a Draft Request/context."""
+    source = str(text or "")
+    ascii_text = ascii_digits(source)
+    kinds: dict[str, Any] = {
+        "amount": False,
+        "date": False,
+        "quantity": False,
+        "duration": False,
+        "relative_date": False,
+        "contact": False,
+        "tokens": [],
+    }
+    tokens = kinds["tokens"]
+    for token in _PLACEHOLDER_TOKEN_RE.findall(source):
+        if token not in tokens:
+            tokens.append(token)
+    for inner in _BRACKET_PLACEHOLDER_RE.findall(source):
+        token = f"[{inner}]"
+        if token not in tokens:
+            tokens.append(token)
+    for token in tokens:
+        prefix = token.strip("<>[]").split("_", 1)[0].upper()
+        kind = PLACEHOLDER_FACT_KINDS.get(prefix, "")
+        if kind == "contact":
+            kinds["contact"] = True
+        elif kind in ("amount", "date", "quantity", "duration", "relative_date"):
+            kinds[kind] = True
+    for _start, _end, prefix, _raw in raw_masked_spans(source):
+        if prefix == "AMOUNT":
+            kinds["amount"] = True
+        elif prefix == "DATE":
+            kinds["date"] = True
+        elif prefix == "QUANTITY":
+            kinds["quantity"] = True
+    if _DURATION_EN_RE.search(ascii_text) or _DURATION_AR_RE.search(ascii_text):
+        kinds["duration"] = True
+    if _RELATIVE_EN_RE.search(ascii_text) or _RELATIVE_AR_RE.search(ascii_text):
+        kinds["relative_date"] = True
+    return kinds
+
+
+def _placeholder_value_kind(value: str) -> str:
+    text = value.strip()
+    if _PLACEHOLDER_TOKEN_RE.fullmatch(text):
+        inner = text[1:-1]
+    else:
+        match = _BRACKET_PLACEHOLDER_RE.fullmatch(text)
+        if not match:
+            return ""
+        inner = match.group(1)
+    prefix = inner.split("_", 1)[0].upper()
+    return PLACEHOLDER_FACT_KINDS.get(prefix, "")
+
+
+_VALUE_STOPWORDS = {
+    "our", "the", "is", "are", "was", "were", "be", "a", "an", "and", "or",
+    "to", "of", "in", "on", "at", "for", "from", "with", "about", "as", "this",
+    "that", "these", "those", "we", "i", "you", "it", "they", "them", "their",
+    "after", "before", "please", "will", "would", "can", "could", "should",
+    "في", "من", "على", "إلى", "الى", "عن", "مع", "أن", "ان", "هذا", "هذه",
+    "و", "أو", "ثم", "التي", "الذي",
+}
+
+
+def _value_content_tokens(text: str) -> list[str]:
+    without_placeholders = _PLACEHOLDER_TOKEN_RE.sub(" ", str(text or ""))
+    without_brackets = _BRACKET_PLACEHOLDER_RE.sub(" ", without_placeholders)
+    normalized = normalize_arabic_search(without_brackets)
+    tokens = re.findall(r"[a-z0-9\u0600-\u06ff]+", normalized)
+    return [token for token in tokens if token not in _VALUE_STOPWORDS]
+
+
+def value_determined_by_request(
+    value: str,
+    request: str,
+    request_kinds: dict[str, Any],
+) -> bool:
+    """True when the request already states this specific value/fact."""
+    raw_value = str(value or "").strip()
+    if not raw_value:
+        return True
+    request_text = str(request or "")
+    tokens = request_kinds.get("tokens") or []
+    if raw_value in tokens:
+        return True
+    placeholder_kind_name = _placeholder_value_kind(raw_value)
+    if placeholder_kind_name:
+        return bool(request_kinds.get(placeholder_kind_name))
+    normalized_value = normalize_arabic_search(raw_value)
+    normalized_request = normalize_arabic_search(request_text)
+    if normalized_value and normalized_value in normalized_request:
+        return True
+    value_durations = canonical_durations(raw_value)
+    if value_durations and value_durations & canonical_durations(request_text):
+        return True
+    value_tokens = _value_content_tokens(raw_value)
+    if value_tokens:
+        request_tokens = set(_value_content_tokens(request_text))
+        if request_tokens:
+            matched = sum(1 for token in value_tokens if token in request_tokens)
+            if matched / len(value_tokens) >= 0.6:
+                return True
+    return False
+
+
+def filter_suggestion_values_for_request(
+    suggestion: dict[str, Any],
+    request: str,
+    request_kinds: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Drop suggestion values already determined by the Draft Request."""
+    text = str(request or "").strip()
+    values = [
+        value
+        for value in (suggestion.get("values") or [])
+        if isinstance(value, dict)
+    ]
+    if not text:
+        return values
+    topic = str(suggestion.get("topic") or "")
+    sensitivity = str(suggestion.get("sensitivity") or "")
+    kinds = TOPIC_FACT_KINDS.get(topic, ())
+    if sensitivity == SENSITIVITY_MASKED and any(
+        request_kinds.get(kind) for kind in kinds
+    ):
+        return []
+    if sensitivity == SENSITIVITY_LOW and topic in (
+        "durations",
+        "relative_dates",
+        "deadlines",
+    ):
+        if any(request_kinds.get(kind) for kind in kinds):
+            return []
+    return [
+        value
+        for value in values
+        if not value_determined_by_request(
+            str(value.get("value") or ""), text, request_kinds
+        )
+    ]

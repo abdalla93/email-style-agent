@@ -2392,7 +2392,10 @@ fn format_accepted_suggestions(suggestions: &[AcceptedSuggestion]) -> String {
     if lines.is_empty() {
         "none".to_string()
     } else {
-        lines.join("\n")
+        format!(
+            "Use every accepted value below in all 3 Options (keep MASKED values as placeholders only):\n{}",
+            lines.join("\n")
+        )
     }
 }
 

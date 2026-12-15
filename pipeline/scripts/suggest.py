@@ -178,6 +178,32 @@ def _aggregate_values(
     return result
 
 
+def _change_metadata(values: list[dict[str, Any]]) -> tuple[bool, dict[str, str] | None, str | None]:
+    if len(values) >= 2 and values[0]["value"] != values[1]["value"]:
+        newest = values[0]
+        previous = values[1]
+        newest_last = parse_timestamp(newest.get("last_used"))
+        previous_last = parse_timestamp(previous.get("last_used"))
+        if newest_last is not None and previous_last is not None and newest_last > previous_last:
+            newest_first = parse_timestamp(newest.get("first_used"))
+            change_date = (
+                str(newest.get("first_used") or "")
+                if newest_first is not None and newest_first > previous_last
+                else str(newest.get("last_used") or "")
+            )
+            change = {
+                "from": str(previous["value"]),
+                "to": str(newest["value"]),
+                "date": change_date,
+            }
+            change_note = (
+                f"Value changed from '{previous['value']}' to '{newest['value']}' "
+                f"on {change_date}; the most recent value is shown first."
+            )
+            return True, change, change_note
+    return False, None, None
+
+
 def _build_suggestion(
     entry: dict[str, Any],
     *,
@@ -265,31 +291,7 @@ def _build_suggestion(
         sources = sorted({source_id for value in values for source_id in value["source_ids"]})
 
     outdated = common.is_outdated(last_used, now)
-    changed = False
-    change: dict[str, str] | None = None
-    change_note: str | None = None
-    if len(values) >= 2 and values[0]["value"] != values[1]["value"]:
-        newest = values[0]
-        previous = values[1]
-        newest_last = parse_timestamp(newest.get("last_used"))
-        previous_last = parse_timestamp(previous.get("last_used"))
-        if newest_last is not None and previous_last is not None and newest_last > previous_last:
-            newest_first = parse_timestamp(newest.get("first_used"))
-            change_date = (
-                str(newest.get("first_used") or "")
-                if newest_first is not None and newest_first > previous_last
-                else str(newest.get("last_used") or "")
-            )
-            changed = True
-            change = {
-                "from": str(previous["value"]),
-                "to": str(newest["value"]),
-                "date": change_date,
-            }
-            change_note = (
-                f"Value changed from '{previous['value']}' to '{newest['value']}' "
-                f"on {change_date}; the most recent value is shown first."
-            )
+    changed, change, change_note = _change_metadata(values)
 
     return {
         "entry_id": str(entry.get("id") or ""),
@@ -325,6 +327,7 @@ def suggest_workspace(
     recipient: str,
     k: int,
     now: str,
+    request: str = "",
 ) -> dict[str, Any]:
     if not workspace.is_dir():
         return _error("workspace_missing")
@@ -344,6 +347,11 @@ def suggest_workspace(
     if entries is None:
         return _error("answer_bank_missing")
 
+    request_text = str(request or "").strip()
+    request_kinds = (
+        common.request_fact_kinds(request_text) if request_text else {}
+    )
+    suppressed = 0
     candidates: list[tuple[float, dict[str, Any]]] = []
     for entry in entries:
         if str(entry.get("lang") or "").strip().lower() != language:
@@ -359,6 +367,21 @@ def suggest_workspace(
         )
         if suggestion is None:
             continue
+        if request_text:
+            kept_values = common.filter_suggestion_values_for_request(
+                suggestion, request_text, request_kinds
+            )
+            if not kept_values:
+                suppressed += 1
+                continue
+            if len(kept_values) != len(suggestion["values"]):
+                suggestion["values"] = kept_values
+                for index, value in enumerate(kept_values):
+                    value["most_recent"] = index == 0
+                changed, change, change_note = _change_metadata(kept_values)
+                suggestion["changed"] = changed
+                suggestion["change"] = change
+                suggestion["change_note"] = change_note
         candidates.append((score, suggestion))
 
     def sort_key(item: tuple[float, dict[str, Any]]) -> tuple:
@@ -380,6 +403,7 @@ def suggest_workspace(
         "k": k,
         "count": len(suggestions),
         "candidates": len(candidates),
+        "suppressed": suppressed,
         "suggestions": suggestions,
     }
 
@@ -391,6 +415,7 @@ def parse_args(argv: list[str] | None) -> dict[str, Any]:
         "lang": None,
         "query": None,
         "recipient": None,
+        "request": "",
         "k": "5",
         "now": None,
     }
@@ -399,6 +424,7 @@ def parse_args(argv: list[str] | None) -> dict[str, Any]:
         "--lang": "lang",
         "--query": "query",
         "--recipient": "recipient",
+        "--request": "request",
         "--k": "k",
         "--now": "now",
     }
@@ -439,6 +465,7 @@ def main(argv: list[str] | None) -> int:
         recipient=str(options["recipient"] or ""),
         k=int(options["k"]),
         now=str(options["now"]),
+        request=str(options["request"] or ""),
     )
     safe_print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
     return 0 if payload.get("status") == "ok" else 1
