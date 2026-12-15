@@ -1,0 +1,333 @@
+.analysis-screen {
+  display: grid;
+  gap: 18px;
+}
+
+.analysis-section,
+.analysis-stats-card,
+.analysis-profile-card,
+.analysis-empty {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+}
+
+.analysis-section-stack {
+  display: grid;
+  gap: 14px;
+}
+
+.analysis-section-heading {
+  display: grid;
+  gap: 4px;
+  padding-inline-start: 2px;
+}
+
+.analysis-section-heading h2 {
+  margin: 0;
+}
+
+.analysis-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.analysis-card-head h2 {
+  margin: 0;
+}
+
+.analysis-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.analysis-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding-block: 3px;
+  padding-inline: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.analysis-badge-on {
+  background: var(--success-soft);
+  border-color: #b9dcc9;
+  color: var(--success);
+}
+
+.analysis-badge-thin {
+  background: var(--warning-soft);
+  border-color: var(--warning-line);
+  color: var(--warning-ink);
+}
+
+.analysis-badge-danger {
+  background: var(--danger-soft);
+  border-color: #e7b8ae;
+  color: var(--danger);
+}
+
+.analysis-badge-provisional {
+  background: var(--accent-soft);
+  border-color: #b9d4c8;
+  color: var(--accent-strong);
+}
+
+.analysis-badge-off {
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+.analysis-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.analysis-field {
+  display: grid;
+  gap: 6px;
+}
+
+.analysis-field label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.analysis-field select,
+.analysis-field input {
+  font: inherit;
+  padding-block: 8px;
+  padding-inline: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  min-inline-size: 0;
+}
+
+.analysis-warning {
+  display: grid;
+  gap: 6px;
+  padding-block: 12px;
+  padding-inline: 14px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+}
+
+.analysis-warning-danger {
+  border-color: #e7b8ae;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.analysis-warning-soft {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.analysis-warning-list {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.analysis-inline-problem {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.analysis-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.analysis-summary-grid > div,
+.analysis-recency-grid > div {
+  display: grid;
+  gap: 2px;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.analysis-summary-grid dt,
+.analysis-recency-grid dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.analysis-summary-grid dd,
+.analysis-recency-grid dd {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.analysis-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.analysis-subsection {
+  display: grid;
+  gap: 8px;
+  padding-block: 14px;
+  padding-inline: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  min-inline-size: 0;
+}
+
+.analysis-subsection h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.analysis-freq-list,
+.analysis-punctuation-list,
+.analysis-inline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.analysis-freq-list li,
+.analysis-punctuation-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.analysis-inline-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.analysis-recency-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.analysis-recency-grid > div {
+  padding-block: 8px;
+  padding-inline: 10px;
+  background: var(--surface);
+}
+
+.analysis-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.analysis-habits {
+  display: grid;
+  gap: 12px;
+  padding-block: 16px;
+  padding-inline: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.analysis-habits h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.analysis-habits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.analysis-habit {
+  display: grid;
+  gap: 6px;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  min-inline-size: 0;
+}
+
+.analysis-habit h4 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.analysis-habit p {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.analysis-profile-markdown {
+  margin: 0;
+  padding-block: 16px;
+  padding-inline: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.analysis-result-banner {
+  display: grid;
+  gap: 6px;
+  padding-block: 14px;
+  padding-inline: 16px;
+  border-color: #b9dcc9;
+  background: var(--success-soft);
+}
+
+.analysis-result-banner h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--success);
+}
+
+.analysis-empty {
+  text-align: start;
+}
+
+.analysis-empty h2 {
+  margin: 0;
+}

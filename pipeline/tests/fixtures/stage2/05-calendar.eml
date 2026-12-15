@@ -1,0 +1,14 @@
+From: Mira Hanna <mira@example.com>
+To: Friend One <friend@example.net>
+Date: Wed, 07 Jan 2026 10:00:00 +0000
+Message-ID: <stage2-005@example.com>
+Subject: Accepted: Project sync
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+SUMMARY:Project sync
+END:VEVENT
+END:VCALENDAR

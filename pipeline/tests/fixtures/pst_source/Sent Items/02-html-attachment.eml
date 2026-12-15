@@ -1,0 +1,42 @@
+From: Mira Hanna <mira@example.com>
+To: Client Team <client@example.net>
+Date: Mon, 05 Jan 2026 11:00:00 +0000
+Message-ID: <html-002@example.com>
+Subject: Synthetic HTML sent message
+X-Synthetic-Test: html-attachment-456
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============7139945542511248093=="
+
+--===============7139945542511248093==
+Content-Type: multipart/alternative;
+ boundary="===============0801891907296728024=="
+
+--===============0801891907296728024==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Hello Client,
+
+Plain fallback body for the synthetic HTML message.
+
+Regards,
+Mira
+
+--===============0801891907296728024==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+<html><body><h1>Synthetic HTML heading</h1><p>Hello <b>Client</b>, this is the <i>HTML</i> body.</p></body></html>
+
+--===============0801891907296728024==--
+
+--===============7139945542511248093==
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="synthetic-attachment.txt"
+MIME-Version: 1.0
+
+U3ludGhldGljIGF0dGFjaG1lbnQgY29udGVudC4KTGluZSB0d28uCg==
+
+--===============7139945542511248093==--

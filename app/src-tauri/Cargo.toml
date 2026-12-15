@@ -1,0 +1,44 @@
+[package]
+name = "email-style-agent"
+version = "0.1.0"
+description = "Email Style Agent — drafts and replies in your voice"
+authors = ["Email Style Agent"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix avoids a name clash with the binary on Windows.
+name = "email_style_agent_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "email-style-agent"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+serde_json = "1"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+# Structural lints intentionally allowed: Tauri wire view models are large value enums and
+# workflow signatures mirror the command surface; shrinking/boxing them is not worth the churn.
+[lints.clippy]
+large_enum_variant = "allow"
+result_large_err = "allow"
+too_many_arguments = "allow"
+
+# Keep dev/test builds light on disk and avoid PDB contention on Windows.
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

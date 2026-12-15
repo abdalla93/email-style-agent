@@ -1,0 +1,15 @@
+{
+  "previewBeforeCopy": "Hi Omar Hassan,\n\nThanks for confirming the invoice of $3,400. The payment is due on 22 April 2026, and I will send the receipt once it is settled. Please coordinate with <PERSON_3> if anything changes.\n\nBest,",
+  "copyEnabled": true,
+  "restoreCopyStatus": "Copied restored text to the Windows clipboard.",
+  "restoreActionFailure": null,
+  "saveEnabled": true,
+  "restoreSaveStatus": "Saved restored text to data/private/restored/draft_proof_fixture_2113_option_1.txt.",
+  "restoreSaveFailure": null,
+  "restorePreviewSubjectAfter": "Invoice $3,400 payment confirmation",
+  "restorePreviewBodyAfter": "Hi Omar Hassan,\n\nThanks for confirming the invoice of $3,400. The payment is due on 22 April 2026, and I will send the receipt once it is settled. Please coordinate with <PERSON_3> if anything changes.\n\nBest,",
+  "mainViewBodyAfterRestore": "Hi <PERSON_9>,\n\nThanks for confirming the invoice of <AMOUNT_4>. The payment is due on <DATE_5>, and I will send the receipt once it is settled. Please coordinate with <PERSON_3> if anything changes.\n\nBest,",
+  "mainViewStillRedacted": true,
+  "mainViewLeaksRealValues": false,
+  "finalLearningText": "Final final_20261215T104357Z promoted as approved_draft in index (final_20261215T104357Z).\n\nInvoice <AMOUNT_4> payment confirmation (updated)\n\nHi <PERSON_9>,\n\nThanks for confirming the invoice of <AMOUNT_4>. The payment is due on <DATE_5>, and I will send the receipt once it is settled. Please coordinate with <PERSON_3> if anything changes.\n\nBest,\n\nI appreciate your prompt confirmation.\n\nRetrieval caps approved drafts at 40% ┬╖ Raw final only in Private Zone (data/private/finals/final_20261215T104357Z.json)."
+}

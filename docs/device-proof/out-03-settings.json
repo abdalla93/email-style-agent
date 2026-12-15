@@ -1,0 +1,13 @@
+{
+  "profileCard": "OpenCode Free ΓÇö DeepSeek V4.1 Flash\nDefault\nFree\n\nDeepSeek V4.1 Flash 1017 through the OpenCode CLI using your stored OpenCode sign-in. Writer-only with all tools denied. No API key needed.\n\nPROVIDER\nOpenCode\nMODEL\nopencode/deepseek-v4.1-flash-free\nRUNTIME\nOpenCode CLI\nAGENT\nemail-writer ┬╖ deny-all tools\nPRICE\n$0 while free (limited time)\nCONTEXT\n200K context ┬╖ zero-retention provider\nTest free model\n\nRuns the OpenCode CLI with the writer-only agent and sends one prompt: Reply with exactly: OK",
+  "freeStatus": "failure",
+  "freeErrorCode": "free_limit",
+  "freeText": "FREE MODEL TEST FAILED\n\nFree usage limit reached\n\nOpenCode's free model usage limit was reached (HTTP 429).\n\nSWITCH TO FALLBACK\n\nSwitch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.\n\nSwitch to NVIDIA NIM fallback\nTechnical detail",
+  "switchToNimOffered": true,
+  "afterSwitchActive": "Active profile",
+  "nimKeyStatus": "No API key saved. Paste an nvapi- key to use the fallback.",
+  "nimStatus": "failure",
+  "nimErrorCode": "missing_key",
+  "nimText": "NIM FALLBACK TEST FAILED\n\nNVIDIA NIM key not saved\n\nNo NVIDIA NIM API key is stored in Windows Credential Manager yet.\n\nWHAT TO DO NEXT\n\nPaste your nvapi- key in the NVIDIA NIM profile settings, save it, and test again.",
+  "switchedBack": true
+}

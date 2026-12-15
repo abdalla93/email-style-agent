@@ -1,0 +1,13 @@
+{
+  "intro": "E\n\nEmail Style Agent\n\nYour voice, on draft\n\nWORKSPACE\n\nMail sources\nPilot\nRedaction review\nIndex\nAnalyze\nRecipients\nEmail types\nAnswer bank\nLessons\nDraft\nReply\nSettings\nDiagnostics\nDashboard\nSOON\n\nACTIVE WORKSPACE\n\nWorkspace\n\nH:\\work\\email-target\\device-proof-21\\Workspace\n\nDetected OS: Windows\n\nBuilt on OpenCode (MIT) ┬╖ not affiliated with the OpenCode team\n\nSTAGE 4 ┬╖ SAFE ZONE ONLY\n\nAnalyze\n\nCompute deterministic stats aggregates per language, including Arabic script habits, and ask the Compose",
+  "result": null,
+  "error": "ANALYSIS FAILED\n\nFree usage limit reached\n\nOpenCode's free model usage limit was reached while writing the Style Profile.\n\nSWITCH PROFILE\n\nSwitch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.\n\nSwitch to NVIDIA NIM fallback",
+  "errorCode": "composer_limit",
+  "errorHint": "SWITCH PROFILE\n\nSwitch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.\n\nSwitch to NVIDIA NIM fallback",
+  "statsEn": null,
+  "statsAr": null,
+  "thinEn": null,
+  "thinAr": null,
+  "profiles": null,
+  "arabicHabits": null
+}

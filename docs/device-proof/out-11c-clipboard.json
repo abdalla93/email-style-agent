@@ -1,0 +1,7 @@
+{
+    "clipboardBefore":  "CLIPBOARD_BEFORE_PROOF_2113",
+    "clipboardAfter":  "Subject: Invoice $3,400 payment confirmation\n\nHi Omar Hassan,\n\nThanks for confirming the invoice of $3,400. The payment is due on 22 April 2026, and I will send the receipt once it is settled. Please coordinate with \u003cPERSON_3\u003e if anything changes.\n\nBest,",
+    "containsSubject":  true,
+    "containsRestoredBody":  true,
+    "retainsManualFill":  true
+}

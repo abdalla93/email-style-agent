@@ -1,7 +1,8 @@
 # PLAN — Email Style Agent (Windows app)
 
-Status: **design review closed (2026-12-14) — awaiting the explicit go token.** M1 starts only after
-confirmation. Decision sheet: [docs/design-review-2026-12-14.md](docs/design-review-2026-12-14.md) ·
+Status: **v1 implemented (2026-12-15) — tickets 01–21 done on `feat/v1`; portable build + device proof in
+[docs/device-proof-v1.md](docs/device-proof-v1.md).** Manual follow-ups: real Outlook Sent-Items `.pst` export,
+live NVIDIA NIM key test, retry model-backed Analyze/Draft/Reply after the free-tier 429 clears. Decision sheet: [docs/design-review-2026-12-14.md](docs/design-review-2026-12-14.md) ·
 Vocabulary: [GLOSSARY.md](GLOSSARY.md) · ADRs: [docs/adr/](docs/adr/) · Research:
 [research/windows-email-app-research.md](research/windows-email-app-research.md) (incl. 2026-12-14
 addendum) · Functional spec: [docs/ORIGINAL_SPEC.md](docs/ORIGINAL_SPEC.md).

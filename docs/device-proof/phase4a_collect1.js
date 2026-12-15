@@ -1,0 +1,12 @@
+const out = {};
+out.imported = __ui.text('[data-testid="result-imported"]');
+out.skipped = __ui.text('[data-testid="result-skipped"]');
+out.dropped = __ui.text('[data-testid="result-dropped"]');
+out.skipReasons = __ui.text('[data-testid="skip-reasons"]');
+out.resultText = __ui.byTest('import-result')?.innerText ?? null;
+const done = __ui.qa('button').find((b) => (b.innerText || '').trim() === 'Done');
+if (done) done.click();
+await __ui.waitFor(() => __ui.byTest('mail-sources') && !__ui.byTest('add-source'), 10000, 'sources after done');
+await __ui.waitFor(() => !__ui.byTest('sources-loading'), 10000, 'sources loaded');
+out.sourcesTextAfter1 = __ui.byTest('mail-sources')?.innerText ?? null;
+return out;

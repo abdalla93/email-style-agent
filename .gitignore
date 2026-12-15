@@ -3,6 +3,12 @@ node_modules/
 dist/
 target/
 *.log
+*.pdb
+
+# Portable build outputs / local model caches (never commit binaries or models)
+/portable/
+model-cache/
+email-portable/
 
 # Local workspaces and app data
 dev-workspace/
