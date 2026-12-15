@@ -26,6 +26,7 @@ pipeline/
 │   ├── embedding_models.py   # Stage 3: model catalog, verified downloads/prepare, fastembed loaders, fake embedder
 │   ├── build_index.py        # Stage 3: Safe Zone -> data/safe/index.sqlite (FTS5 + embeddings)
 │   ├── retrieve.py           # Stage 3: hybrid retrieval, filters, RRF, cap, budget, <untrusted_email>
+│   ├── stats.py              # Stage 4: deterministic aggregates, Arabic script habits, thin flags, stratified samples
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
 │   ├── vendor_python.py      # fetch/extract CPython 3.13.17 embeddable + enable site-packages
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
@@ -43,6 +44,7 @@ pipeline/
 │   ├── test_stage2_pipeline.py    # end-to-end pilot report/error/no-leak tests
 │   ├── test_full_run.py           # full run/holdout determinism/name-add re-run/no-leak tests
 │   ├── test_hybrid_index.py       # Arabic normalization, RRF math, filters, cap, budget, wrapping, fake embedder
+│   ├── test_stats.py              # Stage 4 aggregates, Arabic habits, thin noise, seeded stratified sampling
 │   └── test_*.py
 └── vendor/                   # gitignored build output
     └── python/               # python.exe, python313._pth, Lib/site-packages
@@ -99,7 +101,7 @@ The runner prints only safe per-test ids/statuses and a final machine-readable
 line:
 
 ```
-PIPELINE_RESULT {"failed": 0, "passed": 88, "schema": 1, "skipped": 0, "tests": [...], "total": 88}
+PIPELINE_RESULT {"failed": 0, "passed": 96, "schema": 1, "skipped": 0, "tests": [...], "total": 96}
 ```
 
 Exit code is 0 only when at least one test ran and none failed. Failure
@@ -363,6 +365,57 @@ pipeline\vendor\python\python.exe pipeline\scripts\retrieve.py `
   exclusion, hard language/type/recipient filters, vector fusion/rank
   reporting, source weight reordering, approved_draft 40% cap, token budget,
   `<untrusted_email>` wrapping, CLI determinism, and safe error output.
+
+## Stage 4 stats + stratified samples (ticket 10)
+
+`scripts/stats.py` is deterministic, reads **only** the Safe Zone learning dataset
+`data/safe/emails_redacted.jsonl` (holdout and Private Zone are never read), writes
+**only aggregates** to `data/safe/stats/stats.json`, and writes seeded single-language
+redacted samples to `data/safe/samples/{en,ar}.jsonl`:
+
+```powershell
+pipeline\vendor\python\python.exe pipeline\scripts\stats.py `
+  --workspace <Workspace> --now 2026-12-15T00:00:00Z --seed 42 --mode full
+```
+
+- **Per-language aggregates** (`en`, `ar`, `mixed`, never mixed together): email count,
+  date range, word/paragraph percentiles (`min`, p10, p25, p50, p75, p90, `max`, `mean`),
+  greeting/sign-off frequencies with shares, question rate/marks per email, punctuation
+  counts (`! , ، ? ؟ . ... ; :`) per email, emoji count/rate/top, and recency-weighted
+  aggregates using the shared 365.25-day half-life (`recency_weight` from
+  `hybrid_common.py`). Emails under 150 words are flagged as small-sample noise
+  (`noise.shortEmails`, `noise.shortShare`, `noise.noisy`, `noise.notes`).
+- **Arabic script habits** (`languages.ar.arabicHabits`): digit-system counts
+  (Arabic-Indic ٠–٩ vs Persian vs ASCII, dominant system, placeholder/Arabizi digits
+  excluded), Arabic vs ASCII comma/question/semicolon styles and counts, honorifics
+  (`أستاذ`, `دكتور`, `د.`, `م.`, `السيد/السيدة`, `حضرتك`, `Dr.`, ...), tashkeel/tatweel
+  marks and email shares, heuristic Arabizi tokens (`7abibi`, `5alas`, word list), and
+  code-switching (emails with Latin English terms, frequency, kinds business/technical/
+  abbreviations/general, top terms, Latin-script vs Arabic-script transliterations such
+  as `ميتنج`/`إيميل`). These are deterministic heuristics, not dialect detection.
+- **Thin data:** fewer than 150 emails in a language -> `thin: true`, `thinState: "thin"`,
+  notes say the profile is weaker and recommend retrieval + explicit rules + more samples;
+  fewer than 40 -> `tooThin: true`, `thinState: "too_thin"`, notes say no full profile is
+  built and sensible defaults + feedback learning apply. The Rust workflow skips the
+  Composer for too-thin languages and surfaces defaults/feedback in the UI.
+- **Stratified samples:** deterministic seeded selection stratified by year, recipient
+  category (or `uncategorized` when absent), and length bucket (`short <40`, `medium
+  <40-149`, `long >=150` words), using largest-remainder proportional quotas and a
+  sha256-seeded per-stratum shuffle; all rows are taken when the language has fewer rows
+  than the target. Full target is 150 per language; `--mode quick` uses 40 and marks
+  `provisional: true`. Sample rows contain only redacted Safe Zone fields (`id, date,
+  year, recipient_category, length_bucket, length_words, language, subject, greeting,
+  body, signoff`; never `incoming_text`, recipient aliases, or raw fields) and strictly
+  one language.
+- **Outputs:** `data/safe/stats/stats.json` holds aggregates plus sample metadata/paths;
+  samples live under `data/safe/samples/` (scanned by the redaction audit). The script
+  prints one safe JSON payload via `safe_print.run_safely`.
+- **Tests:** `tests/test_stats.py` adds 8 synthetic-fixture tests (96 pipeline tests
+  total) covering known English aggregates/percentiles/questions/emoji/recency/noise,
+  Arabic digit/punctuation/honorific/tashkeel/tatweel/Arabizi/code-switching habits,
+  thin thresholds at 39/40/149/150, seeded stratified sampling determinism/coverage/
+  language separation/quick provisional mode, aggregate-only/no-private-leak checks, and
+  safe error output.
 
 ## No-leak contract
 

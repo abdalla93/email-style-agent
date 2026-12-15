@@ -781,3 +781,290 @@ export interface IndexProgress {
   fileCount?: number | null;
   holdout?: number | null;
 }
+
+export type StatsThinState = "ok" | "thin" | "too_thin";
+
+export interface StatsPercentiles {
+  min: number;
+  p10: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p90: number;
+  max: number;
+  mean: number;
+}
+
+export interface StatsNoise {
+  shortEmailThresholdWords: number;
+  shortEmails: number;
+  shortShare: number;
+  noisy: boolean;
+  notes: string[];
+}
+
+export interface StatsLength {
+  wordCount: StatsPercentiles;
+  paragraphCount: StatsPercentiles;
+}
+
+export interface StatsFrequencyEntry {
+  text: string;
+  count: number;
+  share: number;
+}
+
+export interface StatsGreetings {
+  withGreeting: number;
+  share: number;
+  top: StatsFrequencyEntry[];
+}
+
+export interface StatsSignoffs {
+  withSignoff: number;
+  share: number;
+  top: StatsFrequencyEntry[];
+}
+
+export interface StatsQuestions {
+  emailsWithQuestion: number;
+  rate: number;
+  questionMarks: number;
+  marksPerEmail: number;
+}
+
+export interface StatsPunctuationEntry {
+  count: number;
+  perEmail: number;
+}
+
+export interface StatsPunctuation {
+  exclamation: StatsPunctuationEntry;
+  comma: StatsPunctuationEntry;
+  arabicComma: StatsPunctuationEntry;
+  question: StatsPunctuationEntry;
+  arabicQuestion: StatsPunctuationEntry;
+  period: StatsPunctuationEntry;
+  ellipsis: StatsPunctuationEntry;
+  semicolon: StatsPunctuationEntry;
+  colon: StatsPunctuationEntry;
+}
+
+export interface StatsEmoji {
+  count: number;
+  emails: number;
+  share: number;
+  perEmail: number;
+  top: { emoji: string; count: number }[];
+}
+
+export interface StatsRecencyWeighted {
+  halfLifeDays: number;
+  now: string;
+  totalWeight: number;
+  recent12MonthsShare: number;
+  questionRate: number;
+  meanWords: number;
+  meanParagraphs: number;
+  exclamationPerEmail: number;
+  topGreeting: string | null;
+  topSignoff: string | null;
+}
+
+export interface StatsDigits {
+  arabicIndic: number;
+  persian: number;
+  ascii: number;
+  dominant: string;
+  emailsWithArabicIndic: number;
+  emailsWithAsciiDigits: number;
+  shareEmailsWithDigits: number;
+}
+
+export interface StatsArabicPunctuation {
+  arabicComma: number;
+  asciiComma: number;
+  arabicQuestion: number;
+  asciiQuestion: number;
+  arabicSemicolon: number;
+  asciiSemicolon: number;
+  commaStyle: string;
+  questionStyle: string;
+}
+
+export interface StatsHonorifics {
+  count: number;
+  emails: number;
+  share: number;
+  tokens: { text: string; count: number }[];
+}
+
+export interface StatsTashkeel {
+  marks: number;
+  emails: number;
+  share: number;
+}
+
+export interface StatsArabizi {
+  tokens: number;
+  emails: number;
+  share: number;
+  topTokens: { token: string; count: number }[];
+}
+
+export interface StatsCodeSwitching {
+  emailsWithLatin: number;
+  share: number;
+  latinTokens: number;
+  avgPerEmail: number;
+  byKind: {
+    business: number;
+    technical: number;
+    abbreviations: number;
+    general: number;
+  };
+  topTerms: { term: string; kind: string; count: number }[];
+  latinScript: { tokens: number; emails: number };
+  transliterated: {
+    tokens: number;
+    emails: number;
+    share: number;
+    topTerms: { term: string; english: string; count: number }[];
+  };
+}
+
+export interface StatsArabicHabits {
+  digits: StatsDigits;
+  punctuation: StatsArabicPunctuation;
+  honorifics: StatsHonorifics;
+  tashkeel: StatsTashkeel;
+  tatweel: StatsTashkeel;
+  arabizi: StatsArabizi;
+  codeSwitching: StatsCodeSwitching;
+}
+
+export interface StatsLanguageBucket {
+  language: string;
+  emailCount: number;
+  dateRange: { from: string | null; to: string | null };
+  thin: boolean;
+  tooThin: boolean;
+  thinState: StatsThinState;
+  notes: string[];
+  noise: StatsNoise;
+  length: StatsLength;
+  greetings: StatsGreetings;
+  signoffs: StatsSignoffs;
+  questions: StatsQuestions;
+  punctuation: StatsPunctuation;
+  emoji: StatsEmoji;
+  recencyWeighted: StatsRecencyWeighted;
+  arabicHabits?: StatsArabicHabits;
+}
+
+export interface StatsThresholds {
+  thinBelowEmails: number;
+  tooThinBelowEmails: number;
+  shortEmailWords: number;
+  sampleTargetFull: number;
+  sampleTargetQuick: number;
+  recencyHalfLifeDays: number;
+}
+
+export interface StatsSampleMeta {
+  language: string;
+  mode: string;
+  target: number;
+  provisional: boolean;
+  count: number;
+  seed: number;
+  path: string;
+}
+
+export interface StatsReport {
+  status: string;
+  schema: number;
+  generatedAt: string;
+  seed: number;
+  mode: string;
+  source: string;
+  holdoutExcluded: boolean;
+  thresholds: StatsThresholds;
+  languages: Record<string, StatsLanguageBucket>;
+  samples: Record<string, StatsSampleMeta>;
+  paths: {
+    stats: string;
+    samples: Record<string, string>;
+  };
+}
+
+export interface AnalysisLanguageView {
+  language: string;
+  label: string;
+  emailCount: number;
+  thin: boolean;
+  tooThin: boolean;
+  thinState: StatsThinState;
+  thinMessage: string | null;
+  needsMoreSamples: boolean;
+  provisional: boolean;
+  profileBuilt: boolean;
+  profilePath: string;
+  profileMarkdown: string | null;
+  generatedAt: string | null;
+  sampleCount: number | null;
+  sampleTarget: number;
+  mode: string | null;
+  defaultsNote: string | null;
+  feedbackPath: string | null;
+  problem: string | null;
+}
+
+export interface AnalysisSnapshot {
+  workspacePath: string;
+  hasStats: boolean;
+  statsPath: string;
+  stats: StatsReport | null;
+  generatedAt: string | null;
+  mode: string | null;
+  seed: number | null;
+  problem: string | null;
+  languages: Record<string, AnalysisLanguageView>;
+}
+
+export interface AnalysisResult {
+  mode: string;
+  seed: number;
+  generatedAt: string;
+  statsPath: string;
+  composerCalls: number;
+  profilesWritten: string[];
+  languages: Record<string, AnalysisLanguageView>;
+}
+
+export type AnalysisErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "invalid_request"
+  | "composer_unavailable"
+  | "composer_not_signed_in"
+  | "composer_limit"
+  | "empty_output"
+  | "prompt_invalid"
+  | "invalid_profile"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface AnalysisFailure {
+  code: AnalysisErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type AnalysisOutcome =
+  | { status: "analyzed"; result: AnalysisResult; snapshot: AnalysisSnapshot }
+  | ({ status: "failure" } & AnalysisFailure);

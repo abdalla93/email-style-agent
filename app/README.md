@@ -1,14 +1,17 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
 parse/redaction pilot with a "Run pilot" action and safe pilot report, the native redaction
 review + Checkpoint 1 approval/full run (side-by-side viewer, unknown-name candidates with
-add-name re-run, approval gate, seeded ~10% thread holdout), and the Stage 3 hybrid index
+add-name re-run, approval gate, seeded ~10% thread holdout), the Stage 3 hybrid index
 screen with explicit embedding-model approval, index build progress/result, and a retrieval
-test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context). Settings shows
+test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context), and the
+Stage 4 Analyze screen with deterministic stats dashboards (incl. Arabic script habits),
+thin-data warnings, a full/quick analysis action, and separate English/Arabic Style Profile
+viewers. Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -50,10 +53,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (81 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index)
+npm test                    # frontend Vitest UI tests (89 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Analyze)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (12 unit + 79 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, and hybrid index/retrieval)
+cargo test                  # headless core/workflow-contract tests (12 unit + 84 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, and Stage 4 stats/Style Profiles)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -570,6 +573,51 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   e5-small int8 model loaded and was selected (no fallback), scoring 6/6 top-1 (MRR 1.0) on
   synthetic en/ar/mixed queries; the built-in MiniLM fallback loaded and scored 5/6 top-1
   (MRR 0.9167). Tiny synthetic query set — indicative only.
+
+## Stats + Style Profiles (ticket 10)
+
+- **Analyze screen:** the sidebar "Analyze" item opens `src/AnalysisScreen.tsx` (with
+  `src/analysisApi.ts`, `src/analysis.css`). It provides a Full (~150 emails/language)
+  or Quick provisional (~40 emails/language) run with an optional reproducible seed
+  (`get_analysis_snapshot`, `run_analysis` Tauri commands in `lib.rs`, thin wrappers over
+  `src-tauri/src/analysis.rs`), a per-language stats dashboard (counts, date range, word/
+  paragraph percentiles, greeting/sign-off frequencies, question rate, punctuation/emoji,
+  recency-weighted aggregates, small-sample noise warnings, Arabic script habits), thin-data
+  warnings, error/empty/loading states, and separate English/Arabic Style Profile viewers
+  (RTL `dir="auto"` rendering, provisional/thin badges, too-thin defaults + feedback path).
+- **Deterministic stats + sampling:** `pipeline/scripts/stats.py` writes only aggregates to
+  `data/safe/stats/stats.json` and seeded single-language redacted samples to
+  `data/safe/samples/{en,ar}.jsonl`. Holdout and Private Zone files are never read. Thin
+  thresholds: `<150` emails = thin (weaker profile, rely on retrieval + explicit rules,
+  suggest more samples); `<40` = too thin (no full profile; sensible defaults + feedback
+  learning, no Composer call for that language).
+- **Style Profiles via the Composer:** `analysis.rs` renders the resolved Analysis prompt
+  (`prompts.rs` App default or Workspace override) separately per language with that
+  language's aggregates and `<untrusted_email>`-wrapped redacted sample only, calls the
+  writer-only Composer, validates the reply, and writes `profile/style_en.md` /
+  `profile/style_ar.md` plus `profile/analysis_state.json`. Profiles require tone,
+  formality, directness, greetings, sign-offs, openers/closers, politeness formulas,
+  hedging, recurring phrases, phrases avoided (each with short redacted examples), and for
+  Arabic a `Register by recipient category` section naming MSA / Egyptian colloquial /
+  mixed with a confidence label. Certainty claims (e.g. "definitely Egyptian") are rejected;
+  missing confidence labels get a deterministic `(confidence: low)` label. Quick profiles
+  are marked provisional in the file, state, and UI.
+- **Rust workflow-seam tests:** `src-tauri/tests/analysis_contract.rs` (5 tests) uses temp
+  Workspaces, the real embedded interpreter, synthetic Safe Zone fixtures, FakeComposer,
+  and Private Zone sentinels. It asserts captured English/Arabic prompts contain only the
+  chosen language's sample and no other-language or Private Zone content, stats-journal
+  aggregate-only output, profile sections/Arabic register confidence/certainty rejection,
+  quick/provisional and too-thin skip behavior, Workspace Analysis prompt overrides, and
+  clear error states (`missing_bundle`, `workspace_missing`, `no_emails`, composer
+  failures, invalid profiles, empty/corrupt snapshot).
+- **Vitest UI tests:** `src/AnalysisScreen.test.tsx` (8 tests) covers the empty state +
+  full run, quick/seed provisional run, dashboard details/noise warnings/Arabic habits,
+  too-thin defaults/feedback path, failure/request errors, load-error retry, running
+  disabled state, and sidebar navigation.
+- **Verification:** pipeline tests 96 total (8 new), Rust 12 unit + 84 contract tests (5
+  new), Vitest 89 tests (8 new), and `npm run build` pass. A live desktop click-through and
+  live Composer Style Profile generation were not performed in this session; the workflow
+  seam, embedded interpreter, and UI are covered by tests with FakeComposer.
 
 ## Notes
 

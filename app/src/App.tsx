@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import AnalysisScreen from "./AnalysisScreen";
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
 import IndexScreen from "./IndexScreen";
@@ -156,7 +157,7 @@ function App() {
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
   const [section, setSection] = useState<
-    "settings" | "sources" | "pilot" | "review" | "index" | "diagnostics"
+    "settings" | "sources" | "pilot" | "review" | "index" | "analysis" | "diagnostics"
   >("settings");
 
   useEffect(() => {
@@ -293,6 +294,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "analysis" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "analysis" ? "page" : undefined}
+                onClick={() => setSection("analysis")}
+              >
+                Analyze
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "settings" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "settings" ? "page" : undefined}
@@ -373,6 +386,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Hybrid index</h2>
                 <p>Finish Workspace setup before building the index.</p>
+              </div>
+            </section>
+          )
+        ) : section === "analysis" ? (
+          workspace?.setupComplete ? (
+            <AnalysisScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="analysis-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Analyze</h2>
+                <p>Finish Workspace setup before running analysis.</p>
               </div>
             </section>
           )

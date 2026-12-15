@@ -35,6 +35,7 @@ pub const RUN_FULL_SCRIPT_REL: &str = "scripts/run_full.py";
 pub const EMBEDDING_MODELS_SCRIPT_REL: &str = "scripts/embedding_models.py";
 pub const BUILD_INDEX_SCRIPT_REL: &str = "scripts/build_index.py";
 pub const RETRIEVE_SCRIPT_REL: &str = "scripts/retrieve.py";
+pub const STATS_SCRIPT_REL: &str = "scripts/stats.py";
 pub const EMBEDDING_SMOKE_SCRIPT_REL: &str = "scripts/embedding_smoke.py";
 pub const EMBEDDING_CATALOG_REL: &str = "embedding_models.json";
 pub const TESTS_DIR_REL: &str = "tests";
@@ -161,6 +162,10 @@ impl PipelinePaths {
 
     pub fn retrieve_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("retrieve.py")
+    }
+
+    pub fn stats_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("stats.py")
     }
 
     pub fn embedding_smoke_script(&self) -> PathBuf {
@@ -458,6 +463,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         EMBEDDING_MODELS_SCRIPT_REL,
         BUILD_INDEX_SCRIPT_REL,
         RETRIEVE_SCRIPT_REL,
+        STATS_SCRIPT_REL,
         EMBEDDING_SMOKE_SCRIPT_REL,
         EMBEDDING_CATALOG_REL,
     ] {
