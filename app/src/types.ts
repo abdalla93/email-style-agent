@@ -1163,3 +1163,87 @@ export type ReplyOutcome =
   | { status: "analyzed"; result: ReplyIntakeResult }
   | { status: "empty"; message: string }
   | ({ status: "failure" } & ReplyFailure);
+
+export interface RecipientNotesView {
+  language: string;
+  languages: Record<string, number>;
+  register: string;
+  greetingPattern: string;
+  signoffPattern: string;
+  status: string;
+  identityResolved: boolean;
+  notes: string[];
+}
+
+export interface RecipientAliasView {
+  alias: string;
+  category: string;
+  inferredCategory: string;
+  confirmed: boolean;
+  source: string;
+  confidence: string;
+  status: string;
+  emailCount: number;
+  domainType: string;
+  languages: Record<string, number>;
+  evidence: string[];
+  notes: RecipientNotesView | null;
+}
+
+export interface RecipientCategoryView {
+  label: string;
+  aliases: string[];
+  aliasCount: number;
+  emailCount: number;
+  confidence: string;
+  status: string;
+  confirmed: boolean;
+  evidence: string[];
+}
+
+export interface RecipientsSnapshot {
+  workspacePath: string;
+  hasState: boolean;
+  hasPeople: boolean;
+  statePath: string;
+  markdownPath: string;
+  peoplePath: string;
+  markdown: string | null;
+  generatedAt: string | null;
+  updatedAt: string | null;
+  peopleGeneratedAt: string | null;
+  peopleNoData: boolean;
+  problem: string | null;
+  standardCategories: string[];
+  categories: RecipientCategoryView[];
+  aliases: RecipientAliasView[];
+  totalAliases: number;
+  totalEmails: number;
+}
+
+export type RecipientsErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "no_recipients"
+  | "state_missing"
+  | "state_invalid"
+  | "unknown_alias"
+  | "unknown_category"
+  | "category_exists"
+  | "invalid_category"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface RecipientsFailure {
+  code: RecipientsErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type RecipientsOutcome =
+  | { status: "updated"; snapshot: RecipientsSnapshot }
+  | ({ status: "failure" } & RecipientsFailure);
