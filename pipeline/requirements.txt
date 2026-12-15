@@ -9,7 +9,11 @@
 # provide; vendor_wheels.py verifies it with the bundled interpreter and writes
 # it into .vendor-manifest.json, which the Rust bundle check enforces.
 #
+# Active wheels (Outlook PST Adapter, ticket 06):
+# libpff-python provides the `pypff` module used by scripts/pst_adapter.py.
+# License: LGPL-3.0-or-later (alpha release series); see pipeline/README.md.
+libpff-python==20261030  # import: pypff
+
 # Later tickets add their wheels here, for example:
-#   libpff-python==20261030  # import: pypff
 #   numpy==2.3.4             # import: numpy
 #   fastembed==0.9.1         # import: fastembed

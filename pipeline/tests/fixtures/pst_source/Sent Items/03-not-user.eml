@@ -1,0 +1,12 @@
+From: Delegated Sender <delegate@example.net>
+To: Someone Else <someone@example.net>
+Date: Mon, 05 Jan 2026 12:15:00 +0000
+Message-ID: <foreign-003@example.com>
+Subject: Synthetic foreign sender
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hello,
+
+This message sits in Sent Items but was not sent by the user.

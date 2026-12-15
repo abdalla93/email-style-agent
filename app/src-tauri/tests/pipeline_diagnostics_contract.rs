@@ -129,6 +129,8 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
     fs::write(root.join("run_tests.py"), "# fake runner\n").expect("write fake runner");
     fs::create_dir_all(root.join("scripts")).expect("create fake scripts");
     fs::write(root.join("scripts").join("smoke.py"), "# fake smoke\n").expect("write fake smoke");
+    fs::write(root.join("scripts").join("pst_adapter.py"), "# fake pst adapter\n")
+        .expect("write fake pst adapter");
     fs::create_dir_all(root.join("tests")).expect("create fake tests");
     PipelinePaths::new(root.to_path_buf())
 }
