@@ -14,6 +14,14 @@
 # License: LGPL-3.0-or-later (alpha release series); see pipeline/README.md.
 libpff-python==20261030  # import: pypff
 
+# Active wheels (Stage 2 parse/redact, ticket 07):
+# mail-parser-reply (MIT): quoted-history stripping in parse.py.
+# beautifulsoup4 (MIT): visible HTML text rendering in parse.py.
+# python-dateutil (Apache-2.0): fallback date parsing in parse.py.
+mail-parser-reply==1.36  # import: mailparser_reply
+beautifulsoup4==4.15.0  # import: bs4
+python-dateutil==4.0.0  # import: dateutil
+
 # Later tickets add their wheels here, for example:
 #   numpy==2.3.4             # import: numpy
 #   fastembed==0.9.1         # import: fastembed

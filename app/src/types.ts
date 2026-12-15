@@ -365,3 +365,83 @@ export type PstImportOutcome =
       message: string;
       hint: string;
     };
+
+export interface PilotLanguageCounts {
+  en: number;
+  ar: number;
+  mixed: number;
+}
+
+export interface PilotDateRange {
+  from: string | null;
+  to: string | null;
+}
+
+export interface PilotAuditReport {
+  hits: number;
+  categories: Record<string, number>;
+  scannedFiles: number;
+}
+
+export interface PilotRedactedSample {
+  id: string;
+  language: string;
+  subject: string;
+  greeting: string;
+  body: string;
+  signoff: string;
+  incomingText: string;
+}
+
+export interface PilotRedactionSummary {
+  placeholders: Record<string, number>;
+  candidates: number;
+}
+
+export interface PilotPaths {
+  parsedRaw: string;
+  emailsRedacted: string;
+  report: string;
+  sideBySide: string;
+  candidates: string;
+  names: string;
+  placeholderMap: string;
+}
+
+export interface PilotReport {
+  seed: number;
+  limit: number | null;
+  selected: number;
+  kept: number;
+  languageCounts: PilotLanguageCounts;
+  dateRange: PilotDateRange;
+  dropReasons: Record<string, number>;
+  injectionFlagged: number;
+  audit: PilotAuditReport;
+  redaction: PilotRedactionSummary;
+  samples: PilotRedactedSample[];
+  paths: PilotPaths;
+  tests: PipelineTestReport;
+}
+
+export type PilotErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "setup_missing"
+  | "setup_invalid"
+  | "tests_failed"
+  | "audit_hits"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed";
+
+export type PilotOutcome =
+  | { status: "ran"; report: PilotReport }
+  | {
+      status: "failure";
+      code: PilotErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };

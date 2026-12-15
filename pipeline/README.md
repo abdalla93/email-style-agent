@@ -10,20 +10,30 @@ network connection at runtime.
 ```
 pipeline/
 ├── run_tests.py              # stdlib test runner (safe output + PIPELINE_RESULT JSON)
-├── requirements.txt          # build-time vendored wheels (libpff-python==20261030)
+├── requirements.txt          # build-time vendored wheels (libpff-python, mail-parser-reply, bs4, dateutil)
 ├── scripts/
 │   ├── safe_print.py         # shared safe output + error wrapper (Ground Rule 3)
 │   ├── smoke.py              # FTS5 + Workspace roundtrip smoke script
 │   ├── pst_adapter.py        # Outlook classic PST Source Adapter -> .eml + manifest
+│   ├── parse.py              # Stage 2 parse/sanitize/clean/dedupe -> parsed_raw.jsonl + identity harvest
+│   ├── injection_scan.py     # AI-directed injection flags/exclusion (counts only)
+│   ├── redact.py             # Stage 2 local redaction -> emails_redacted.jsonl + private maps/candidates
+│   ├── redact_audit.py       # Safe Zone residual audit + private side_by_side.html
+│   ├── run_pilot.py          # Stage 2 pilot (~50 random emails) report (redacted samples only)
 │   ├── vendor_python.py      # fetch/extract CPython 3.13.17 embeddable + enable site-packages
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
 ├── tests/                    # synthetic-fixture unit tests only
 │   ├── fixtures/
 │   │   ├── synthetic_sent.pst     # 100% synthetic Outlook PST fixture
 │   │   ├── pst_source/            # committed synthetic .eml sources
+│   │   ├── stage2/                # 12 synthetic Stage 2 .eml fixtures + README
 │   │   ├── generate_pst_fixture.py
+│   │   ├── generate_stage2_fixtures.py
 │   │   └── README.md              # provenance, contents, hashes, license notes
 │   ├── test_pst_adapter.py        # preview/import/From filter/attachment/error tests
+│   ├── test_parse.py              # parse/sanitize/encoding/quotes/injection tests
+│   ├── test_redact.py             # redaction patterns/candidates/audit tests
+│   ├── test_stage2_pipeline.py    # end-to-end pilot report/error/no-leak tests
 │   └── test_*.py
 └── vendor/                   # gitignored build output
     └── python/               # python.exe, python313._pth, Lib/site-packages
@@ -54,6 +64,9 @@ python pipeline/scripts/vendor_wheels.py
   alpha, self-contained cp313-win_amd64 `.pyd`). `--check` verifies the bundle:
   `python pipeline/scripts/vendor_wheels.py --check`; the bundled interpreter
   imports `pypff` and reports version `20261030`.
+- Ticket 07 adds `mail-parser-reply==1.36  # import: mailparser_reply` (MIT),
+  `beautifulsoup4==4.15.0  # import: bs4` (MIT), and
+  `python-dateutil==4.0.0  # import: dateutil` (Apache-2.0) for Stage 2 parsing.
 - Later tickets add wheels (for example `numpy`, `fastembed`) to
   `requirements.txt` with an import annotation and re-run `vendor_wheels.py`.
 
@@ -148,6 +161,67 @@ pipeline\vendor\python\python.exe pipeline\scripts\pst_adapter.py import `
 - **Tests:** `tests/test_pst_adapter.py` (9 tests) runs against
   `tests/fixtures/synthetic_sent.pst`; fixtures and provenance are documented
   in `tests/fixtures/README.md`.
+
+## Stage 2 parse, redaction, and pilot (ticket 07)
+
+The Stage 2 scripts are deterministic, local-only, and print only safe JSON
+counts/paths/redacted text via `safe_print.run_safely`:
+
+```powershell
+# Pilot over ~50 seeded random imported .eml files (parse -> redact -> audit)
+pipeline\vendor\python\python.exe pipeline\scripts\run_pilot.py `
+  --workspace <Workspace> --limit 50 [--seed <n>]
+```
+
+- **`parse.py`** reads `data/private/eml/<source_id>/*.eml` (seeded random
+  sample when `--limit` is given), prefers `text/plain` or renders visible HTML
+  only (drops hidden/zero-size/same-color/off-screen content, comments,
+  scripts, styles), strips zero-width/tag/bidi smuggling characters while
+  keeping RTL text, decodes UTF-8/Arabic encodings without mojibake, strips
+  English (mail-parser-reply + custom rules) and Arabic/Outlook quoted history,
+  mobile footers/disclaimers and recurring trailing signatures, extracts
+  greeting/sign-off, classifies language by script ratio (`ar` >60%, `en` <10%,
+  else `mixed`), drops auto-replies/out-of-office/calendar/bounces, under-10
+  word mails, duplicates, and injection-flagged mails (counts only). It writes
+  `data/private/parsed_raw.jsonl` with `id, thread_id, date, language,
+  to_count, cc_count, subject, greeting, body, signoff, is_reply,
+  incoming_text, length_words, recipient_alias, source_id`, plus the private
+  identity harvest at `data/private/maps/identity_sources.json`.
+- **`injection_scan.py`** flags AI-directed text ("ignore previous
+  instructions", "system prompt", tool/command names, "you must now...", Arabic
+  equivalents). `parse.py` excludes flagged mails from `parsed_raw.jsonl`;
+  the standalone CLI prints counts only and can filter a workspace JSONL.
+- **`redact.py`** normalizes Arabic-Indic/Persian digits for detection and
+  replaces emails, phones (international + local, Egyptian `01x`/`+20`), URLs,
+  mod-97 IBANs, Luhn cards, 9–14 digit IDs, money amounts (symbols/words incl.
+  `$`, `€`, `EGP`, `ج.م`, `جنيه`, `ريال`, `دولار`), absolute dates (en/ar),
+  known names (`<PERSON_n>`, own names `<ME>`), and organizations from
+  domains/signatures (`<ORG_n>`) with numbered placeholders consistent within a
+  thread. Secret/password/token sentences are removed; relative dates and
+  durations are kept; greeting/sign-off shape is preserved. Real values and
+  mappings live only under `data/private/maps/` (`names.txt`, `my_names.txt`,
+  `placeholder_map.json`); unknown capitalized/honorific/greeting/sign-off
+  tokens are masked by default and listed in
+  `data/private/review/unredacted_candidates.txt`. Redacted records go to
+  `data/safe/emails_redacted.jsonl`.
+- **`redact_audit.py`** scans `data/safe/` for residual emails, phones/IDs
+  (incl. IBAN/card), currency amounts, absolute dates, and any `names.txt`
+  token; it must report 0 hits (exit 1 with counts only otherwise) and writes
+  `data/private/review/side_by_side.html` raw-vs-redacted for the user's eyes
+  only.
+- **`run_pilot.py`** orchestrates parse -> redact -> audit over the seeded
+  sample, enforces zero-hit audit, writes `data/safe/stats/pilot_report.json`,
+  and prints one safe JSON report with counts per language, date range, drop
+  reasons, injection-flagged count, audit result (0 hits), and up to 10 random
+  **redacted** samples (never raw).
+- **Tests:** `tests/test_parse.py`, `tests/test_redact.py`, and
+  `tests/test_stage2_pipeline.py` (27 synthetic-fixture tests; 56 pipeline
+  tests total) cover Arabic-Indic/Persian digits, phones, IBAN mod-97, Luhn
+  cards, IDs, money/date formats (en/ar), names/orgs, hidden HTML text,
+  zero-width/tag/bidi chars, injection strings, Arabic/Outlook reply blocks,
+  mixed RTL/LTR, auto-replies/bounces, dedupe, candidate/map privacy, audit
+  tamper detection, pilot limit/seed/samples, error states, and safe-print
+  no-leak behavior.
 
 ## No-leak contract
 

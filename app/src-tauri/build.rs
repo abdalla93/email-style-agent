@@ -32,6 +32,11 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         pipeline_root.join("run_tests.py"),
         pipeline_root.join("scripts").join("smoke.py"),
         pipeline_root.join("scripts").join("pst_adapter.py"),
+        pipeline_root.join("scripts").join("parse.py"),
+        pipeline_root.join("scripts").join("injection_scan.py"),
+        pipeline_root.join("scripts").join("redact.py"),
+        pipeline_root.join("scripts").join("redact_audit.py"),
+        pipeline_root.join("scripts").join("run_pilot.py"),
     ] {
         println!("cargo:rerun-if-changed={}", watched.display());
     }
@@ -111,7 +116,16 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         }
     }
 
-    for relative in ["run_tests.py", "scripts/smoke.py", "scripts/pst_adapter.py"] {
+    for relative in [
+        "run_tests.py",
+        "scripts/smoke.py",
+        "scripts/pst_adapter.py",
+        "scripts/parse.py",
+        "scripts/injection_scan.py",
+        "scripts/redact.py",
+        "scripts/redact_audit.py",
+        "scripts/run_pilot.py",
+    ] {
         if !pipeline_root.join(relative).is_file() {
             missing.push(relative.to_string());
         }

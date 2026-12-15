@@ -1,9 +1,10 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
-per-Workspace overrides plus generated compatibility artifacts in the app shell, and the
-Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow. Settings shows
+per-Workspace overrides plus generated compatibility artifacts in the app shell, the
+Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, and the Stage 2
+parse/redaction pilot with a "Run pilot" action and safe pilot report. Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -45,10 +46,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (57 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source)
+npm test                    # frontend Vitest UI tests (62 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (7 unit + 66 contract, incl. the real embedded interpreter and libpff-python PST adapter)
+cargo test                  # headless core/workflow-contract tests (12 unit + 70 contract, incl. the real embedded interpreter, libpff-python PST adapter, and Stage 2 pilot)
 ```
 
 Keep Rust build output off the tight C: drive if needed by setting
@@ -149,6 +150,22 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   (provider list with coming-later providers, Outlook export steps + label/path form, PST
   preview with folder candidate counts, explicit confirmation checkbox, import result with
   imported/skipped/dropped counts and reasons, error states) with Vitest UI tests.
+- `src-tauri/src/pilot.rs` — Stage 2 pilot workflow seam: verifies the bundle, checks for
+  imported `.eml` files, gates on the pipeline test suite, runs `pipeline/scripts/run_pilot.py`
+  through the embedded interpreter, parses the safe JSON report (counts per language, date
+  range, drop reasons, injection-flagged count, zero-hit audit, 10 redacted samples, private
+  paths), and maps domain/timeout/malformed/audit errors to clear failure states. Never reads
+  or returns raw mail.
+- `src-tauri/tests/stage2_pilot_contract.rs` — 4 workflow-seam tests through the real embedded
+  interpreter + synthetic Stage 2 `.eml` fixtures on a temporary Workspace: full report and
+  zero-hit audit, limit/seed/sample cap, no-emails/missing-workspace/missing-bundle errors,
+  and residual Safe Zone leak blocking the pilot with AuditHits and no leaked value.
+- `src/PilotReport.tsx`, `src/pilotApi.ts`, `src/PilotReport.test.tsx`, `src/pilot.css` —
+  sidebar "Pilot" screen with a "Run pilot" action (~50 random imported emails), aggregate
+  report (counts per language, date range, drop reasons, injection-flagged count, tests
+  passed, audit 0 hits), up to 10 random redacted samples rendered with RTL support, Private
+  Zone review-file paths, loading/disabled state, and clear failure/request-error states,
+  with Vitest UI tests.
 
 ## Free-model pipe and writer-only agent
 
@@ -391,6 +408,35 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   Folder candidate detection is name-based (Sent Items / Sent / Sent Mail / Sent Messages and
   common locale names) and shown to the user for confirmation; a PST with an unusual localized
   Sent folder name would list no candidate.
+
+## Stage 2 pilot (ticket 07)
+
+- **Pipeline scripts:** `pipeline/scripts/parse.py` (sanitize, visible HTML text, invisible/tag/
+  bidi stripping, encoding repair, English + Arabic/Outlook quoted-history stripping, recurring
+  signature/footer/disclaimer stripping, greeting/sign-off fields, script-ratio language, auto/
+  OOO/calendar/bounce/under-10-word/duplicate/injection drops), `injection_scan.py`,
+  `redact.py` (thread-consistent numbered placeholders for emails, phones, URLs, mod-97 IBAN,
+  Luhn cards, 9–14 digit IDs, amounts, en/ar absolute dates, names/own `<ME>`, orgs from
+  domains/signatures; secret-sentence removal; relative date/duration preservation; private
+  maps/names.txt/candidates), `redact_audit.py` (Safe Zone residual scan must report 0 hits;
+  writes private `side_by_side.html`), and `run_pilot.py` (pilot report + saved
+  `data/safe/stats/pilot_report.json`). All use `safe_print.run_safely` and print only safe
+  counts/ids/paths/redacted text.
+- **Run pilot seam:** `run_pilot` in `pilot.rs` verifies the bundle, requires a valid Workspace
+  with imported `.eml` files, runs the pipeline test suite first (fails with `tests_failed`
+  before any pilot run), then runs `run_pilot.py --workspace ... --limit 50 --samples 10` with
+  a random seed. It returns only the safe report and 10 redacted samples; raw mail stays in the
+  Private Zone. Side-by-side review and unknown-name candidates are written to
+  `data/private/review/` for the user (native review screens are ticket 08).
+- **Error states:** `no_emails`, `workspace_missing`, `missing_bundle`, `setup_missing`,
+  `setup_invalid`, `tests_failed`, `audit_hits` (with count only, no leaked value), `timeout`,
+  `malformed_output`, and `invocation_failed` each map to a distinct title/message/hint.
+- **Verification:** 56 pipeline tests (27 new Stage 2 synthetic-fixture tests), 5 Rust pilot
+  unit tests + 4 real-bundle workflow-seam contract tests, 5 new Vitest UI tests (62 total),
+  `npm run build`, and the full `cargo test` suite pass. A live desktop click-through was not
+  performed; the workflow seam, embedded interpreter, and UI are covered by tests. The pilot
+  ignores structured metadata date/aggregate files in the Safe Zone audit (`sources.json`,
+  `stats/pilot_report.json`) and scans all other Safe Zone text/mail records.
 
 ## Notes
 

@@ -3,6 +3,7 @@ pub mod composer;
 pub mod credential_store;
 pub mod free_model;
 pub mod nim;
+pub mod pilot;
 pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
@@ -310,6 +311,47 @@ async fn run_pipeline_diagnostics(app: tauri::AppHandle) -> pipeline::PipelineDi
     }
 }
 
+fn pilot_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Complete Workspace setup before running the pilot.".to_string()));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before running the pilot.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err("Workspace folder not found. Reopen a valid Workspace and try again.".to_string());
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Stage 2 → "Run pilot" (~50 random imported emails).
+///
+/// Runs the pipeline tests, parse/redact/audit scripts, and returns only
+/// aggregate counts and redacted samples. Raw mail stays in the Private Zone.
+#[tauri::command]
+async fn run_pilot(app: tauri::AppHandle) -> pilot::PilotOutcome {
+    let workspace = match pilot_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return pilot::failure_with_message(pilot::PilotErrorCode::WorkspaceMissing, message)
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        pilot::run_default_pilot(&paths, &workspace)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => pilot::unexpected_failure(),
+    }
+}
+
 fn source_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
@@ -463,7 +505,8 @@ pub fn run() {
             get_sources,
             add_source,
             preview_pst_source,
-            import_pst_source
+            import_pst_source,
+            run_pilot
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");
