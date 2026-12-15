@@ -21,11 +21,37 @@ Built on OpenCode (MIT), not affiliated with the OpenCode team.
    - Classic Outlook is only needed to export your mail; the App reads the
      exported `.pst` file read-only.
 
-No installer or code signing is included (v1 is for self-use). Windows
-SmartScreen may warn about an unsigned executable. Do not move the portable
-folder inside OneDrive/Dropbox/Google Drive if you intend to use it as your
-Workspace; Workspace setup blocks sync roots and network paths unless you type
-the explicit override.
+No installer or code signing is included, and there is no auto-updater. The
+executable is unsigned, so Windows SmartScreen may warn when you first run it;
+download this portable zip only from the project's GitHub Releases page. Do not
+move the portable folder inside OneDrive/Dropbox/Google Drive if you intend to
+use it as your Workspace; Workspace setup blocks sync roots and network paths
+unless you type the explicit override.
+
+## Updating and license files
+
+- Updates are manual re-downloads: download the latest
+  `email-style-agent-portable-win-x64.zip` from GitHub Releases, extract it,
+  and replace this portable app folder. There is no auto-updater and the App
+  never updates itself.
+- Replacing the portable folder preserves your **Workspace** and app settings:
+  keep the Workspace in its own local folder outside the portable app folder,
+  and app settings stay in `%APPDATA%\com.emailstyleagent.app\settings.json`.
+  If your Workspace is inside the old portable folder, move or copy it out
+  before replacing the folder. The NVIDIA NIM key stays in Windows Credential
+  Manager.
+- License and build files shipped alongside the App:
+  - `LICENSE` — MIT license for Email Style Agent
+  - `THIRD_PARTY_NOTICES.md` — third-party notices for the bundled Python
+    stack, including the `libpff-python` source link
+  - `LICENSES\LGPL-3.0-or-later.txt` and `LICENSES\GPL-3.0-or-later.txt` —
+    LGPL-3.0-or-later and incorporated GPL-3.0-or-later license texts
+  - `BUILD-INFO.txt` — build UTC time, build commit, executable SHA-256, total
+    size, embedded Python version, and model-weights note
+  - `README.md` — this user guide
+  - `pipeline\` — embedded Python 3.13.17 runtime, wheels, scripts, tests, and
+    `embedding_models.json`; individual wheel license files remain under
+    `pipeline\vendor\python\Lib\site-packages\*.dist-info\licenses\`
 
 ## First run and Workspace
 
@@ -177,8 +203,10 @@ Credential Manager. Model weights can be re-downloaded after approval.
 
 ## Known limitations (v1)
 
-- Built for self-use only: **no installer, no code signing** (v1.1), and
-  portable folder updates are manual copies.
+- **No installer and no code signing** (v1.1), and **no auto-updater**:
+  portable folder updates are manual re-downloads from Releases that replace
+  the app folder while preserving your Workspace and app settings. The unsigned
+  executable may trigger Windows SmartScreen.
 - The free OpenCode model tier is **for a limited time** and CLI-only; heavy use
   can hit the free-limit/429 state. The NIM fallback needs your own `nvapi-`
   key and has not been exercised live with a real key in this build's proof.
@@ -189,8 +217,10 @@ Credential Manager. Model weights can be re-downloaded after approval.
   importing a real classic-Outlook Sent-Items `.pst` export is unverified here
   (see `docs/device-proof-v1.md`). Folder candidate detection is name-based;
   RTF-only bodies are not converted.
-- `libpff-python` is LGPL-3.0-or-later and an alpha release; redistribution or
-  sharing of the portable folder requires an LGPL review. The evaluated MIT
+- `libpff-python` is LGPL-3.0-or-later and an alpha release. The portable
+  folder ships `THIRD_PARTY_NOTICES.md` with a `libpff-python` source link and
+  the LGPL-3.0-or-later/GPL-3.0-or-later texts under `LICENSES\`; this notice
+  and source-pointer handling is not a formal legal review. The evaluated MIT
   Rust `outlook-pst` fallback is not wired in.
 - Deferred to v1.1: Stage 5 evaluation/regression gating, `/refresh`
   reconciliation, `/unlearn`, KPI dashboard, export, installer/signing,

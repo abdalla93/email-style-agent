@@ -9,6 +9,10 @@ target/
 /portable/
 model-cache/
 email-portable/
+*.exe
+*.zip
+*.onnx
+*.safetensors
 
 # Local workspaces and app data
 dev-workspace/

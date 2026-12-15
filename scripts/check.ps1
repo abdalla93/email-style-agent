@@ -1,7 +1,8 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Run every automated gate for this repo: pipeline tests, Rust fmt/clippy/tests, frontend tests/build, ticket + vocabulary lints.
+  Run every automated gate for this repo: pipeline tests, Rust fmt/clippy/tests, frontend tests/build,
+  portable package verification, ticket + vocabulary lints.
 .DESCRIPTION
   Single source of truth for verification. Auto-bootstraps a fresh worktree once via scripts/setup-worktree.ps1
   unless -NoBootstrap is passed. Use -Skip* switches only for targeted local runs.
@@ -11,6 +12,7 @@ param(
     [switch]$SkipPipeline,
     [switch]$SkipRust,
     [switch]$SkipFrontend,
+    [switch]$SkipPortable,
     [switch]$SkipLint,
     [switch]$NoBootstrap
 )
@@ -83,6 +85,12 @@ if (-not $SkipFrontend) {
         Invoke-Check "frontend build (tsc + vite)" { & npm run build }
     } finally {
         Pop-Location
+    }
+}
+
+if (-not $SkipPortable) {
+    Invoke-Check "portable package verification" {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "scripts\verify-portable.ps1")
     }
 }
 

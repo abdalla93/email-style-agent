@@ -1,5 +1,5 @@
 #!/bin/sh
-# Repo guardrail: run scripts/check.ps1 (pipeline tests, Rust fmt/clippy/tests, frontend tests/build, ticket + vocabulary lints).
+# Repo guardrail: run scripts/check.ps1 (pipeline tests, Rust fmt/clippy/tests, frontend tests/build, portable package verification, ticket + vocabulary lints).
 # For WIP commits only: SKIP_CHECK=1 git commit ...
 if [ "${SKIP_CHECK:-}" = "1" ]; then
   echo "pre-commit: SKIP_CHECK=1 - skipping repo checks"

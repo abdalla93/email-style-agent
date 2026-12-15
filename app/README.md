@@ -69,7 +69,7 @@ Build on the build machine (once per checkout, from the repository root):
 python pipeline/scripts/vendor_python.py
 python pipeline/scripts/vendor_wheels.py
 $env:CARGO_TARGET_DIR = "H:\work\email-target\ticket-21"
-powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination H:\work\email-portable\v1
+powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination H:\work\email-portable\v1 -Zip
 ```
 
 `build-portable.ps1` runs `npm run build` (skip with `-SkipFrontend`), runs
@@ -79,10 +79,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.p
 assembles the folder. Tauri's
 build script copies the `pipeline` resources into the release target directory; the
 script copies the exe and that resource tree into the destination, adds the start
-script, copies `app/portable/README.md` as `README.md`, and writes `BUILD-INFO.txt`
-with the build commit and exe SHA-256. It refuses to overwrite a drive root or the
-source tree, and replaces the destination folder. Close a running portable app before
-rebuilding.
+script, copies `app/portable/README.md` as `README.md`, copies `LICENSE`,
+`THIRD_PARTY_NOTICES.md`, and the LGPL/GPL license texts under `LICENSES\`, and
+writes `BUILD-INFO.txt` with the build commit, exe SHA-256, and exact total size.
+Pass `-Zip` (or `-ZipPath <path>`) to also produce
+`email-style-agent-portable-win-x64.zip` with one top-level folder named
+`email-style-agent-portable`; the script reports the zip SHA-256. The same script
+is the packaging path used by local builds and CI. It refuses to overwrite a drive
+root, the repository root, or the app source tree, and replaces the destination
+folder. Close a running portable app before rebuilding.
+`scripts/verify-portable.ps1` (run by `scripts/check.ps1`) builds the real zip in a
+temporary work directory, extracts it, checks layout/legal files/BUILD-INFO hashes
+and exclusions, runs the extracted embedded interpreter's pipeline test suite, and
+checks unsafe-destination refusal.
 
 Portable folder layout (`H:\work\email-portable\v1` in the device proof):
 
@@ -90,8 +99,13 @@ Portable folder layout (`H:\work\email-portable\v1` in the device proof):
 v1\
 ├── email-style-agent.exe        # Tauri 2 release binary (WebView2)
 ├── Start Email Style Agent.cmd  # small launcher (starts the exe next to it)
-├── README.md                    # user guide: usage, reply intake, Restore, backups, limitations
-├── BUILD-INFO.txt               # build UTC time, commit, exe SHA-256, total size
+├── README.md                    # user guide: usage, updates, reply intake, Restore, backups, limitations
+├── BUILD-INFO.txt               # build UTC time, commit, exe SHA-256, total size, embedded Python, model-weights note
+├── LICENSE                      # MIT license
+├── THIRD_PARTY_NOTICES.md       # third-party notices + libpff-python source link
+├── LICENSES\
+│   ├── LGPL-3.0-or-later.txt    # LGPL-3.0-or-later text (libpff-python)
+│   └── GPL-3.0-or-later.txt     # GPL-3.0-or-later text incorporated by LGPL-3.0
 └── pipeline\
     ├── run_tests.py
     ├── embedding_models.json
