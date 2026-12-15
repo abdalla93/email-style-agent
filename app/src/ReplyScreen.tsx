@@ -6,8 +6,13 @@ import {
   readIncomingFile,
 } from "./incomingFile";
 import type { IncomingFileAdapter } from "./incomingFile";
+import ReplyDraftPanel from "./ReplyDraftPanel";
 import { tauriReplyApi } from "./replyApi";
 import type { ReplyApi } from "./replyApi";
+import { tauriRestoreApi } from "./restoreApi";
+import type { RestoreApi } from "./restoreApi";
+import { tauriSuggestionApi } from "./suggestionApi";
+import type { SuggestionApi } from "./suggestionApi";
 import type {
   ReplyFailure,
   ReplyIntakeResult,
@@ -271,11 +276,15 @@ function ReplyResult({ result }: { result: ReplyIntakeResult }) {
 export interface ReplyScreenProps {
   api?: ReplyApi;
   fileAdapter?: IncomingFileAdapter;
+  suggestionApi?: SuggestionApi;
+  restoreApi?: RestoreApi;
 }
 
 export default function ReplyScreen({
   api = tauriReplyApi,
   fileAdapter = browserIncomingFileAdapter,
+  suggestionApi = tauriSuggestionApi,
+  restoreApi = tauriRestoreApi,
 }: ReplyScreenProps) {
   const [initializing, setInitializing] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -525,6 +534,15 @@ export default function ReplyScreen({
       ) : null}
 
       {result && !submitting ? <ReplyResult result={result} /> : null}
+
+      {!submitting ? (
+        <ReplyDraftPanel
+          intake={result}
+          api={api}
+          suggestionApi={suggestionApi}
+          restoreApi={restoreApi}
+        />
+      ) : null}
     </div>
   );
 }

@@ -15,6 +15,7 @@ pub mod prompts;
 pub mod provider_profiles;
 pub mod recipients;
 pub mod reply;
+pub mod reply_draft;
 pub mod restore;
 pub mod review;
 pub mod sources;
@@ -1475,6 +1476,79 @@ async fn submit_reply(app: tauri::AppHandle, text: String) -> reply::ReplyOutcom
     }
 }
 
+/// Thin Tauri adapter: preview per-question Suggestions for the saved redacted
+/// reply intake state, reusing the ticket 15 suggestion flow.
+#[tauri::command]
+async fn preview_reply_question_suggestions(
+    app: tauri::AppHandle,
+    language: Option<String>,
+) -> reply_draft::ReplyQuestionSuggestionsOutcome {
+    let workspace = match reply_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return reply_draft::suggestions_failure_with_message(
+                reply_draft::ReplyDraftErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        reply_draft::preview_reply_question_suggestions(
+            &paths,
+            &workspace,
+            language.as_deref(),
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => reply_draft::unexpected_suggestions_failure(),
+    }
+}
+
+/// Thin Tauri adapter: draft exactly 3 reply Options from the redacted reply
+/// intake state using the App-owned Reply prompt, chosen-language Safe Zone
+/// profile/type files, incoming-tone exemplars, accepted Suggestions, and
+/// Voice/Fact/Coverage checks with up to 2 fix rounds.
+#[tauri::command]
+async fn generate_reply_draft(
+    app: tauri::AppHandle,
+    input: reply_draft::ReplyDraftInput,
+) -> reply_draft::ReplyDraftOutcome {
+    let workspace = match reply_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return reply_draft::failure_with_message(
+                reply_draft::ReplyDraftErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let cache_dir = index_cache_dir_from_app(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let composer = OpenCodeComposer::default();
+        reply_draft::generate_reply_draft(
+            &composer,
+            &paths,
+            &workspace,
+            &input,
+            index::EmbedderMode::Real,
+            Some(&cache_dir),
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => reply_draft::unexpected_failure(),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1532,7 +1606,9 @@ pub fn run() {
             preview_draft_suggestions,
             apply_draft_suggestion_answers,
             get_reply_intake,
-            submit_reply
+            submit_reply,
+            preview_reply_question_suggestions,
+            generate_reply_draft
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

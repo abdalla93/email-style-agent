@@ -38,6 +38,7 @@ pipeline/
 │   ├── suggest.py            # Stage 4: up to 5 suggestions with provenance and privacy rules
 
 │   ├── redact_incoming.py    # Stage 7: Private Zone inbox -> sanitize, injection-scan, redact, audit, wrapped preview
+│   ├── reply_coverage.py     # Stage 7: deterministic every-question coverage verification for reply Options
 │   ├── redact_field.py       # Stage 6: typed Draft Request context local redaction + audit
 │   ├── suggestion_answers.py # Stage 6: custom Suggestion answer redaction + LOW/MASKED/NEVER STORE classification
 │   ├── voice_check.py        # Stage 6: deterministic Voice Check for Draft Options
@@ -878,6 +879,84 @@ pipeline\vendor\python\python.exe pipeline\scripts\answer_bank.py `
   cross-recipient/outdated/change labels, custom answer + apply + rejected
   notice, DraftScreen seam generation call, empty/error states, and App
   navigation/wiring.
+
+## Stage 7 reply drafting + every-question coverage (ticket 18)
+
+- **`reply_coverage.py --workspace <dir> --input <payload.json>`** is the
+  deterministic every-question Coverage Check. The payload contains only the
+  reply language, the redacted `questions` list (from ticket 17's analysis),
+  and the 3 Options' `subject`/`body`. It prints one safe JSON line via
+  `safe_print.run_safely` with `passed`, `totalQuestions`, per-Option results
+  (`answeredCount`, `unanswered` 1-based question indices, issues with code
+  `unanswered_question`), per-question `answeredBy`/`missingFrom` Option
+  indices, and a summary. It never echoes question text.
+- **Deterministic matching:** questions containing only stopwords/NONE markers
+  are skipped. Placeholder tokens in a question must appear in the Option by
+  placeholder kind (e.g. `<AMOUNT_1>` or `[AMOUNT_1]`). Remaining content
+  tokens are lightly stemmed (English suffixes/irregular verbs; Arabic
+  normalization with common prefixes stripped), matched by exact token or
+  shared prefix (length ≥ 3), and an Option answers a question when at least
+  half of its content tokens match. A small English/Arabic concept map
+  (`invoice`, `payment`, `confirm`, `send`, `copy`, `sign`, `amount`,
+  `deadline`, `delivery`, etc.) keeps coverage verification working when the
+  user overrides the reply language (e.g. Arabic incoming questions answered by
+  English Options).
+- **Rust workflow seam (`app/src-tauri/src/reply_draft.rs`):**
+  `generate_reply_draft` starts from the saved redacted intake state
+  (`data/safe/reply/intake.json`), defaults the reply language to the incoming
+  language or honors an explicit `en`/`ar`/`mixed` override, and loads only the
+  chosen language's Style Profile, type file, weights bucket, signature
+  template, and hard-language-filtered exemplars (canonical email-type +
+  incoming-tone retrieval attempts, never mixing languages). It resolves the
+  App-owned Reply prompt (`prompts.rs`, App default or Workspace override),
+  asks the writer-only Composer for exactly 3 Options, appends the language
+  signature template verbatim, and runs Voice Check + Fact Check + Coverage
+  Check on every Option before display, with up to 2 Composer fix/recheck
+  rounds (Coverage failures list the unanswered question indices in the fix
+  prompt) and Fact Check sanitization/unresolved line when issues remain.
+  Category-weighted Variations come from the shared Draft pipeline helpers.
+- **Per-question Suggestions:** `preview_reply_question_suggestions` runs the
+  reused ticket 15 suggestion flow (`get_draft_suggestions` → `suggest.py` +
+  `history.py`) for each question/request that needs a fact from the user
+  (`needsFact` deterministic heuristic skips pure smalltalk), returning
+  per-question Suggestions/provenance/notes and a custom-answer path. Applying
+  answers reuses `apply_draft_suggestion_answers`
+  (`suggestion_answers.py`: LOW Safe Zone values, MASKED placeholders only,
+  NEVER STORE rejected) and accepted values are passed into all 3 Options and
+  Fact Check.
+- **Persistence:** reply Drafts are saved to `drafts/<id>.json` with
+  `mode: "reply"`, the standard Option/placeholder structure compatible with
+  `restore.rs`, and an additive `reply` metadata block (incoming summary,
+  reply type, languages, coverage indices/summary). `feedback/pending.json` for
+  reply mode contains ONLY `mode: "reply"`, draft id/timestamp,
+  `incomingSummary` (`type`, `tone`, `senderCategory`), `acceptedSuggestions`,
+  `options`, `checks`, `exemplarIds`, compact coverage counts, unresolved
+  placeholders/line — never `request`/context, raw incoming text, or redacted
+  incoming email text. Restore context placeholders come from the redacted
+  intake preview/questions/deadlines and accepted Suggestions as tokens only,
+  so Restore works on reply Drafts with the existing no-Composer/no-leak
+  invariants.
+- **Tests:** `pipeline/tests/test_reply_coverage.py` adds 7 synthetic tests
+  (171 pipeline tests total) covering all-answered passes, missed-question
+  detection per Option, required question placeholders, Arabic normalization,
+  inflection/bracket placeholder matching, cross-language override concept
+  matching, empty/NONE questions, safe error states and no question echo.
+  Rust `app/src-tauri/tests/reply_draft_contract.rs` adds 7 workflow-seam
+  contract tests using a temp Workspace, the real embedded interpreter,
+  FakeComposer, fake embedder, synthetic intake/profile/Answer Bank/index
+  fixtures and Private Zone sentinels: default incoming-language 3 Options +
+  category-weighted Variations + signature + checks + prompt capture no
+  private values + reply pending.json summary-only/no incoming text; language
+  override isolation; missed-question fix loop (1-round success and 2-round
+  unresolved); per-question Suggestions preview/apply/custom/NEVER STORE
+  feeding all Options; Restore on reply Draft with zero Composer calls and
+  unchanged non-restored files; Workspace Reply prompt override; clear error
+  states. Frontend `app/src/ReplyDraft.test.tsx` adds 7 Vitest UI tests
+  covering Draft reply options/badges/coverage/placeholders/Restore, language
+  override, per-question Suggestions + apply feeding Draft reply, persisted
+  reply draft open/restore, missed-question indicators/unresolved line,
+  loading/empty/invalid/failure/request/suggestion error states, and snapshot
+  load-error retry.
 
 ## No-leak contract
 

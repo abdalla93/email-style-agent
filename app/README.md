@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -17,7 +17,10 @@ Voice Check + Fact Check badges before display, fix/recheck loop, highlighted/li
 saved Drafts + feedback/pending.json restore, and a suggestions-picker seam for ticket 15), the Stage 6/7
 Restore dialog (same-Recipient-Alias candidates with provenance, manual-fill markers, app-only real-value
 preview, Windows clipboard copy behind a Clipboard trait, and Private Zone save with hard
-no-Composer/no-Safe-Zone-write invariants), and the
+no-Composer/no-Safe-Zone-write invariants), the Stage 7 reply drafting workflow (3 reply Options in
+the incoming language or explicit override, per-question Suggestion flow, Voice/Fact/Coverage checks
+with up to 2 fix rounds, reply-mode pending.json summary-only persistence, and Restore on reply
+Drafts), and the
 Stage 4 Analyze screen with deterministic stats dashboards
 (incl. Arabic script habits), thin-data warnings, a full/quick analysis action, and separate
 English/Arabic Style Profile viewers, plus the Email types screen (types × language × count ×
@@ -66,10 +69,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (141 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank)
+npm test                    # frontend Vitest UI tests (148 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (23 unit + 116 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
+cargo test                  # headless core/workflow-contract tests (26 unit + 123 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -1049,6 +1052,74 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   wiring), `npm run build`, `cargo test`, and pipeline tests pass. A live
   desktop click-through was not performed in this session; the workflow seam,
   embedded interpreter, and UI are covered by tests.
+
+## Reply drafting + coverage (ticket 18)
+
+- **Workflow seam (`src-tauri/src/reply_draft.rs`):** `generate_reply_draft`
+  loads the saved redacted reply intake state (`data/safe/reply/intake.json`),
+  defaults the reply language to the incoming language, honors an explicit
+  `en`/`ar`/`mixed` override, and reuses the shared Draft building blocks
+  (category-weighted Variations, chosen-language Safe Zone Style Profile/type
+  file/weights/signature/lessons/avoid, writer-only Composer, Voice Check +
+  Fact Check fix loop up to 2 rounds). Retrieval uses the incoming tone and
+  canonical email-type taxonomy with a hard language filter (never mixes
+  language profiles or exemplars). The App-owned Reply prompt
+  (`prompts.rs`, App default or Workspace override) drives the initial Composer
+  call. A new deterministic pipeline helper `pipeline/scripts/reply_coverage.py`
+  verifies that every Option answers every question/request (arbitrary
+  placeholder kinds, light EN/AR stemming + prefix match, small bilingual
+  concept map for language overrides); missed questions are included in the
+  fix prompt and rechecked up to 2 times, then surfaced in one clear
+  unresolved line.
+- **Per-question Suggestions:** `preview_reply_question_suggestions` runs the
+  reused ticket 15 suggestion flow (`suggest.py` + `history.py`) for each
+  question/request that needs a fact from the user, returning per-question
+  Suggestions with provenance and a custom-answer path; applying answers
+  reuses `apply_draft_suggestion_answers` (LOW Safe Zone values, MASKED
+  placeholders only and same-Recipient-Alias rules, NEVER STORE rejected) and
+  accepted/custom values feed all 3 Options and Fact Check.
+- **Persistence:** reply Drafts are saved to `drafts/<id>.json` with
+  `mode: "reply"` and the standard Option/placeholder structure compatible with
+  `restore.rs` plus an additive `reply` metadata block (incoming summary,
+  reply type, languages, coverage indices/summary).
+  `feedback/pending.json` for reply mode stores ONLY `mode: "reply"`, draft
+  id/timestamp, `incomingSummary` (`type`, `tone`, `senderCategory`),
+  `acceptedSuggestions`, `options`, `checks`, `exemplarIds`, compact coverage
+  counts, and unresolved placeholders/line — never `request`/context or raw or
+  redacted incoming email text. Restore offers only this Draft's own context
+  placeholder mapping / own name / same-Recipient-Alias facts and never calls
+  the Composer or writes Safe Zone/drafts/feedback files.
+- **UI:** `src/ReplyDraftPanel.tsx` (+ `ReplyDraftView.tsx`,
+  `ReplyQuestionSuggestions.tsx`, `replyDraft.css`) is wired into
+  `ReplyScreen.tsx` with minimal additive props: a "Draft reply" action after
+  intake, Reply language selector (incoming default or override), per-question
+  Suggestions preview/apply with custom answers and sensitivity badges, 3
+  Options side-by-side with variation labels/descriptions/subject/body,
+  highlighted/listed unresolved placeholders, Voice/Fact/Coverage badges,
+  every-question coverage indicator with unanswered question listings, one
+  unresolved line, Restore real values… via the existing Restore dialog,
+  persisted reply Drafts list/open, and loading/empty/invalid/failure/request/
+  load-error states. Tauri commands `generate_reply_draft` and
+  `preview_reply_question_suggestions` in `lib.rs` are thin wrappers;
+  `pipeline::verify_bundle`/`build.rs` also require `scripts/reply_coverage.py`.
+- **Tests:** pipeline `test_reply_coverage.py` (7 tests; 171 pipeline tests
+  total), Rust `src-tauri/tests/reply_draft_contract.rs` (7 workflow-seam
+  tests with temp Workspace, real embedded interpreter, FakeComposer, fake
+  embedder, synthetic intake/profile/Answer Bank/index fixtures, and Private
+  Zone sentinel assertions: default incoming-language 3 Options/pending
+  summary-only/no incoming text/no private prompt values; language override
+  isolation; missed-question detection + 1-round and 2-round fix loop; per-
+  question Suggestions preview/apply/custom/NEVER STORE feeding all Options;
+  Restore on reply Draft with zero Composer calls and unchanged non-restored
+  files; Workspace Reply prompt override; clear errors), and 3 new unit tests
+  in `reply_draft.rs`. Vitest `src/ReplyDraft.test.tsx` (7 tests) covers
+  Options/badges/coverage/placeholders/Restore, language override,
+  per-question Suggestions + apply feeding Draft reply, persisted reply Draft
+  open/restore and non-reply filtering, missed-question indicators/unresolved
+  line, loading/empty/invalid/failure/request/suggestion errors, and snapshot
+  load-error retry. `npm run build`, full `npm test`, full `cargo test`, and
+  pipeline tests pass; a live desktop click-through and live Composer call were
+  not performed in this session.
 
 ## Notes
 

@@ -285,6 +285,11 @@ pub struct Draft {
     pub proposed_type: Option<String>,
     pub notes: Vec<String>,
     pub paths: DraftPaths,
+    /// Reply-specific metadata for `mode: "reply"` Drafts (ticket 18). Omitted
+    /// for normal Standalone Drafts so existing Draft files and wire shapes are
+    /// unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<crate::reply_draft::ReplyDraftInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -533,7 +538,7 @@ fn now_compact(now: &str) -> String {
         .collect::<String>()
 }
 
-fn next_draft_id(workspace: &Path, now: &str) -> String {
+pub(crate) fn next_draft_id(workspace: &Path, now: &str) -> String {
     let base = format!(
         "draft_{}_{}",
         now_compact(now),
@@ -552,7 +557,7 @@ fn next_draft_id(workspace: &Path, now: &str) -> String {
     candidate
 }
 
-fn last_json_line(stdout: &str) -> Option<Value> {
+pub(crate) fn last_json_line(stdout: &str) -> Option<Value> {
     let line = stdout.lines().rev().find(|line| !line.trim().is_empty())?;
     serde_json::from_str(line).ok()
 }
@@ -580,16 +585,16 @@ fn canonical_label(type_id: &str) -> String {
 // Validation
 // ---------------------------------------------------------------------------
 
-struct ValidatedRequest {
-    draft_type: String,
-    language: String,
-    recipient: String,
-    context: String,
-    context_send_as_typed: bool,
-    accepted_suggestions: Vec<AcceptedSuggestion>,
+pub(crate) struct ValidatedRequest {
+    pub(crate) draft_type: String,
+    pub(crate) language: String,
+    pub(crate) recipient: String,
+    pub(crate) context: String,
+    pub(crate) context_send_as_typed: bool,
+    pub(crate) accepted_suggestions: Vec<AcceptedSuggestion>,
 }
 
-fn validate_request(input: &DraftRequestInput) -> Result<ValidatedRequest, DraftOutcome> {
+pub(crate) fn validate_request(input: &DraftRequestInput) -> Result<ValidatedRequest, DraftOutcome> {
     let draft_type = input.draft_type.trim().to_string();
     if draft_type.is_empty() {
         return Err(invalid("type", "Choose an email type."));
@@ -654,12 +659,12 @@ fn validate_request(input: &DraftRequestInput) -> Result<ValidatedRequest, Draft
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default)]
-struct ResolvedRecipient {
-    category: Option<String>,
-    alias: Option<String>,
+pub(crate) struct ResolvedRecipient {
+    pub(crate) category: Option<String>,
+    pub(crate) alias: Option<String>,
 }
 
-fn resolve_recipient(workspace: &Path, recipient: &str) -> ResolvedRecipient {
+pub(crate) fn resolve_recipient(workspace: &Path, recipient: &str) -> ResolvedRecipient {
     let trimmed = recipient.trim();
     let lower = trimmed.to_lowercase();
     let state = read_json(&workspace.join(PROFILE_RECIPIENTS_STATE_REL));
@@ -728,7 +733,7 @@ fn resolve_recipient(workspace: &Path, recipient: &str) -> ResolvedRecipient {
 }
 
 #[derive(Debug, Clone)]
-struct VariationInfo {
+pub(crate) struct VariationInfo {
     id: String,
     name: String,
     description: String,
@@ -739,11 +744,11 @@ struct VariationInfo {
 }
 
 #[derive(Debug, Clone)]
-struct TypeResolution {
-    effective_type: String,
-    effective_label: String,
-    type_unknown: bool,
-    proposed_type: Option<String>,
+pub(crate) struct TypeResolution {
+    pub(crate) effective_type: String,
+    pub(crate) effective_label: String,
+    pub(crate) type_unknown: bool,
+    pub(crate) proposed_type: Option<String>,
     variations: Vec<VariationInfo>,
 }
 
@@ -782,7 +787,7 @@ fn read_type_state(workspace: &Path) -> Option<Value> {
     read_json(&workspace.join(PROFILE_TYPES_STATE_REL))
 }
 
-fn resolve_type(
+pub(crate) fn resolve_type(
     workspace: &Path,
     requested: &str,
     language: &str,
@@ -982,7 +987,7 @@ fn effective_weight(
     weight
 }
 
-fn build_variation_plan(
+pub(crate) fn build_variation_plan(
     workspace: &Path,
     resolution: &TypeResolution,
     language: &str,
@@ -1088,7 +1093,7 @@ fn build_variation_plan(
 // Safe Zone context + retrieval
 // ---------------------------------------------------------------------------
 
-fn read_signature_template(workspace: &Path, language: &str) -> (bool, String) {
+pub(crate) fn read_signature_template(workspace: &Path, language: &str) -> (bool, String) {
     let rel = format!("profile/signature_{language}.txt");
     match read_text(&workspace.join(&rel)) {
         Some(text) => {
@@ -1143,20 +1148,20 @@ fn build_type_plan_section(
     lines.join("\n")
 }
 
-struct SafeZoneContextInput<'a> {
-    workspace: &'a Path,
-    language: &'a str,
-    resolution: &'a TypeResolution,
-    plan: &'a [VariationSlot],
-    notes: &'a [String],
-    signature_found: bool,
-    signature_template: &'a str,
-    people_text: Option<String>,
-    retrieval_context: &'a str,
-    retrieval_status: &'a str,
+pub(crate) struct SafeZoneContextInput<'a> {
+    pub(crate) workspace: &'a Path,
+    pub(crate) language: &'a str,
+    pub(crate) resolution: &'a TypeResolution,
+    pub(crate) plan: &'a [VariationSlot],
+    pub(crate) notes: &'a [String],
+    pub(crate) signature_found: bool,
+    pub(crate) signature_template: &'a str,
+    pub(crate) people_text: Option<String>,
+    pub(crate) retrieval_context: &'a str,
+    pub(crate) retrieval_status: &'a str,
 }
 
-fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> String {
+pub(crate) fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> String {
     let workspace = input.workspace;
     let language = input.language;
     let mut sections: Vec<String> = Vec::new();
@@ -1669,12 +1674,12 @@ fn run_redact_field(
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ParsedOption {
-    number: u32,
-    label: String,
-    description: String,
-    subject: String,
-    body: String,
+pub(crate) struct ParsedOption {
+    pub(crate) number: u32,
+    pub(crate) label: String,
+    pub(crate) description: String,
+    pub(crate) subject: String,
+    pub(crate) body: String,
 }
 
 fn is_option_header(line: &str) -> Option<(u32, String)> {
@@ -1740,7 +1745,7 @@ fn clean_field_line(line: &str) -> Option<(String, String)> {
     }
 }
 
-fn parse_draft_options(text: &str) -> Result<Vec<ParsedOption>, String> {
+pub(crate) fn parse_draft_options(text: &str) -> Result<Vec<ParsedOption>, String> {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = normalized.lines().collect();
     let mut blocks: Vec<(u32, String, Vec<String>)> = Vec::new();
@@ -1937,7 +1942,7 @@ fn strip_appended_signature(body: &str, template: &str) -> String {
     body_lf.trim().to_string()
 }
 
-fn build_options_from_parsed(
+pub(crate) fn build_options_from_parsed(
     parsed: &[ParsedOption],
     plan: &[VariationSlot],
     signature_template: &str,
@@ -1986,75 +1991,75 @@ fn build_options_from_parsed(
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RawIssue {
+pub(crate) struct RawIssue {
     #[serde(default)]
-    code: String,
+    pub(crate) code: String,
     #[serde(default)]
-    message: String,
+    pub(crate) message: String,
     #[serde(default)]
-    kind: String,
+    pub(crate) kind: String,
     #[serde(default)]
-    placeholder: String,
+    pub(crate) placeholder: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct VoiceOptionResult {
+pub(crate) struct VoiceOptionResult {
     #[serde(default)]
-    index: u32,
+    pub(crate) index: u32,
     #[serde(default)]
-    passed: bool,
+    pub(crate) passed: bool,
     #[serde(default)]
-    issues: Vec<RawIssue>,
+    pub(crate) issues: Vec<RawIssue>,
     #[serde(default)]
-    unresolved_placeholders: Vec<String>,
+    pub(crate) unresolved_placeholders: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct VoiceCheckResult {
+pub(crate) struct VoiceCheckResult {
     #[serde(default)]
-    passed: bool,
+    pub(crate) passed: bool,
     #[serde(default)]
-    summary: String,
+    pub(crate) summary: String,
     #[serde(default)]
-    options: Vec<VoiceOptionResult>,
+    pub(crate) options: Vec<VoiceOptionResult>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FactOptionResult {
+pub(crate) struct FactOptionResult {
     #[serde(default)]
-    index: u32,
+    pub(crate) index: u32,
     #[serde(default)]
-    passed: bool,
+    pub(crate) passed: bool,
     #[serde(default)]
-    issues: Vec<RawIssue>,
+    pub(crate) issues: Vec<RawIssue>,
     #[serde(default)]
-    sanitized_subject: String,
+    pub(crate) sanitized_subject: String,
     #[serde(default)]
-    sanitized_body: String,
+    pub(crate) sanitized_body: String,
     #[serde(default)]
-    unresolved_placeholders: Vec<String>,
+    pub(crate) unresolved_placeholders: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FactCheckResult {
+pub(crate) struct FactCheckResult {
     #[serde(default)]
-    passed: bool,
+    pub(crate) passed: bool,
     #[serde(default)]
-    summary: String,
+    pub(crate) summary: String,
     #[serde(default)]
-    options: Vec<FactOptionResult>,
+    pub(crate) options: Vec<FactOptionResult>,
 }
 
-struct TempRunDir {
+pub(crate) struct TempRunDir {
     path: PathBuf,
 }
 
 impl TempRunDir {
-    fn new() -> Result<Self, DraftOutcome> {
+    pub(crate) fn new() -> Result<Self, DraftOutcome> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
@@ -2076,7 +2081,7 @@ impl TempRunDir {
         Ok(Self { path })
     }
 
-    fn file(&self, name: &str) -> PathBuf {
+    pub(crate) fn file(&self, name: &str) -> PathBuf {
         self.path.join(name)
     }
 }
@@ -2144,7 +2149,7 @@ fn run_check_payload(
     Ok(parsed)
 }
 
-fn run_voice_check(
+pub(crate) fn run_voice_check(
     paths: &PipelinePaths,
     workspace: &Path,
     temp: &TempRunDir,
@@ -2220,7 +2225,7 @@ fn run_voice_check(
         .map_err(|_| failure(DraftErrorCode::MalformedOutput))
 }
 
-fn run_fact_check(
+pub(crate) fn run_fact_check(
     paths: &PipelinePaths,
     workspace: &Path,
     temp: &TempRunDir,
@@ -2273,7 +2278,7 @@ fn dedup_union(first: &[String], second: &[String]) -> Vec<String> {
     result
 }
 
-fn apply_checks(
+pub(crate) fn apply_checks(
     options: &mut [DraftOption],
     voice: &VoiceCheckResult,
     fact: &FactCheckResult,
@@ -2338,7 +2343,7 @@ fn apply_checks(
     all && voice.passed && fact.passed && voice.options.len() == options.len()
 }
 
-fn format_issues_for_fix(options: &[DraftOption], extra_note: Option<&str>) -> String {
+pub(crate) fn format_issues_for_fix(options: &[DraftOption], extra_note: Option<&str>) -> String {
     let mut lines: Vec<String> = Vec::new();
     if let Some(note) = extra_note {
         lines.push(format!("- {note}"));
@@ -2363,7 +2368,7 @@ fn format_issues_for_fix(options: &[DraftOption], extra_note: Option<&str>) -> S
     lines.join("\n")
 }
 
-fn format_previous_options(options: &[DraftOption], signature_template: &str) -> String {
+pub(crate) fn format_previous_options(options: &[DraftOption], signature_template: &str) -> String {
     let mut blocks: Vec<String> = Vec::new();
     for option in options {
         let body = strip_appended_signature(&option.body, signature_template);
@@ -2375,7 +2380,7 @@ fn format_previous_options(options: &[DraftOption], signature_template: &str) ->
     blocks.join("\n\n")
 }
 
-fn format_accepted_suggestions(suggestions: &[AcceptedSuggestion]) -> String {
+pub(crate) fn format_accepted_suggestions(suggestions: &[AcceptedSuggestion]) -> String {
     let lines: Vec<String> = suggestions
         .iter()
         .filter_map(|item| {
@@ -2399,7 +2404,7 @@ fn format_accepted_suggestions(suggestions: &[AcceptedSuggestion]) -> String {
     }
 }
 
-fn summary_one_line(value: &str, max_chars: usize) -> String {
+pub(crate) fn summary_one_line(value: &str, max_chars: usize) -> String {
     let single = value
         .replace(['\r', '\n'], " ")
         .split_whitespace()
@@ -3015,6 +3020,7 @@ pub fn generate_draft(
         proposed_type: resolution.proposed_type,
         notes,
         paths: draft_paths,
+        reply: None,
     };
     if persist_draft(workspace, &draft).is_err() {
         return failure(DraftErrorCode::StoreFailed);
