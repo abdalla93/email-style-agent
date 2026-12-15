@@ -1,0 +1,246 @@
+.answer-bank-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-block-end: 2rem;
+}
+
+.answer-bank-section {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d9dee7);
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+
+.answer-bank-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.answer-bank-card-head,
+.answer-bank-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.answer-bank-section-heading {
+  flex-direction: column;
+}
+
+.answer-bank-section-heading h2,
+.answer-bank-card-head h2 {
+  margin: 0;
+}
+
+.answer-bank-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #eef2f8;
+  color: #23324a;
+  white-space: nowrap;
+}
+
+.answer-bank-badge-low {
+  background: #e5f5ea;
+  color: #14532d;
+}
+
+.answer-bank-badge-masked {
+  background: #fdf0e3;
+  color: #7c2d12;
+}
+
+.answer-bank-badge-outdated {
+  background: #fde8e8;
+  color: #7f1d1d;
+}
+
+.answer-bank-badge-other {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.answer-bank-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border, #d9dee7);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+
+.answer-bank-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.answer-bank-table th,
+.answer-bank-table td {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.7rem 0.85rem;
+  border-block-end: 1px solid var(--border, #e5e9f0);
+}
+
+.answer-bank-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5a677b;
+  background: #f7f9fc;
+}
+
+.answer-bank-table tr:last-child td {
+  border-block-end: 0;
+}
+
+.answer-bank-values,
+.answer-bank-suggestion-values {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.answer-bank-muted {
+  color: #5a677b;
+  font-size: 0.82rem;
+  margin: 0.15rem 0;
+}
+
+.answer-bank-code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.78rem;
+  color: #4b5563;
+  overflow-wrap: anywhere;
+}
+
+.answer-bank-pattern {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+
+.answer-bank-select {
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+  background: #fff;
+}
+
+.answer-bank-warning {
+  background: #fff8e6;
+  border: 1px solid #f3d38a;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  color: #6b4b00;
+}
+
+.answer-bank-result {
+  background: #eef7f0;
+  border: 1px solid #b9dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  color: #14532d;
+}
+
+.answer-bank-empty {
+  text-align: center;
+  padding: 2rem 1rem;
+}
+
+.answer-bank-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+}
+
+.answer-bank-policy-card {
+  border: 1px solid var(--border, #e5e9f0);
+  border-radius: 10px;
+  padding: 0.75rem;
+  background: #f9fafc;
+}
+
+.answer-bank-policy-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+}
+
+.answer-bank-policy-card ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  font-size: 0.82rem;
+  color: #4b5563;
+}
+
+.answer-bank-suggestion-form {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.6fr) minmax(180px, 1.5fr) minmax(180px, 1fr) auto;
+  gap: 0.6rem;
+  align-items: end;
+  margin-block-start: 0.75rem;
+}
+
+.answer-bank-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: #374151;
+}
+
+.answer-bank-field input,
+.answer-bank-field select {
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+  background: #fff;
+}
+
+.answer-bank-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-start: 0.9rem;
+}
+
+.answer-bank-suggestion {
+  border: 1px solid var(--border, #e5e9f0);
+  border-radius: 10px;
+  padding: 0.8rem 0.9rem;
+  background: #fbfcfe;
+}
+
+.answer-bank-suggestion-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.35rem;
+}
+
+.answer-bank-suggestion-pattern {
+  margin: 0.25rem 0;
+}
+
+.answer-bank-suggestion-note {
+  margin: 0.3rem 0;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 760px) {
+  .answer-bank-suggestion-form {
+    grid-template-columns: 1fr;
+  }
+}

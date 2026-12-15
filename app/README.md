@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -15,7 +15,9 @@ and tone-filtered exemplars), and the Stage 4 Analyze screen with deterministic 
 (incl. Arabic script habits), thin-data warnings, a full/quick analysis action, and separate
 English/Arabic Style Profile viewers, plus the Email types screen (types × language × count ×
 Variations, weights summary, avoid phrases, verbatim signature templates, and optional Composer
-labeling). Settings shows
+labeling), plus the Answer bank screen (topics × language × counts × sensitivity class, values and
+provenance, Checkpoint 2 summary, LOW/MASKED class editor with private fact migration/removal, and
+an optional suggestion preview). Settings shows
 the default free OpenCode profile and the NVIDIA NIM
 fallback profile, lets the user switch between them explicitly (persisted), stores the NIM
 `nvapi-` key in Windows Credential Manager, and runs a writer-only test call through either
@@ -57,10 +59,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (112 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze, Recipients, Email types)
+npm test                    # frontend Vitest UI tests (121 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze, Recipients, Email types, Answer bank)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (16 unit + 96 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 4 stats/Style Profiles, Recipient Categories/people notes, and Email types/variations/weights/avoid/signatures)
+cargo test                  # headless core/workflow-contract tests (16 unit + 100 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -733,6 +735,75 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   (126) pass. A live desktop click-through and a live Composer labeling call
   were not performed in this session; the workflow seam, embedded interpreter,
   and UI are covered by tests with FakeComposer.
+
+## Answer Bank + history + suggestions (ticket 13)
+
+- **Pipeline scripts:** `pipeline/scripts/answer_bank.py` (shared deterministic
+  rules/policy in `pipeline/scripts/answer_bank_common.py`) extracts candidate
+  answers/commitments from redacted Safe Zone learning emails into
+  `profile/answer_bank.jsonl` + `profile/answer_bank_state.json` with per-language
+  separation and required fields (`id, topic, lang, answer_pattern,
+  values_seen` with counts/provenance, `last_used, first_used,
+  recipient_categories, recipient_aliases, source_ids, sensitivity` plus
+  `count`, redacted `occurrences`, `classSource`, `sensitivityHistory`). Fixed
+  serialized sensitivity policy: LOW values (durations, policies, availability
+  habits, standard reasons/phrases, relative dates) live in the Safe Zone;
+  MASKED entries (money amounts, absolute dates/deadlines, business-meaning
+  quantities, people/org names) hold placeholders only while real values from
+  the private placeholder map are written to
+  `data/private/facts.json` under `answerBank[<entry id>][<recipient_alias>]
+  [<placeholder>]` (`value, kind, count, firstUsed, lastUsed, source`; existing
+  unrelated facts preserved); NEVER STORE material (IBAN, card numbers, IDs,
+  passwords) is detected via placeholder kinds and raw patterns and never
+  persisted (clauses skipped, count in `neverStoreSkipped`). `--action
+  set-class` moves an entry LOW→MASKED (values/pattern/occurrences become
+  `<MASKED_n>` placeholders, real values written only to private facts per
+  alias) or MASKED→LOW (that entry's private facts removed; placeholders stay
+  safe; real values never copied to the Safe Zone). `history.py --alias`
+  returns the redacted last ~5 exchanges (date, topic, answer pattern, summary
+  line) from the Safe Zone bank only. `suggest.py --lang --query --recipient
+  [--k 5]` returns up to 5 same-language suggestions with provenance, rejecting
+  cross-alias MASKED entries, limiting cross-recipient suggestions to LOW
+  pattern-level ones labeled "from other recipients" (other aliases and
+  recipient-specific values hidden), flagging entries older than 12 months
+  "may be outdated", and ordering values most recent first with a change note.
+  See `pipeline/README.md` for the full policy/schema details.
+- **Workflow seam (`src-tauri/src/answer_bank.rs`):**
+  `get_answer_bank_snapshot` reads only Safe Zone profile files
+  (`profile/answer_bank.jsonl`, `profile/answer_bank_state.json`) and never
+  reads `data/private/facts.json`; `run_answer_bank_extraction` and
+  `set_answer_bank_sensitivity` run `answer_bank.py` through the embedded
+  interpreter; `preview_answer_suggestions` runs `suggest.py`. Thin Tauri
+  commands `get_answer_bank_snapshot`, `run_answer_bank_extraction`,
+  `set_answer_bank_sensitivity`, and `preview_answer_suggestions` in `lib.rs`
+  are wrappers; `pipeline::verify_bundle` / `build.rs` also require
+  `scripts/answer_bank.py`, `scripts/answer_bank_common.py`,
+  `scripts/history.py`, and `scripts/suggest.py`.
+- **UI:** new `src/AnswerBankScreen.tsx` (with `src/answerBankApi.ts`,
+  `src/answerBank.css`) adds the sidebar "Answer bank" entry via minimal
+  additive edits to `src/App.tsx` and `src/types.ts`: Extract/Re-extract
+  action with result/error/request states, policy cards, Checkpoint 2 summary
+  table (topic, language, count, sensitivity class), Answer Bank table with
+  values/counts, provenance (first/last used, categories, aliases, sources),
+  LOW values visible and MASKED placeholders with an explicit private-facts
+  note, a sensitivity-class select per entry that moves topics between LOW and
+  MASKED and surfaces fact migration/removal, and a compact suggestion preview
+  form showing provenance, "from other recipients", "may be outdated", and
+  change notes.
+- **Tests:** pipeline `test_answer_bank.py` (12 tests; 138 pipeline tests
+  total), Rust `src-tauri/tests/answer_bank_contract.rs` (4 workflow-seam
+  tests through the real embedded interpreter, synthetic Safe Zone fixtures,
+  and Private Zone sentinel mappings/facts: end-to-end extraction + facts +
+  determinism + no-leak; class migration/removal; suggestion same-alias
+  MASKED rejection/cross-recipient LOW labeling/language filter/no-leak; error
+  states; 16 unit + 100 contract total), Vitest
+  `src/AnswerBankScreen.test.tsx` (9 tests: table/values/provenance/Checkpoint
+  2 summary, empty + extract, extraction failures/request errors, class editor
+  success/failure, suggestion preview labels/outdated/change, suggestion
+  errors, load-error retry/problem banner, sidebar navigation; 121 Vitest
+  tests total). `npm run build`, `cargo test`, and pipeline tests pass. Topic
+  labeling is deterministic (no Composer call); a live desktop click-through
+  was not performed in this session.
 
 ## Reply intake and analysis (ticket 17)
 

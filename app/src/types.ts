@@ -1376,3 +1376,173 @@ export interface EmailTypesFailure {
 export type EmailTypesOutcome =
   | { status: "analyzed"; result: EmailTypesResult; snapshot: EmailTypesSnapshot }
   | ({ status: "failure" } & EmailTypesFailure);
+
+export interface AnswerBankValueView {
+  value: string;
+  count: number;
+  firstUsed: string;
+  lastUsed: string;
+  recipientAliases: string[];
+  recipientCategories: string[];
+  sourceIds: string[];
+}
+
+export interface SensitivityChangeView {
+  from: string;
+  to: string;
+  at: string;
+}
+
+export interface AnswerBankEntryView {
+  id: string;
+  topic: string;
+  topicLabel: string;
+  lang: string;
+  answerPattern: string;
+  valuesSeen: AnswerBankValueView[];
+  lastUsed: string;
+  firstUsed: string;
+  recipientCategories: string[];
+  recipientAliases: string[];
+  sourceIds: string[];
+  sensitivity: "LOW" | "MASKED" | string;
+  count: number;
+  classSource: string;
+  sensitivityHistory: SensitivityChangeView[];
+}
+
+export interface Checkpoint2RowView {
+  entryId: string;
+  topic: string;
+  topicLabel: string;
+  lang: string;
+  count: number;
+  sensitivity: string;
+}
+
+export interface AnswerBankCounts {
+  entries: number;
+  low: number;
+  masked: number;
+  values: number;
+}
+
+export interface AnswerBankSnapshot {
+  workspacePath: string;
+  hasBank: boolean;
+  bankPath: string;
+  statePath: string;
+  generatedAt: string | null;
+  updatedAt: string | null;
+  problem: string | null;
+  entries: AnswerBankEntryView[];
+  summary: Checkpoint2RowView[];
+  counts: AnswerBankCounts;
+  neverStoreSkipped: number;
+  languages: Record<string, number>;
+  policy: Record<string, string[]>;
+}
+
+export interface AnswerBankResult {
+  action: string;
+  generatedAt: string;
+  updatedAt: string;
+  counts: AnswerBankCounts;
+  neverStoreSkipped: number;
+  languages: Record<string, number>;
+  entryId: string | null;
+  sensitivity: string | null;
+  factsMigrated: number | null;
+  factsRemoved: number | null;
+}
+
+export type AnswerBankErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "state_missing"
+  | "state_invalid"
+  | "unknown_entry"
+  | "invalid_sensitivity"
+  | "invalid_language"
+  | "invalid_query"
+  | "invalid_recipient"
+  | "invalid_k"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "store_failed";
+
+export interface AnswerBankFailure {
+  code: AnswerBankErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type AnswerBankOutcome =
+  | { status: "extracted"; result: AnswerBankResult; snapshot: AnswerBankSnapshot }
+  | { status: "updated"; result: AnswerBankResult; snapshot: AnswerBankSnapshot }
+  | ({ status: "failure" } & AnswerBankFailure);
+
+export interface SuggestionValueView {
+  value: string;
+  count: number;
+  firstUsed: string;
+  lastUsed: string;
+  recipientAliases: string[];
+  recipientCategories: string[];
+  sourceIds: string[];
+  usedWithRecipient: boolean;
+  fromOtherRecipients: boolean;
+  outdated: boolean;
+  outdatedNote: string | null;
+  mostRecent: boolean;
+}
+
+export interface SuggestionChangeView {
+  from: string;
+  to: string;
+  date: string;
+}
+
+export interface AnswerSuggestionView {
+  entryId: string;
+  topic: string;
+  topicLabel: string;
+  lang: string;
+  sensitivity: string;
+  answerPattern: string;
+  source: string;
+  label: string;
+  fromOtherRecipients: boolean;
+  patternLevel: boolean;
+  timesUsed: number;
+  firstUsed: string;
+  lastUsed: string;
+  recipientCategories: string[];
+  recipientAliases: string[];
+  sourceIds: string[];
+  outdated: boolean;
+  outdatedNote: string | null;
+  changed: boolean;
+  change: SuggestionChangeView | null;
+  changeNote: string | null;
+  values: SuggestionValueView[];
+  score: number;
+}
+
+export interface SuggestionResult {
+  status: string;
+  lang: string;
+  query: string;
+  recipient: string;
+  k: number;
+  count: number;
+  candidates: number;
+  suggestions: AnswerSuggestionView[];
+}
+
+export type SuggestionOutcome =
+  | { status: "suggested"; result: SuggestionResult }
+  | ({ status: "failure" } & AnswerBankFailure);

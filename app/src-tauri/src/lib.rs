@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod answer_bank;
 pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
@@ -1034,6 +1035,138 @@ async fn run_email_types(
     }
 }
 
+fn answer_bank_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before working with the Answer Bank.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before working with the Answer Bank.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Answer Bank snapshot (entries, values/provenance,
+/// Checkpoint 2 summary, policy). Reads Safe Zone profile files only.
+#[tauri::command]
+fn get_answer_bank_snapshot(app: tauri::AppHandle) -> Result<answer_bank::AnswerBankSnapshot, String> {
+    let workspace = answer_bank_workspace_from_app(&app)?;
+    Ok(answer_bank::get_answer_bank_snapshot(&workspace))
+}
+
+/// Thin Tauri adapter: extract the Answer Bank from redacted Safe Zone emails.
+#[tauri::command]
+async fn run_answer_bank_extraction(app: tauri::AppHandle) -> answer_bank::AnswerBankOutcome {
+    let workspace = match answer_bank_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return answer_bank::failure_with_message(
+                answer_bank::AnswerBankErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        answer_bank::run_answer_bank_extraction(&paths, &workspace, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => answer_bank::unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: move an Answer Bank entry between LOW and MASKED with
+/// private fact migration/removal handled by the pipeline script.
+#[tauri::command]
+async fn set_answer_bank_sensitivity(
+    app: tauri::AppHandle,
+    entry_id: String,
+    sensitivity: String,
+) -> answer_bank::AnswerBankOutcome {
+    let workspace = match answer_bank_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return answer_bank::failure_with_message(
+                answer_bank::AnswerBankErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        answer_bank::set_answer_bank_sensitivity(
+            &paths,
+            &workspace,
+            &entry_id,
+            &sensitivity,
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => answer_bank::unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: preview up to five Safe Zone suggestions for a Draft
+/// context (LOW values with counts; MASKED placeholders only; same-recipient
+/// rule enforced by suggest.py).
+#[tauri::command]
+async fn preview_answer_suggestions(
+    app: tauri::AppHandle,
+    lang: String,
+    query: String,
+    recipient: String,
+    k: Option<u32>,
+) -> answer_bank::SuggestionOutcome {
+    let workspace = match answer_bank_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            let code = answer_bank::AnswerBankErrorCode::WorkspaceMissing;
+            let (title, _default_message, hint) = code.presentation();
+            return answer_bank::SuggestionOutcome::Failure {
+                code,
+                title: title.to_string(),
+                message,
+                hint: hint.to_string(),
+            };
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let limit = k.unwrap_or(answer_bank::MAX_SUGGESTIONS);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        answer_bank::preview_answer_suggestions(
+            &paths,
+            &workspace,
+            &lang,
+            &query,
+            &recipient,
+            limit,
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => answer_bank::unexpected_suggestion_failure(),
+    }
+}
+
 /// Thin Tauri adapter: load the last saved redacted reply intake state.
 #[tauri::command]
 fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
@@ -1126,6 +1259,10 @@ pub fn run() {
             assign_recipient_category,
             get_email_types_snapshot,
             run_email_types,
+            get_answer_bank_snapshot,
+            run_answer_bank_extraction,
+            set_answer_bank_sensitivity,
+            preview_answer_suggestions,
             get_reply_intake,
             submit_reply
         ])
