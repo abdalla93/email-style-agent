@@ -31,6 +31,7 @@ pub const INJECTION_SCAN_SCRIPT_REL: &str = "scripts/injection_scan.py";
 pub const REDACT_SCRIPT_REL: &str = "scripts/redact.py";
 pub const REDACT_AUDIT_SCRIPT_REL: &str = "scripts/redact_audit.py";
 pub const RUN_PILOT_SCRIPT_REL: &str = "scripts/run_pilot.py";
+pub const RUN_FULL_SCRIPT_REL: &str = "scripts/run_full.py";
 pub const TESTS_DIR_REL: &str = "tests";
 pub const TEST_TIMEOUT: Duration = Duration::from_secs(120);
 pub const SMOKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -139,6 +140,10 @@ impl PipelinePaths {
 
     pub fn run_pilot_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("run_pilot.py")
+    }
+
+    pub fn run_full_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("run_full.py")
     }
 
     pub fn tests_dir(&self) -> PathBuf {
@@ -424,6 +429,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         REDACT_SCRIPT_REL,
         REDACT_AUDIT_SCRIPT_REL,
         RUN_PILOT_SCRIPT_REL,
+        RUN_FULL_SCRIPT_REL,
     ] {
         if !paths.root().join(relative).is_file() {
             missing.push(relative.to_string());

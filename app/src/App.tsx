@@ -6,6 +6,7 @@ import MailSources from "./MailSources";
 import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
+import RedactionReview from "./RedactionReview";
 import { useProviderProfiles } from "./useProviderProfiles";
 import type { FreeModelProfile, FreeModelTestOutcome, SetupSnapshot } from "./types";
 import WorkspaceSetup from "./WorkspaceSetup";
@@ -153,7 +154,9 @@ function App() {
   const [workspace, setWorkspace] = useState<SetupSnapshot | null>(null);
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
-  const [section, setSection] = useState<"settings" | "sources" | "pilot" | "diagnostics">("settings");
+  const [section, setSection] = useState<
+    "settings" | "sources" | "pilot" | "review" | "diagnostics"
+  >("settings");
 
   useEffect(() => {
     let active = true;
@@ -265,6 +268,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "review" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "review" ? "page" : undefined}
+                onClick={() => setSection("review")}
+              >
+                Redaction review
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "settings" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "settings" ? "page" : undefined}
@@ -323,6 +338,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Pilot redaction</h2>
                 <p>Finish Workspace setup before running the pilot.</p>
+              </div>
+            </section>
+          )
+        ) : section === "review" ? (
+          workspace?.setupComplete ? (
+            <RedactionReview />
+          ) : (
+            <section className="card sources-empty" data-testid="review-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Redaction review</h2>
+                <p>Finish Workspace setup before reviewing redaction.</p>
               </div>
             </section>
           )

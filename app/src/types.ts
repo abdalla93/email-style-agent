@@ -445,3 +445,144 @@ export type PilotOutcome =
       message: string;
       hint: string;
     };
+
+export interface PilotSnapshot {
+  seed: number;
+  limit: number | null;
+  selected: number;
+  kept: number;
+  languageCounts: PilotLanguageCounts;
+  dateRange: PilotDateRange;
+  dropReasons: Record<string, number>;
+  injectionFlagged: number;
+  audit: PilotAuditReport;
+  redaction: PilotRedactionSummary;
+  samples: PilotRedactedSample[];
+  paths: PilotPaths;
+  tests: PipelineTestReport | null;
+}
+
+export interface ReviewFields {
+  subject: string;
+  greeting: string;
+  body: string;
+  signoff: string;
+  incomingText: string;
+}
+
+export interface ReviewEmail {
+  id: string;
+  threadId: string;
+  language: string;
+  date: string | null;
+  raw: ReviewFields;
+  redacted: ReviewFields;
+  isHoldout: boolean;
+}
+
+export interface ReviewContent {
+  emails: ReviewEmail[];
+  candidates: string[];
+  names: string[];
+}
+
+export interface FullRunPaths {
+  parsedRaw: string;
+  holdoutRaw: string;
+  emailsRedacted: string;
+  holdoutRedacted: string;
+  report: string;
+  sideBySide: string;
+  candidates: string;
+  names: string;
+  placeholderMap: string;
+  auditResult: string;
+}
+
+export interface FullRunReport {
+  seed: number;
+  holdoutFraction: number;
+  selected: number;
+  kept: number;
+  totalThreads: number;
+  learningThreads: number;
+  holdoutThreads: number;
+  learningEmails: number;
+  holdoutEmails: number;
+  languageCounts: PilotLanguageCounts;
+  dateRange: PilotDateRange;
+  dropReasons: Record<string, number>;
+  injectionFlagged: number;
+  audit: PilotAuditReport;
+  redaction: PilotRedactionSummary;
+  paths: FullRunPaths;
+}
+
+export interface CheckpointRecord {
+  schema: number;
+  checkpoint: number;
+  status: string;
+  approvedAt: string;
+  seed: number;
+  holdoutFraction: number;
+  tests: PipelineTestReport;
+  audit: PilotAuditReport;
+  totalEmails: number;
+  learningEmails: number;
+  holdoutEmails: number;
+  learningThreads: number;
+  holdoutThreads: number;
+}
+
+export interface ReviewSnapshot {
+  pilot: PilotSnapshot | null;
+  redaction: PilotRedactionSummary | null;
+  audit: PilotAuditReport | null;
+  tests: PipelineTestReport | null;
+  review: ReviewContent;
+  fullRun: FullRunReport | null;
+  checkpoint: CheckpointRecord | null;
+}
+
+export type ReviewErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "no_emails"
+  | "setup_missing"
+  | "setup_invalid"
+  | "pilot_required"
+  | "already_approved"
+  | "invalid_name"
+  | "tests_failed"
+  | "audit_hits"
+  | "timeout"
+  | "malformed_output"
+  | "invocation_failed"
+  | "redaction_failed"
+  | "audit_failed"
+  | "store_failed";
+
+export type ReviewOutcome =
+  | { status: "ready"; snapshot: ReviewSnapshot }
+  | {
+      status: "failure";
+      code: ReviewErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type CheckpointOutcome =
+  | {
+      status: "approved";
+      report: FullRunReport;
+      tests: PipelineTestReport;
+      checkpoint: CheckpointRecord;
+    }
+  | {
+      status: "failure";
+      code: ReviewErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };

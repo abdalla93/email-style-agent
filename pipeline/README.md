@@ -20,6 +20,7 @@ pipeline/
 │   ├── redact.py             # Stage 2 local redaction -> emails_redacted.jsonl + private maps/candidates
 │   ├── redact_audit.py       # Safe Zone residual audit + private side_by_side.html
 │   ├── run_pilot.py          # Stage 2 pilot (~50 random emails) report (redacted samples only)
+│   ├── run_full.py           # Stage 2 full run: all Sources, seeded ~10% thread holdout, audit
 │   ├── vendor_python.py      # fetch/extract CPython 3.13.17 embeddable + enable site-packages
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
 ├── tests/                    # synthetic-fixture unit tests only
@@ -34,6 +35,7 @@ pipeline/
 │   ├── test_parse.py              # parse/sanitize/encoding/quotes/injection tests
 │   ├── test_redact.py             # redaction patterns/candidates/audit tests
 │   ├── test_stage2_pipeline.py    # end-to-end pilot report/error/no-leak tests
+│   ├── test_full_run.py           # full run/holdout determinism/name-add re-run/no-leak tests
 │   └── test_*.py
 └── vendor/                   # gitignored build output
     └── python/               # python.exe, python313._pth, Lib/site-packages
@@ -85,7 +87,7 @@ The runner prints only safe per-test ids/statuses and a final machine-readable
 line:
 
 ```
-PIPELINE_RESULT {"failed": 0, "passed": 29, "schema": 1, "skipped": 0, "tests": [...], "total": 29}
+PIPELINE_RESULT {"failed": 0, "passed": 63, "schema": 1, "skipped": 0, "tests": [...], "total": 63}
 ```
 
 Exit code is 0 only when at least one test ran and none failed. Failure
@@ -173,7 +175,8 @@ pipeline\vendor\python\python.exe pipeline\scripts\run_pilot.py `
   --workspace <Workspace> --limit 50 [--seed <n>]
 ```
 
-- **`parse.py`** reads `data/private/eml/<source_id>/*.eml` (seeded random
+- **`parse.py`** reads `data/private/eml/<source_id>/*.eml` (all Sources on a
+  full run; seeded random
   sample when `--limit` is given), prefers `text/plain` or renders visible HTML
   only (drops hidden/zero-size/same-color/off-screen content, comments,
   scripts, styles), strips zero-width/tag/bidi smuggling characters while
@@ -206,21 +209,34 @@ pipeline\vendor\python\python.exe pipeline\scripts\run_pilot.py `
   `data/safe/emails_redacted.jsonl`.
 - **`redact_audit.py`** scans `data/safe/` for residual emails, phones/IDs
   (incl. IBAN/card), currency amounts, absolute dates, and any `names.txt`
-  token; it must report 0 hits (exit 1 with counts only otherwise) and writes
-  `data/private/review/side_by_side.html` raw-vs-redacted for the user's eyes
-  only.
+  token; it must report 0 hits (exit 1 with counts only otherwise), writes
+  `data/private/review/side_by_side.html` raw-vs-redacted (learning and
+  holdout records) for the user's eyes only, and persists aggregate audit
+  counts in `data/private/review/audit_result.json` for the in-app checkpoint.
 - **`run_pilot.py`** orchestrates parse -> redact -> audit over the seeded
   sample, enforces zero-hit audit, writes `data/safe/stats/pilot_report.json`,
   and prints one safe JSON report with counts per language, date range, drop
   reasons, injection-flagged count, audit result (0 hits), and up to 10 random
   **redacted** samples (never raw).
-- **Tests:** `tests/test_parse.py`, `tests/test_redact.py`, and
-  `tests/test_stage2_pipeline.py` (27 synthetic-fixture tests; 56 pipeline
-  tests total) cover Arabic-Indic/Persian digits, phones, IBAN mod-97, Luhn
-  cards, IDs, money/date formats (en/ar), names/orgs, hidden HTML text,
-  zero-width/tag/bidi chars, injection strings, Arabic/Outlook reply blocks,
-  mixed RTL/LTR, auto-replies/bounces, dedupe, candidate/map privacy, audit
-  tamper detection, pilot limit/seed/samples, error states, and safe-print
+- **`run_full.py`** (ticket 08) orchestrates parse -> redact -> seeded thread
+  holdout -> audit over ALL imported `.eml` files across every Source. It holds
+  out ~10% of threads using a recorded seed (deterministic for the same seed;
+  at least one learning thread always remains), writes learning records to
+  `data/safe/emails_redacted.jsonl`, holdout records to
+  `data/safe/holdout_redacted.jsonl`, raw holdout records to
+  `data/private/holdout_raw.jsonl`, and aggregate stats to
+  `data/safe/stats/full_run_report.json`. Placeholder numbering is shared
+  across both datasets and stable across runs through the private placeholder
+  map; both Safe Zone datasets must audit at 0 hits.
+- **Tests:** `tests/test_parse.py`, `tests/test_redact.py`,
+  `tests/test_stage2_pipeline.py`, and `tests/test_full_run.py` (34
+  synthetic-fixture tests; 63 pipeline tests total) cover Arabic-Indic/Persian
+  digits, phones, IBAN mod-97, Luhn cards, IDs, money/date formats (en/ar),
+  names/orgs, hidden HTML text, zero-width/tag/bidi chars, injection strings,
+  Arabic/Outlook reply blocks, mixed RTL/LTR, auto-replies/bounces, dedupe,
+  candidate/map privacy, audit tamper detection, pilot limit/seed/samples,
+  seeded holdout determinism, multi-source full runs, name-map add re-run with
+  stable placeholders and cleared candidates, error states, and safe-print
   no-leak behavior.
 
 ## No-leak contract

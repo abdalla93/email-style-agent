@@ -136,6 +136,7 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "redact.py",
         "redact_audit.py",
         "run_pilot.py",
+        "run_full.py",
     ] {
         fs::write(root.join("scripts").join(script), "# fake pipeline script\n")
             .expect("write fake script");

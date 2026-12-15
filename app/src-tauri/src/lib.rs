@@ -7,6 +7,7 @@ pub mod pilot;
 pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
+pub mod review;
 pub mod sources;
 pub mod testing;
 pub mod workspace;
@@ -30,6 +31,7 @@ use provider_profiles::{
 };
 use tauri::Manager;
 use workspace::{DisplayNames, SetupEnvironment, SetupOutcome, SetupSnapshot};
+use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
 use sources::{
     AddSourceOutcome, PstImportOutcome, PstPreviewOutcome, SourceErrorCode, SourcesView,
 };
@@ -352,6 +354,119 @@ async fn run_pilot(app: tauri::AppHandle) -> pilot::PilotOutcome {
     }
 }
 
+fn review_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before reviewing redaction.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before reviewing redaction.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: load the in-app redaction review snapshot (raw-vs-
+/// redacted viewer, unknown-name candidates, names map, pilot summary, latest
+/// audit/redaction state, full-run report, and Checkpoint 1 record).
+#[tauri::command]
+fn get_redaction_review(app: tauri::AppHandle) -> ReviewOutcome {
+    match review_workspace_from_app(&app) {
+        Ok(workspace) => review::get_review_snapshot(&workspace),
+        Err(message) => review::review_failure_with_message(
+            ReviewErrorCode::WorkspaceMissing,
+            message,
+        ),
+    }
+}
+
+/// Thin Tauri adapter: add a name or alias to the Private Zone names map and
+/// re-run redaction + audit over the parsed pilot data.
+#[tauri::command]
+async fn add_private_name(app: tauri::AppHandle, name: String) -> ReviewOutcome {
+    let workspace = match review_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message)
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        review::add_name_and_rerun(
+            &paths,
+            &workspace,
+            &name,
+            review::REVIEW_TIMEOUT,
+            review::REVIEW_TIMEOUT,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => review::review_unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: re-run redaction + audit over the parsed pilot data and
+/// return the refreshed review snapshot.
+#[tauri::command]
+async fn rerun_redaction(app: tauri::AppHandle) -> ReviewOutcome {
+    let workspace = match review_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return review::review_failure_with_message(ReviewErrorCode::WorkspaceMissing, message)
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        review::rerun_redaction(
+            &paths,
+            &workspace,
+            review::REVIEW_TIMEOUT,
+            review::REVIEW_TIMEOUT,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => review::review_unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: approve Checkpoint 1 and run the full redaction
+/// pipeline over all imported mail, holding out ~10% of threads with a
+/// recorded seed.
+#[tauri::command]
+async fn approve_checkpoint1(app: tauri::AppHandle, seed: Option<u64>) -> CheckpointOutcome {
+    let workspace = match review_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return review::checkpoint_failure_with_message(
+                ReviewErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        review::approve_checkpoint1_defaults(&paths, &workspace, seed, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => review::checkpoint_unexpected_failure(),
+    }
+}
+
 fn source_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
@@ -506,7 +621,11 @@ pub fn run() {
             add_source,
             preview_pst_source,
             import_pst_source,
-            run_pilot
+            run_pilot,
+            get_redaction_review,
+            add_private_name,
+            rerun_redaction,
+            approve_checkpoint1
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

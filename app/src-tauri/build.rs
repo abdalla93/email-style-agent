@@ -37,6 +37,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         pipeline_root.join("scripts").join("redact.py"),
         pipeline_root.join("scripts").join("redact_audit.py"),
         pipeline_root.join("scripts").join("run_pilot.py"),
+        pipeline_root.join("scripts").join("run_full.py"),
     ] {
         println!("cargo:rerun-if-changed={}", watched.display());
     }
@@ -125,6 +126,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         "scripts/redact.py",
         "scripts/redact_audit.py",
         "scripts/run_pilot.py",
+        "scripts/run_full.py",
     ] {
         if !pipeline_root.join(relative).is_file() {
             missing.push(relative.to_string());

@@ -31,8 +31,10 @@ import redact as redact_lib  # noqa: E402
 
 PARSED_RAW_REL = "data/private/parsed_raw.jsonl"
 REDACTED_REL = "data/safe/emails_redacted.jsonl"
+HOLDOUT_REDACTED_REL = "data/safe/holdout_redacted.jsonl"
 NAMES_REL = "data/private/maps/names.txt"
 SIDE_BY_SIDE_REL = "data/private/review/side_by_side.html"
+AUDIT_RESULT_REL = "data/private/review/audit_result.json"
 TEXT_FIELDS = redact_lib.TEXT_FIELDS
 CATEGORIES = [
     "emails",
@@ -144,9 +146,10 @@ def _should_scan(relative: Path) -> bool:
     if relative.suffix.lower() not in SCAN_SUFFIXES:
         return False
     posix = relative.as_posix()
-    # Source metadata and the aggregate pilot report carry timestamps/date
-    # ranges by design; all other Safe Zone text files are scanned.
-    if posix in ("sources.json", "stats/pilot_report.json"):
+    # Source metadata and aggregate stats reports carry timestamps/date ranges
+    # by design; every other Safe Zone text file (including both redacted
+    # email datasets) is scanned.
+    if posix == "sources.json" or relative.parts[0] == "stats":
         return False
     return True
 
@@ -202,7 +205,15 @@ def _field_block(label: str, value: Any, direction: str = "auto") -> str:
 
 def write_side_by_side(workspace: Path) -> Path:
     raw_rows = _load_jsonl(workspace / PARSED_RAW_REL)
-    safe_rows = _load_jsonl(workspace / REDACTED_REL)
+    safe_rows: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for relative in (REDACTED_REL, HOLDOUT_REDACTED_REL):
+        for row in _load_jsonl(workspace / relative):
+            record_id = str(row.get("id") or "")
+            if record_id in seen_ids:
+                continue
+            seen_ids.add(record_id)
+            safe_rows.append(row)
     raw_by_id = {str(row.get("id") or ""): row for row in raw_rows}
     sections: list[str] = []
     for safe in safe_rows:
@@ -255,13 +266,24 @@ def audit_workspace(workspace: Path) -> dict[str, Any]:
     totals, scanned_files = scan_safe_zone(workspace, names)
     write_side_by_side(workspace)
     hits = sum(totals.values())
-    return {
+    result = {
         "status": "ok" if hits == 0 else "hits_found",
         "hits": hits,
         "categories": totals,
         "scannedFiles": scanned_files,
         "sideBySidePath": SIDE_BY_SIDE_REL,
     }
+    try:
+        state_path = workspace / AUDIT_RESULT_REL
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(
+            json.dumps({"schema": 1, **result}, ensure_ascii=False, indent=2, sort_keys=True)
+            + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+    return result
 
 
 def parse_args(argv: list[str] | None) -> dict[str, Any]:
