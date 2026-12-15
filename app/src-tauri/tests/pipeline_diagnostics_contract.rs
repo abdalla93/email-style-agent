@@ -152,6 +152,9 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "answer_bank_common.py",
         "history.py",
         "suggest.py",
+        "voice_check.py",
+        "fact_check.py",
+        "redact_field.py",
         "embedding_smoke.py",
     ] {
         fs::write(root.join("scripts").join(script), "# fake pipeline script\n")

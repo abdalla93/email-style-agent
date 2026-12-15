@@ -1546,3 +1546,195 @@ export interface SuggestionResult {
 export type SuggestionOutcome =
   | { status: "suggested"; result: SuggestionResult }
   | ({ status: "failure" } & AnswerBankFailure);
+
+export interface AcceptedSuggestion {
+  entryId?: string;
+  topic?: string;
+  value: string;
+  source?: string | null;
+  sensitivity?: string | null;
+}
+
+export interface DraftRequestInput {
+  type: string;
+  language: string;
+  recipient: string;
+  context: string;
+  contextSendAsTyped: boolean;
+  acceptedSuggestions?: AcceptedSuggestion[];
+}
+
+export interface DraftRequestSaved {
+  type: string;
+  language: string;
+  recipient: string;
+  recipientCategory: string | null;
+  recipientAlias: string | null;
+  context: string;
+  contextSendAsTyped: boolean;
+  contextRedacted: boolean;
+  contextPlaceholders: string[];
+  rawContextInPrivateZone: boolean;
+  privateRequestPath: string | null;
+}
+
+export interface VariationSlotView {
+  index: number;
+  variationId: string | null;
+  label: string;
+  description: string;
+  skeleton: string | null;
+  lengthP10: number | null;
+  lengthP90: number | null;
+  extrapolation: boolean;
+  weight: number | null;
+}
+
+export interface CheckIssueView {
+  code: string;
+  message: string;
+}
+
+export interface DraftOptionChecksView {
+  voicePassed: boolean;
+  voiceIssues: CheckIssueView[];
+  factPassed: boolean;
+  factIssues: CheckIssueView[];
+  placeholders: string[];
+  passed: boolean;
+}
+
+export interface DraftOptionView {
+  index: number;
+  variationId: string | null;
+  variationLabel: string;
+  description: string;
+  subject: string;
+  body: string;
+  signature: string;
+  isExtrapolation: boolean;
+  placeholders: string[];
+  checks: DraftOptionChecksView;
+}
+
+export interface DraftChecksSummaryView {
+  voicePassed: boolean;
+  factPassed: boolean;
+  allPassed: boolean;
+  fixRounds: number;
+  composerCalls: number;
+  unresolvedLine: string | null;
+  voiceSummary: string;
+  factSummary: string;
+  factReplacements: string[];
+}
+
+export interface DraftExemplarView {
+  id: string;
+  lang: string | null;
+  type: string | null;
+  recipientCategory: string | null;
+  subject: string;
+  greeting: string;
+  body: string;
+  signoff: string;
+  wrapped: string;
+}
+
+export interface DraftRetrievalView {
+  status: string;
+  reason: string | null;
+  lang: string;
+  type: string | null;
+  recipientFilter: string | null;
+  context: string;
+  exemplars: DraftExemplarView[];
+  exemplarIds: string[];
+}
+
+export interface DraftPathsView {
+  draftsDir: string;
+  draftFile: string;
+  pending: string;
+  privateRequest: string | null;
+}
+
+export interface DraftView {
+  schema: number;
+  id: string;
+  createdAt: string;
+  mode: string;
+  request: DraftRequestSaved;
+  acceptedSuggestions: AcceptedSuggestion[];
+  options: DraftOptionView[];
+  checks: DraftChecksSummaryView;
+  exemplarIds: string[];
+  retrieval: DraftRetrievalView;
+  variationPlan: VariationSlotView[];
+  type: string;
+  requestedType: string;
+  typeUnknown: boolean;
+  proposedType: string | null;
+  notes: string[];
+  paths: DraftPathsView;
+}
+
+export interface DraftTypeOptionView {
+  id: string;
+  label: string;
+  languages: string[];
+  thinLanguages: string[];
+}
+
+export interface DraftRecipientAliasView {
+  alias: string;
+  category: string;
+}
+
+export interface DraftSnapshotPathsView {
+  draftsDir: string;
+  pending: string;
+  privateDraftsDir: string;
+}
+
+export interface DraftSnapshot {
+  workspacePath: string;
+  drafts: DraftView[];
+  pendingDraftId: string | null;
+  types: DraftTypeOptionView[];
+  languages: string[];
+  recipientCategories: string[];
+  recipientAliases: DraftRecipientAliasView[];
+  paths: DraftSnapshotPathsView;
+  problem: string | null;
+}
+
+export type DraftErrorCode =
+  | "missing_bundle"
+  | "workspace_missing"
+  | "invalid_request"
+  | "prompt_invalid"
+  | "redaction_failed"
+  | "audit_hits"
+  | "composer_unavailable"
+  | "composer_not_signed_in"
+  | "composer_limit"
+  | "empty_output"
+  | "malformed_output"
+  | "invalid_options"
+  | "timeout"
+  | "invocation_failed"
+  | "checks_failed"
+  | "store_failed";
+
+export interface DraftFailure {
+  code: DraftErrorCode;
+  title: string;
+  message: string;
+  hint: string;
+}
+
+export type DraftOutcome =
+  | { status: "generated"; draft: DraftView; snapshot: DraftSnapshot }
+  | { status: "invalid"; field: string; message: string }
+  | ({ status: "failure" } & DraftFailure);

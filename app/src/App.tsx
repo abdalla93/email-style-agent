@@ -4,6 +4,7 @@ import AnalysisScreen from "./AnalysisScreen";
 import AnswerBankScreen from "./AnswerBankScreen";
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
 import Diagnostics from "./Diagnostics";
+import DraftScreen from "./DraftScreen";
 import EmailTypesScreen from "./EmailTypesScreen";
 import IndexScreen from "./IndexScreen";
 import MailSources from "./MailSources";
@@ -20,7 +21,7 @@ import { WorkspaceStatus } from "./WorkspaceStatus";
 import { tauriWorkspaceApi } from "./workspaceApi";
 import "./App.css";
 
-const UPCOMING_SECTIONS = ["Draft", "Dashboard"];
+const UPCOMING_SECTIONS = ["Dashboard"];
 
 function formatCost(costUsd: number): string {
   if (costUsd === 0) {
@@ -170,6 +171,7 @@ function App() {
     | "recipients"
     | "types"
     | "answerbank"
+    | "draft"
     | "reply"
     | "diagnostics"
   >("settings");
@@ -356,6 +358,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "draft" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "draft" ? "page" : undefined}
+                onClick={() => setSection("draft")}
+              >
+                Draft
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "reply" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "reply" ? "page" : undefined}
@@ -492,6 +506,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Answer Bank</h2>
                 <p>Finish Workspace setup before extracting the Answer Bank.</p>
+              </div>
+            </section>
+          )
+        ) : section === "draft" ? (
+          workspace?.setupComplete ? (
+            <DraftScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="draft-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Draft</h2>
+                <p>Finish Workspace setup before writing a Draft.</p>
               </div>
             </section>
           )

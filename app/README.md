@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -11,7 +11,11 @@ screen with explicit embedding-model approval, index build progress/result, and 
 test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context), plus the
 Reply intake screen (paste/import/drop, local redaction to Private Zone inbox + redacted
 preview, injection warning, Composer analysis fields, optional clarifying question, reply type
-and tone-filtered exemplars), and the Stage 4 Analyze screen with deterministic stats dashboards
+and tone-filtered exemplars), plus the Stage 6 Draft screen (Draft Request form with auto-redacted
+typed context and per-field send-as-typed toggle, top-3 weighted Variations, exactly 3 Options with
+Voice Check + Fact Check badges before display, fix/recheck loop, highlighted/listed placeholders,
+saved Drafts + feedback/pending.json restore, and a suggestions-picker seam for ticket 15), and the
+Stage 4 Analyze screen with deterministic stats dashboards
 (incl. Arabic script habits), thin-data warnings, a full/quick analysis action, and separate
 English/Arabic Style Profile viewers, plus the Email types screen (types × language × count ×
 Variations, weights summary, avoid phrases, verbatim signature templates, and optional Composer
@@ -59,10 +63,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (121 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze, Recipients, Email types, Answer bank)
+npm test                    # frontend Vitest UI tests (130 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Draft, Analyze, Recipients, Email types, Answer bank)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (16 unit + 100 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
+cargo test                  # headless core/workflow-contract tests (20 unit + 109 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 6 Draft + checks, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -850,6 +854,103 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   clarifying/exemplars, clear analysis + no-index, empty/server-empty,
   failure/request errors, file import/drop adapter errors, mount loading/load
   error/sidebar navigation; 95 UI tests total after merging ticket 10).
+
+## Draft: 3 Options + Voice/Fact checks (ticket 14)
+
+- **Pipeline checks + context redaction:** `pipeline/scripts/voice_check.py`
+  (Variation p10–p90 length with no inflation, greeting/sign-off used for the
+  language + recipient category, `avoid_phrases.txt`, signature-phrase overuse
+  beyond observed normal rate, 8-word copy rejection against a single exemplar,
+  language + Arabic script habits for digits/punctuation/honorifics/
+  code-switching, meaningful Option differences, verbatim appended signature,
+  unresolved placeholders), `pipeline/scripts/fact_check.py` (every number,
+  duration, date, and commitment traces to the Draft Request or accepted
+  Suggestions; untraced facts are returned in `issues` and replaced with
+  `[NUMBER_n]`/`[DATE_n]`/`[DURATION_n]`/`[COMMITMENT_n]` placeholders in the
+  sanitized Option; signature preserved), and `pipeline/scripts/redact_field.py`
+  (typed context redacted locally through the shared Stage 2 registry/audit).
+  See `pipeline/README.md` for exact rules and outputs.
+- **Workflow seam (`src-tauri/src/draft.rs`):** `generate_draft` validates the
+  Draft Request (type, language, recipient/relationship, context) before any
+  model call, redacts typed context by default (raw context + placeholder
+  mapping kept only in `data/private/drafts/<draft_id>.json` +
+  `data/private/maps/placeholder_map.json`; raw values never enter the prompt or
+  Safe Zone drafts when the toggle is off), and honors the per-field "send as
+  typed" toggle. It loads only the chosen language's Style Profile
+  (`profile/style_<lang>.md`), type file
+  (`profile/email_types/<type>_<lang>.md`), recipient notes
+  (`profile/recipients.md` filtered recipient fields as applicable), weights
+  excerpt, `profile/lessons.md`, avoid phrases, signature template, and the
+  known recipient's `profile/people.json` notes; it never reads the other
+  language's profile/type files. Exemplars come from `retrieve.py` with the
+  same language and type/recipient filters (fake embedder mode in tests; a
+  missing index/embedding model degrades gracefully to `no_index`/`unavailable`
+  with a note). The resolved Draft prompt (App default or Workspace override via
+  `prompts.rs`) is sent to the writer-only Composer (FakeComposer in tests) and
+  parsed into exactly 3 Options mapped to the top-3 Variations ordered by
+  category-weighted `weights.json` (including `recipientCategories`
+  overrides). Fewer than 3 Variations marks the extra Option(s) as
+  `extrapolation` and notes it; an unknown type proposes the closest available
+  type from the request context and notes the proposal. The App appends the
+  language's signature template verbatim (never generated; empty when no real
+  signature exists).
+- **Checks before display + fix loop:** both check scripts run on every Option
+  before the Draft is persisted/displayed. On failures the workflow sends a
+  Composer fix prompt with the issues + previous Options and re-checks up to 2
+  times; if issues remain it applies Fact Check's sanitized text (so no
+  untraced fact survives) and surfaces one unresolved line. Persistence writes
+  `drafts/<draft_id>.json` and `feedback/pending.json` with request, accepted
+  Suggestions (empty seam), Options, checks, exemplar ids, notes, and one-line
+  unresolved status; `get_draft_snapshot` re-opens the pending/latest Draft and
+  lists saved Drafts. Tauri commands `get_draft_snapshot` and `generate_draft`
+  in `lib.rs` are thin wrappers; `pipeline::verify_bundle`/`build.rs` also
+  require `scripts/voice_check.py`, `scripts/fact_check.py`, and
+  `scripts/redact_field.py`.
+- **Fact Check tracing with redacted context:** when auto-redact is on
+  (default), the prompt and saved Draft Request contain the redacted context
+  (for example `invoice <AMOUNT_1> due <DATE_1>`). Fact Check is deterministic
+  over that same redacted request text plus accepted Suggestions: placeholder
+  tokens are allowed and listed for Restore, while any literal number, date,
+  duration, or commitment must appear in the redacted request (or accepted
+  Suggestions). Local real values are never read by Fact Check; the Private
+  Zone mapping (`data/private/maps/placeholder_map.json` +
+  `data/private/drafts/<draft_id>.json`) remains available for Restore. When
+  "send as typed" is on, literal context is sent/saved and Fact Check traces
+  its literal facts instead.
+- **UI:** new `src/DraftScreen.tsx` (with `src/draftApi.ts`, `src/draft.css`)
+  adds the sidebar "Draft" entry via minimal additive edits to `src/App.tsx`
+  and `src/types.ts`: type/language/recipient/context form, per-field
+  "Send context as typed" toggle, Generate action with loading state, saved
+  Drafts list/open + pending Draft restore, Draft Request summary (context
+  mode, notes, unresolved line, replacement notes, exemplar ids), and three
+  Options side-by-side with variation label, extrapolation badge, description,
+  subject, body with highlighted placeholders, Voice/Fact Check badges, issue
+  details, and unresolved placeholder lists. `DraftScreen` accepts a
+  `renderSuggestions` prop (`DraftSuggestionSeam`: language, recipient, context,
+  acceptedSuggestions + setter) as the clean seam for ticket 15's suggestion
+  picker; no picker is built yet, and accepted Suggestions are sent/persisted
+  in the Draft Request when provided.
+- **Tests:** pipeline `test_voice_check.py` (10), `test_fact_check.py` (9),
+  `test_redact_field.py` (2) (159 pipeline tests total); Rust
+  `src-tauri/tests/draft_contract.rs` (9 workflow-seam tests through the real
+  embedded interpreter, FakeComposer, fake embedder, synthetic Safe Zone
+  profiles, and Private Zone sentinels: full English draft with category-
+  weighted Variation order, chosen-language-only prompt, no Private Zone leaks,
+  placeholder redaction + local mapping, persistence/reopen; send-as-typed
+  literal tracing; 2-round fix loop then one unresolved line + sanitized
+  placeholder; 1-round fix success; <3 Variations extrapolation + unknown type
+  closest proposal; graceful missing index + validation/missing-workspace
+  errors; Composer limit/invalid-output/missing-bundle/corrupt-draft states;
+  accepted-Suggestions seam; no-leak capture; 4 new unit tests; 20 unit + 109
+  contract total); Vitest `src/DraftScreen.test.tsx` (9 tests: empty/load,
+  generation/loading/3 Options/badges/highlighted placeholders/notes/saved
+  list, send-as-typed toggle, persisted Draft open/restore, failed checks/
+  unresolved line, validation/failure/request errors, load-error retry,
+  suggestions seam, sidebar navigation; 130 Vitest tests total). `npm run
+  build`, `cargo test`, and pipeline tests pass. A live desktop click-through
+  and live Composer generation were not performed in this session; the
+  workflow seam, embedded interpreter, and UI are covered by tests with
+  FakeComposer/fake embedder.
 
 ## Notes
 

@@ -38,6 +38,9 @@ pipeline/
 │   ├── suggest.py            # Stage 4: up to 5 suggestions with provenance and privacy rules
 
 │   ├── redact_incoming.py    # Stage 7: Private Zone inbox -> sanitize, injection-scan, redact, audit, wrapped preview
+│   ├── redact_field.py       # Stage 6: typed Draft Request context local redaction + audit
+│   ├── voice_check.py        # Stage 6: deterministic Voice Check for Draft Options
+│   ├── fact_check.py         # Stage 6: deterministic Fact Check + untraced-fact placeholders
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
 │   ├── vendor_python.py      # fetch/extract CPython 3.13.17 embeddable + enable site-packages
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
@@ -59,6 +62,9 @@ pipeline/
 │   ├── test_email_types.py        # Stage 4 email types/variations, thin <8, weights, avoid seeding, signatures, index tags
 │   ├── test_recipients.py         # Stage 4 recipient categories, confirm/rename, index tags, people notes, no-leak
 │   ├── test_answer_bank.py        # Stage 4 Answer Bank extraction/classes/facts/history/suggest/class editor/no-leak
+│   ├── test_voice_check.py        # Stage 6 Voice Check: length, greetings, avoid/signature phrases, 8-word copy, habits, option differences, placeholders
+│   ├── test_fact_check.py         # Stage 6 Fact Check: numbers/dates/durations/commitments tracing, placeholders, Arabic, suggestions seam
+│   ├── test_redact_field.py       # Stage 6 typed context redaction, Private Zone mapping, audit/no-leak
 
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
@@ -730,6 +736,72 @@ pipeline\vendor\python\python.exe pipeline\scripts\answer_bank.py `
   same-recipient rejection, cross-recipient LOW labeling/alias hiding,
   outdated flag, newest-first change notes, language filtering, k cap, and
   no-leak assertions on Safe Zone files and stdout/stderr.
+
+## Stage 6 Draft checks + typed context redaction (ticket 14)
+
+- **`scripts/redact_field.py --workspace <dir> --input-file <private json>`** reads
+  `{"text": "<typed context>"}` from a Private Zone file, strips invisible/bidi
+  characters, redacts with the shared Stage 2 redactor registry (reusing
+  `data/private/maps/placeholder_map.json`, writing unknown-name candidates to
+  `data/private/review/draft_candidates.txt`), audits residual private values
+  (non-zero hits return `audit_hits` without returning the redacted text), and
+  prints only the redacted text, placeholder tokens, aggregate counts, and
+  private paths. Raw context is never printed or placed in the Safe Zone.
+- **`scripts/voice_check.py --workspace <dir> --input <payload.json>`** is the
+  deterministic Voice Check over the payload's language, type,
+  recipientCategory/alias, top-3 Variations, Options, and retrieved Exemplars.
+  It reads only Safe Zone files (`data/safe/emails_redacted.jsonl`,
+  `data/safe/stats/stats.json`, `profile/avoid_phrases.txt`,
+  `profile/signature_<lang>.txt`, `profile/people.json`,
+  `profile/recipients_state.json`) and returns per-Option issues, unresolved
+  placeholders, and pairwise difference data. Checks: word count of the
+  stripped body inside the assigned Variation's p10–p90 range (extrapolations
+  skip length), greeting/sign-off among the shapes the user uses for that
+  language + recipient category (category-scoped mail preferred, falling back to
+  language-wide records/stats, plus people notes), none of
+  `avoid_phrases.txt`, no overuse of recurring 3-word signature phrases beyond
+  the observed per-email rate (`ceil(total/emails)`, minimum 1), rejection of
+  any 8-word token run shared with a single Exemplar, language detection and
+  script habits (Arabic digit system, Arabic/ASCII comma/question punctuation,
+  honorific presence/observed tokens, code-switching English-term level), three
+  Options differing meaningfully (Jaccard token-set similarity < 0.80), the
+  signature template appended verbatim and never generated when no template
+  exists, and unresolved placeholder listing (`<PERSON_1>`, `[DATE_1]`, ...).
+- **`scripts/fact_check.py --workspace <dir> --input <payload.json>`** checks
+  every number, duration, date, and commitment in each Option against the Draft
+  Request text and `acceptedSuggestions` (empty seam for ticket 15). It
+  normalizes Arabic-Indic/Persian digits, thousands commas, English/Arabic
+  month dates and numeric dates, relative dates/deadlines, English/Arabic
+  durations (including duals such as `أسبوعين` = 2 weeks), and checks commitment
+  clauses (`I will…`, `we'll…`, `will send…`, `سأ…`, `سوف…`) by requiring their
+  content words (light-stemmed, stopwords removed, nested facts masked) to
+  appear in the request or accepted suggestions. Untraced facts are replaced in
+  `sanitizedSubject`/`sanitizedBody` with typed placeholders `[NUMBER_n]`,
+  `[DATE_n]`, `[DURATION_n]`, `[COMMITMENT_n]` and returned in `issues` /
+  `unresolvedPlaceholders`; the appended signature template is preserved
+  verbatim. Existing placeholders (including ones traced from the request) are
+  listed but do not fail the check.
+- **Redacted request facts tracing:** with auto-redact on (default), the typed
+  context is redacted locally before the prompt and before saving; the saved
+  Draft Request and `feedback/pending.json` hold only the redacted context and
+  placeholder tokens, while raw context + placeholder-to-real mapping stay in
+  the Private Zone (`data/private/maps/placeholder_map.json` and
+  `data/private/drafts/<draft_id>.json`). Fact Check receives only the redacted
+  request context (plus accepted suggestions once ticket 15 provides them):
+  Option placeholders such as `<AMOUNT_1>`/`<DATE_1>` are allowed placeholders
+  listed for Restore, while literal numbers/dates/durations/commitments must
+  match the redacted request text or an accepted suggestion. Fact Check never
+  reads Private Zone files. With the per-field "send as typed" toggle on, the
+  literal context is sent and saved, and Fact Check traces its literal facts.
+- **Tests:** `tests/test_voice_check.py` (10), `tests/test_fact_check.py` (9),
+  and `tests/test_redact_field.py` (2) use synthetic fixtures only and cover
+  length inflation, category-specific greetings/sign-offs, avoid phrases,
+  signature-phrase overuse, 8-word copy vs 7-word overlap, near-identical
+  Option rejection, English/Arabic language + Arabic script habits, signatures
+  never generated, placeholders, fact tracing/placeholders for
+  numbers/dates/durations/commitments, accepted-suggestion sources,
+  extrapolation length skip, stable Private Zone mapping, and safe error
+  output (159 pipeline tests total).
 
 ## No-leak contract
 
