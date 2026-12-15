@@ -4,6 +4,7 @@ pub mod compat_artifacts;
 pub mod composer;
 pub mod credential_store;
 pub mod draft;
+pub mod draft_suggestions;
 pub mod email_types;
 pub mod free_model;
 pub mod index;
@@ -1357,6 +1358,75 @@ async fn save_restore(
     }
 }
 
+/// Thin Tauri adapter: Stage 6 suggestion picker preview. Redacts the typed
+/// context locally, runs suggest.py + history.py over the Safe Zone Answer
+/// Bank, and returns at most 5 undetermined-only Suggestions plus the
+/// "Previous with this recipient" line.
+#[tauri::command]
+async fn preview_draft_suggestions(
+    app: tauri::AppHandle,
+    language: String,
+    recipient: String,
+    context: String,
+) -> draft_suggestions::DraftSuggestionsOutcome {
+    let workspace = match draft_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return draft_suggestions::failure_with_message(
+                draft_suggestions::DraftSuggestionErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        draft_suggestions::get_draft_suggestions(
+            &paths,
+            &workspace,
+            &language,
+            &recipient,
+            &context,
+            &now,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => draft_suggestions::unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: apply selected/custom suggestion answers. Custom text
+/// is redacted and classified locally (LOW Safe Zone, MASKED real only in
+/// Private Zone facts, NEVER STORE dropped); normalized answers are persisted
+/// in feedback/pending.json for the Draft Request.
+#[tauri::command]
+async fn apply_draft_suggestion_answers(
+    app: tauri::AppHandle,
+    input: draft_suggestions::SuggestionAnswersInput,
+) -> draft_suggestions::SuggestionAnswersOutcome {
+    let workspace = match draft_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return draft_suggestions::answers_failure_with_message(
+                draft_suggestions::DraftSuggestionErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        draft_suggestions::apply_suggestion_answers(&paths, &workspace, &input, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => draft_suggestions::unexpected_answers_failure(),
+    }
+}
+
 /// Thin Tauri adapter: load the last saved redacted reply intake state.
 #[tauri::command]
 fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
@@ -1459,6 +1529,8 @@ pub fn run() {
             preview_restore,
             copy_restore,
             save_restore,
+            preview_draft_suggestions,
+            apply_draft_suggestion_answers,
             get_reply_intake,
             submit_reply
         ])

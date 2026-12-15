@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 16, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -66,10 +66,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (136 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Draft, Restore dialog, Analyze, Recipients, Email types, Answer bank)
+npm test                    # frontend Vitest UI tests (141 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (23 unit + 113 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 6 Draft + checks, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
+cargo test                  # headless core/workflow-contract tests (23 unit + 116 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, and Answer Bank/history/suggestions/class editor)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -992,9 +992,63 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   (6 tests: Draft entry point/candidates/provenance/manual-fill and main-view isolation, selection ->
   local preview and Option switching, placeholder-intact copy and copy busy/success/failure/request errors,
   Save success/failure/request errors, snapshot load/failure/retry/problem/notes/empty placeholders, and
-  preview failure/Escape close; 136 Vitest tests total). The real `WindowsClipboard` Win32 implementation
+  preview failure/Escape close; 141 Vitest tests total). The real `WindowsClipboard` Win32 implementation
   was exercised once manually (clipboard read-back) in addition to the fake-adapter contract tests. A live
   desktop click-through of the dialog was not performed in this session.
+
+## Suggestions picker + history line (ticket 15)
+
+- **Pipeline rules:** `suggest.py --request <redacted context>` now applies the
+  undetermined-only rule (facts already in the request suppress the matching
+  suggestion/values, including duration/date/amount/quantity/contact kinds and
+  LOW value wording). New `pipeline/scripts/suggestion_answers.py` redacts and
+  classifies custom answers through the shared local redactor: LOW keeps only
+  redacted Safe Zone text; MASKED keeps placeholders in the Safe Zone while
+  real values go only to `data/private/facts.json`
+  `customSuggestions[<entryId>][<recipient_alias>][<placeholder>]` (plus the
+  private placeholder map); NEVER STORE material (IBAN, card, long IDs,
+  passwords/tokens) is rejected before redaction and never persisted or
+  echoed; accepted answers return safe `learningEvent` seams for ticket 20
+  (no Answer Bank mutation yet).
+- **Workflow seam (`src-tauri/src/draft_suggestions.rs`):**
+  `get_draft_suggestions` redacts the typed context locally via
+  `redact_field.py`, runs `suggest.py --request` + `history.py`, returns at most
+  5 Suggestions with provenance plus the one-line `Previous with this
+  recipient: ...` line when it exists (missing Answer Bank -> empty + note).
+  `apply_suggestion_answers` validates selected Suggestions (MASKED must be a
+  placeholder-only same-recipient answer), classifies custom answers,
+  persists normalized accepted/custom values in `feedback/pending.json`
+  (`mode: "suggestions"`), and returns the accepted list plus rejected
+  never-store notes/events. Thin Tauri commands
+  `preview_draft_suggestions` / `apply_draft_suggestion_answers` wrap these;
+  `verify_bundle`/`build.rs` require `scripts/suggestion_answers.py`.
+- **Draft flow:** accepted/custom values are passed in
+  `DraftRequestInput.acceptedSuggestions`; the Draft prompt lists them with the
+  explicit instruction to use every accepted value in all 3 Options, Fact Check
+  recognizes them as sources, and generated Options/pending.json hold only
+  Safe Zone values (MASKED placeholders; real values stay in Private Zone
+  facts). A clean `SuggestionLearningEvent` list is returned for ticket 20.
+- **UI:** new `src/SuggestionPicker.tsx` (+ `suggestionPickerModel.ts`,
+  `suggestionApi.ts`, `suggestionPicker.css`) is wired into `DraftScreen` via
+  its `renderSuggestions` seam in `App.tsx`: Find suggestions (disabled until
+  recipient/context exist), history line, at most 3 topic question groups and
+  5 value options with value label + provenance description (LOW counts,
+  MASKED placeholder-only note, same recipient/from other recipients, may be
+  outdated, change note), radios for scalar topics and multi-select checkboxes
+  for policy/reason/commitment/availability/payment-term topics, always-present
+  custom answer input per group, Apply answers with loading/applied/
+  never-store-rejected/error states.
+- **Tests:** pipeline 164 tests (5 new `test_suggestion_picker.py`), Rust 23
+  unit + 116 contract tests (3 new `suggestion_picker_contract.rs` using temp
+  Workspaces, real embedded interpreter, FakeComposer, and Private Zone
+  sentinels asserting accepted/custom values in prompts and all 3 Options,
+  pending.json contents, and MASKED/NEVER STORE real values never in prompts/
+  Safe Zone; plus ticket 16 Restore tests), Vitest 141 tests (5 new
+  `SuggestionPicker.test.tsx` covering groups/caps, multi-select, custom
+  answer, history line, apply and Draft generation, error states, and App
+  wiring), `npm run build`, `cargo test`, and pipeline tests pass. A live
+  desktop click-through was not performed in this session; the workflow seam,
+  embedded interpreter, and UI are covered by tests.
 
 ## Notes
 
