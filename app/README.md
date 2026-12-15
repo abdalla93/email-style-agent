@@ -1,6 +1,6 @@
 # Email Style Agent — App (Tauri 2 + React/TS + Rust)
 
-Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
+Tickets 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 17: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
@@ -55,10 +55,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (95 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze)
+npm test                    # frontend Vitest UI tests (104 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Analyze, Recipients)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (16 unit + 90 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, and Stage 4 stats/Style Profiles)
+cargo test                  # headless core/workflow-contract tests (16 unit + 92 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Stage 4 stats/Style Profiles, and Recipient Categories/people notes)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -621,6 +621,39 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   pass. A live desktop click-through and live Composer Style Profile generation were not
   performed in this session; the workflow seam, embedded interpreter, and UI are covered by
   tests with FakeComposer.
+
+## Recipient categories + people notes (ticket 11)
+
+- **Workflow seam (`src-tauri/src/recipients.rs`):**
+  `get_recipients_snapshot` reads Safe Zone profile files only
+  (`profile/recipients_state.json`, `profile/recipients.md`,
+  `profile/people.json`) and joins per-alias people notes; `run_recipients_inference`
+  runs `recipients.py --action infer` then `people.py` through the embedded
+  interpreter; `confirm_recipient_category`, `rename_recipient_category`, and
+  `assign_recipient_category` wrap the persistent state actions (rename updates
+  `recipients.md` and Safe Zone index tags, and rebuilds re-apply the canonical
+  category map). Thin Tauri commands in `lib.rs` are thin wrappers; the pipeline
+  bundle check now also requires `scripts/recipients.py`,
+  `scripts/people.py`, and `scripts/recipient_common.py`.
+- **UI:** new `src/RecipientsScreen.tsx` (with `src/recipientsApi.ts`,
+  `src/recipients.css`) adds the sidebar "Recipients" entry via minimal additive
+  edits to `src/App.tsx` and `src/types.ts`: infer/refresh action, empty state,
+  category cards with evidence/confidence/status plus Confirm and Rename
+  controls, recipient alias rows with category selector and people notes
+  (language, register, greeting/sign-off patterns), Markdown preview, loading/
+  request-error/failure states, and problem banner. Reserved `unknown` category
+  is not renameable; names/addresses never appear in the snapshot.
+- **Tests:** pipeline `test_recipients.py` (7 tests; 114 total), Rust
+  `src-tauri/tests/recipients_contract.rs` (2 workflow-seam tests: end-to-end
+  inference/rename/confirm/assign/people/index persistence across rebuilds with
+  private sentinel no-leak checks; error states, corrupt state, and empty
+  snapshot), Vitest `src/RecipientsScreen.test.tsx` (9 tests: list/evidence/
+  notes, confirm, rename, alias selector, empty+infer, failure/request/busy,
+  load error retry, problem banner, sidebar navigation; 104 Vitest tests
+  total). `npm run build`, `cargo test` (16 unit + 92 contract), and pipeline
+  tests (114) pass. A live desktop click-through was not
+  performed in this session; the workflow seam, embedded interpreter, and UI
+  are covered by tests.
 
 ## Reply intake and analysis (ticket 17)
 

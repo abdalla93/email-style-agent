@@ -8,6 +8,7 @@ import MailSources from "./MailSources";
 import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
+import RecipientsScreen from "./RecipientsScreen";
 import RedactionReview from "./RedactionReview";
 import ReplyScreen from "./ReplyScreen";
 import { useProviderProfiles } from "./useProviderProfiles";
@@ -158,7 +159,15 @@ function App() {
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
   const [section, setSection] = useState<
-    "settings" | "sources" | "pilot" | "review" | "index" | "analysis" | "reply" | "diagnostics"
+    | "settings"
+    | "sources"
+    | "pilot"
+    | "review"
+    | "index"
+    | "analysis"
+    | "recipients"
+    | "reply"
+    | "diagnostics"
   >("settings");
 
   useEffect(() => {
@@ -307,6 +316,18 @@ function App() {
               <button
                 type="button"
                 className={`nav-item nav-button${
+                  section === "recipients" ? " nav-item-current" : ""
+                }`}
+                aria-current={section === "recipients" ? "page" : undefined}
+                onClick={() => setSection("recipients")}
+              >
+                Recipients
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className={`nav-item nav-button${
                   section === "reply" ? " nav-item-current" : ""
                 }`}
                 aria-current={section === "reply" ? "page" : undefined}
@@ -410,6 +431,17 @@ function App() {
               <div className="sources-empty-copy">
                 <h2>Analyze</h2>
                 <p>Finish Workspace setup before running analysis.</p>
+              </div>
+            </section>
+          )
+        ) : section === "recipients" ? (
+          workspace?.setupComplete ? (
+            <RecipientsScreen />
+          ) : (
+            <section className="card sources-empty" data-testid="recipients-workspace-required">
+              <div className="sources-empty-copy">
+                <h2>Recipients</h2>
+                <p>Finish Workspace setup before working with recipient categories.</p>
               </div>
             </section>
           )

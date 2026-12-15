@@ -27,6 +27,9 @@ pipeline/
 │   ├── build_index.py        # Stage 3: Safe Zone -> data/safe/index.sqlite (FTS5 + embeddings)
 │   ├── retrieve.py           # Stage 3: hybrid retrieval, filters, RRF, cap, budget, <untrusted_email>
 │   ├── stats.py              # Stage 4: deterministic aggregates, Arabic script habits, thin flags, stratified samples
+│   ├── recipient_common.py   # Stage 4: shared category inference/domain-type/style/pattern helpers
+│   ├── recipients.py         # Stage 4: recipient category inference, state, recipients.md, index tags
+│   ├── people.py             # Stage 4: per-Recipient-Alias people notes (local identity resolution only)
 
 │   ├── redact_incoming.py    # Stage 7: Private Zone inbox -> sanitize, injection-scan, redact, audit, wrapped preview
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
@@ -47,6 +50,7 @@ pipeline/
 │   ├── test_full_run.py           # full run/holdout determinism/name-add re-run/no-leak tests
 │   ├── test_hybrid_index.py       # Arabic normalization, RRF math, filters, cap, budget, wrapping, fake embedder
 │   ├── test_stats.py              # Stage 4 aggregates, Arabic habits, thin noise, seeded stratified sampling
+│   ├── test_recipients.py         # Stage 4 recipient categories, confirm/rename, index tags, people notes, no-leak
 
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
@@ -421,6 +425,63 @@ pipeline\vendor\python\python.exe pipeline\scripts\stats.py `
   thin thresholds at 39/40/149/150, seeded stratified sampling determinism/coverage/
   language separation/quick provisional mode, aggregate-only/no-private-leak checks, and
   safe error output.
+
+## Stage 4 recipient categories + people notes (ticket 11)
+
+`scripts/recipients.py` infers Recipient Categories per Recipient Alias from email
+counts, aggregate tone cues (greeting/sign-off formality, length, honorifics,
+exclamation/emoji, reply/CC rates, vendor/client wording), and a coarse domain
+TYPE derived locally from `data/private/maps/identity_sources.json` +
+`profile/setup_state.json` addresses (`internal`, `free`, `corporate`,
+`government`, `education`, `nonprofit`, `unknown`). Display names, local-part
+semantics, addresses, and concrete domains are never read for inference and
+never written to any artifact; every artifact contains aliases, categories,
+aggregate evidence, and generic style-shift lines only.
+
+```powershell
+pipeline\vendor\python\python.exe pipeline\scripts\recipients.py --workspace <Workspace> --action infer --now 2026-12-15T00:00:00Z
+pipeline\vendor\python\python.exe pipeline\scripts\recipients.py --workspace <Workspace> --action confirm --category manager
+pipeline\vendor\python\python.exe pipeline\scripts\recipients.py --workspace <Workspace> --action rename --from manager --to boss
+pipeline\vendor\python\python.exe pipeline\scripts\recipients.py --workspace <Workspace> --action assign --alias rcpt_x --category client
+pipeline\vendor\python\python.exe pipeline\scripts\people.py --workspace <Workspace> --now 2026-12-15T00:00:00Z
+```
+
+- **Inference:** standard categories `manager, colleague, client, vendor,
+  friend, official` plus `unknown`. Fewer than 3 emails is always `unknown` /
+  `status: thin`, unknown domain type under 5 emails is `unknown` / `thin`, and
+  conflicting formality cues (internal/domainless/corporate around the
+  ambiguous band) are `unknown` / `status: unknown` rather than guesses.
+  Confidence is `high`/`medium`/`low` from history size and signal clarity.
+  Evidence lines are generic aggregates, never names, addresses, domains, or
+  raw email text.
+- **Canonical state:** `profile/recipients_state.json` stores `categoryMap`
+  (base category renames), per-alias `inferredCategory`, effective `category`,
+  `source` (`inferred`/`confirmed`/`user`), `confirmed`, `confidence`, `status`,
+  `domainType`, aggregate `style`, evidence, plus aggregated `categories`.
+  Re-inference preserves category renames, confirmations, and user alias
+  assignments. Confirm/rename/assign write state + regenerate
+  `profile/recipients.md` (category-by-category style-shift Markdown compared
+  to overall aggregates).
+- **Index tagging:** confirm/rename/assign and inference update
+  `recipient_category` in an existing `data/safe/index.sqlite` in place, and
+  `build_index.py` re-applies the canonical alias→category map from
+  `profile/recipients_state.json` on every rebuild so tags survive rebuilds.
+  `retrieve.py --recipient <alias|category>` therefore filters on categories.
+- **People notes:** `scripts/people.py` resolves contact identities locally
+  from the Private Zone address/name maps inside the process only, scrubs any
+  local name/address value from greeting/sign-off patterns, and writes
+  `profile/people.json` keyed by Recipient Alias with dominant language,
+  register (`formal`/`semi-formal`/`casual`), usual greeting pattern, usual
+  sign-off pattern, thin status, and generic notes. No names or addresses are
+  stored or printed. Missing/empty history returns `status: ok`, `noData: true`,
+  `count: 0`, and an empty `people` map.
+- **Tests:** `tests/test_recipients.py` adds 7 synthetic tests (114 pipeline
+  tests total) covering category inference across internal/free/corporate/
+  government/unknown domains and Arabic/English tone cues, display-name
+  independence, thin/unknown handling, rename/confirm/assign persistence,
+  `recipients.md` regeneration, index tag updates and rebuild survival, people
+  notes + local resolution + scrubbing, no-data/error states, and sentinel
+  no-leak checks.
 
 ## Stage 7 reply intake redaction (ticket 17)
 

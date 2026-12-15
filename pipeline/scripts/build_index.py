@@ -52,6 +52,7 @@ INDEX_REL = "data/safe/index.sqlite"
 META_REL = "data/safe/stats/index_meta.json"
 LEARNING_REL = "data/safe/emails_redacted.jsonl"
 HOLDOUT_REL = "data/safe/holdout_redacted.jsonl"
+RECIPIENTS_STATE_REL = "profile/recipients_state.json"
 SCHEMA_VERSION = 1
 EMBED_BATCH_SIZE = 16
 
@@ -145,8 +146,39 @@ def _load_safe_rows(workspace: Path) -> tuple[list[tuple[dict[str, Any], int]], 
     return rows, skipped
 
 
+def _load_category_map(workspace: Path) -> dict[str, str]:
+    """Read the canonical Recipient Category map from profile/recipients_state.json.
+
+    The profile state is Safe Zone data (aliases + categories only). A missing
+    or unreadable state file simply yields an empty map so rebuilds preserve any
+    explicit recipient_category already on the redacted records.
+    """
+    path = workspace / RECIPIENTS_STATE_REL
+    if not path.is_file():
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(state, dict):
+        return {}
+    aliases = state.get("aliases")
+    if not isinstance(aliases, dict):
+        return {}
+    mapping: dict[str, str] = {}
+    for alias, entry in aliases.items():
+        if not isinstance(alias, str) or not isinstance(entry, dict):
+            continue
+        category = entry.get("category")
+        if isinstance(category, str) and category.strip():
+            mapping[alias] = category.strip()
+    return mapping
+
+
 def _normalize_record(
-    record: dict[str, Any], is_holdout: int
+    record: dict[str, Any],
+    is_holdout: int,
+    category_map: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     lang = str(
         record.get("language") or record.get("lang") or "unknown"
@@ -156,6 +188,8 @@ def _normalize_record(
     )
     recipient_category = _optional_text(record.get("recipient_category"))
     recipient_alias = _optional_text(record.get("recipient_alias"))
+    if category_map and recipient_alias and recipient_alias in category_map:
+        recipient_category = category_map[recipient_alias]
     tone = _optional_text(record.get("tone"))
     date = _optional_text(record.get("date"))
     source = _optional_text(record.get("source")) or "email"
@@ -283,7 +317,11 @@ def build_index(
     now_dt = common_lib.parse_timestamp(now) or datetime.now(timezone.utc)
     built_at = now_dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    rows = [_normalize_record(record, holdout) for record, holdout in raw_rows]
+    category_map = _load_category_map(workspace)
+    rows = [
+        _normalize_record(record, holdout, category_map)
+        for record, holdout in raw_rows
+    ]
     learning_count = sum(1 for row in rows if row["is_holdout"] == 0)
     holdout_count = sum(1 for row in rows if row["is_holdout"] == 1)
 

@@ -142,6 +142,9 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "build_index.py",
         "retrieve.py",
         "stats.py",
+        "recipients.py",
+        "people.py",
+        "recipient_common.py",
         "redact_incoming.py",
         "embedding_smoke.py",
     ] {

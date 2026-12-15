@@ -216,6 +216,9 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
         "scripts/build_index.py",
         "scripts/retrieve.py",
         "scripts/stats.py",
+        "scripts/recipients.py",
+        "scripts/people.py",
+        "scripts/recipient_common.py",
         "scripts/redact_incoming.py",
         "scripts/embedding_smoke.py",
     ] {

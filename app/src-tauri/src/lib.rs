@@ -9,6 +9,7 @@ pub mod pilot;
 pub mod pipeline;
 pub mod prompts;
 pub mod provider_profiles;
+pub mod recipients;
 pub mod reply;
 pub mod review;
 pub mod sources;
@@ -835,6 +836,143 @@ async fn run_analysis(
     }
 }
 
+fn recipients_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let env = setup_environment(app)?;
+    let snapshot = workspace::load_setup_snapshot(&env);
+    if !snapshot.setup_complete {
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Complete Workspace setup before working with recipient categories.".to_string()
+        }));
+    }
+    let Some(path) = snapshot.workspace_path else {
+        return Err("Choose a Workspace before working with recipient categories.".to_string());
+    };
+    let workspace = std::path::PathBuf::from(&path);
+    if !workspace.is_dir() {
+        return Err(
+            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+        );
+    }
+    Ok(workspace)
+}
+
+/// Thin Tauri adapter: Recipients screen snapshot (categories, aliases,
+/// evidence, people notes, Markdown). Reads Safe Zone profile files only.
+#[tauri::command]
+fn get_recipients_snapshot(app: tauri::AppHandle) -> Result<recipients::RecipientsSnapshot, String> {
+    let workspace = recipients_workspace_from_app(&app)?;
+    Ok(recipients::get_recipients_snapshot(&workspace))
+}
+
+/// Thin Tauri adapter: infer Recipient Categories + write recipients.md +
+/// tag the index + generate per-Recipient-Alias people notes.
+#[tauri::command]
+async fn run_recipients_inference(app: tauri::AppHandle) -> recipients::RecipientsOutcome {
+    let workspace = match recipients_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return recipients::failure_with_message(
+                recipients::RecipientsErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        recipients::run_recipients_inference(&paths, &workspace, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => recipients::failure(recipients::RecipientsErrorCode::InvocationFailed),
+    }
+}
+
+/// Thin Tauri adapter: confirm an inferred Recipient Category.
+#[tauri::command]
+async fn confirm_recipient_category(
+    app: tauri::AppHandle,
+    category: String,
+) -> recipients::RecipientsOutcome {
+    let workspace = match recipients_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return recipients::failure_with_message(
+                recipients::RecipientsErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        recipients::confirm_recipient_category(&paths, &workspace, &category, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => recipients::failure(recipients::RecipientsErrorCode::InvocationFailed),
+    }
+}
+
+/// Thin Tauri adapter: rename a Recipient Category (updates state, recipients.md,
+/// and index tags persistently).
+#[tauri::command]
+async fn rename_recipient_category(
+    app: tauri::AppHandle,
+    from: String,
+    to: String,
+) -> recipients::RecipientsOutcome {
+    let workspace = match recipients_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return recipients::failure_with_message(
+                recipients::RecipientsErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        recipients::rename_recipient_category(&paths, &workspace, &from, &to, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => recipients::failure(recipients::RecipientsErrorCode::InvocationFailed),
+    }
+}
+
+/// Thin Tauri adapter: assign one Recipient Alias to a category.
+#[tauri::command]
+async fn assign_recipient_category(
+    app: tauri::AppHandle,
+    alias: String,
+    category: String,
+) -> recipients::RecipientsOutcome {
+    let workspace = match recipients_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return recipients::failure_with_message(
+                recipients::RecipientsErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        recipients::assign_recipient_alias_category(&paths, &workspace, &alias, &category, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => recipients::failure(recipients::RecipientsErrorCode::InvocationFailed),
+    }
+}
+
 /// Thin Tauri adapter: load the last saved redacted reply intake state.
 #[tauri::command]
 fn get_reply_intake(app: tauri::AppHandle) -> reply::ReplyOutcome {
@@ -920,6 +1058,11 @@ pub fn run() {
             retrieve_index,
             get_analysis_snapshot,
             run_analysis,
+            get_recipients_snapshot,
+            run_recipients_inference,
+            confirm_recipient_category,
+            rename_recipient_category,
+            assign_recipient_category,
             get_reply_intake,
             submit_reply
         ])
