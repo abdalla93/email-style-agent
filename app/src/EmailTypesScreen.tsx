@@ -10,6 +10,7 @@ import type {
   SignatureView,
   WeightEntryView,
 } from "./types";
+import ProviderSwitchButton from "./ProviderSwitchButton";
 import "./emailTypes.css";
 
 function errorMessage(error: unknown): string {
@@ -352,9 +353,32 @@ export default function EmailTypesScreen({ api = tauriEmailTypesApi }: EmailType
               </div>
             </div>
             <p className="failure-message">{outcome.message}</p>
-            <div className="hint-box" data-testid="email-types-error-hint">
-              <p className="field-label">What to do next</p>
+            <div
+              className={`hint-box${
+                outcome.canSwitchToFallback || outcome.canSwitchToFree
+                  ? " hint-box-fallback"
+                  : ""
+              }`}
+              data-testid="email-types-error-hint"
+            >
+              <p className="field-label">
+                {outcome.canSwitchToFallback || outcome.canSwitchToFree
+                  ? "Switch profile"
+                  : "What to do next"}
+              </p>
               <p>{outcome.hint}</p>
+              {outcome.canSwitchToFallback ? (
+                <ProviderSwitchButton
+                  target="nvidia-nim"
+                  onSwitched={() => setOutcome(null)}
+                />
+              ) : null}
+              {outcome.canSwitchToFree ? (
+                <ProviderSwitchButton
+                  target="opencode-free"
+                  onSwitched={() => setOutcome(null)}
+                />
+              ) : null}
             </div>
           </section>
         ) : null}

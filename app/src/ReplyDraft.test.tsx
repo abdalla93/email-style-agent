@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { invoke } from "@tauri-apps/api/core";
 import ReplyScreen from "./ReplyScreen";
 import type { ReplyApi } from "./replyApi";
 import type { RestoreApi } from "./restoreApi";
@@ -413,8 +414,13 @@ function makeApi(overrides: Partial<ReplyApi> = {}): ReplyApi {
   };
 }
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+const invokeMock = vi.mocked(invoke);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  invokeMock.mockReset();
 });
 
 describe("Reply drafting + coverage UI", () => {
@@ -802,6 +808,46 @@ describe("Reply drafting + coverage UI", () => {
     expect(await screen.findByTestId("reply-suggestions-request-error")).toHaveTextContent(
       "preview boom",
     );
+  });
+
+  it("offers one-click switch to the NVIDIA NIM fallback on reply-draft free limit and retries on NIM", async () => {
+    const draft = makeReplyDraft();
+    const generateReplyDraft = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "failure",
+        code: "composer_limit",
+        title: "Free usage limit reached",
+        message: "OpenCode's free model usage limit was reached while drafting reply Options.",
+        hint: "Switch to the NVIDIA NIM fallback profile with one click.",
+        canSwitchToFallback: true,
+      } satisfies ReplyDraftOutcome)
+      .mockResolvedValueOnce({
+        status: "generated",
+        draft,
+        snapshot: makeSnapshot([draft], draft.id),
+      } satisfies ReplyDraftOutcome);
+    invokeMock.mockResolvedValueOnce({
+      profiles: [],
+      activeProfileId: "nvidia-nim",
+      nimKeySaved: true,
+    });
+    const api = makeApi({ generateReplyDraft });
+    const user = userEvent.setup();
+    render(<ReplyScreen api={api} />);
+    await screen.findByTestId("reply-draft-button");
+    await user.click(screen.getByTestId("reply-draft-button"));
+    await screen.findByTestId("reply-draft-error");
+    await user.click(screen.getByRole("button", { name: "Switch to NVIDIA NIM fallback" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("set_active_profile", {
+        profileId: "nvidia-nim",
+      }),
+    );
+    expect(screen.queryByTestId("reply-draft-error")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("reply-draft-button"));
+    expect(await screen.findByTestId("reply-draft-detail")).toBeInTheDocument();
+    expect(generateReplyDraft).toHaveBeenCalledTimes(2);
   });
 
   it("shows saved reply Draft load error with retry", async () => {

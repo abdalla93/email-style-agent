@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import email.parser
 import email.policy
+import email.utils
 import json
 import re
 import sys
@@ -34,6 +35,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from safe_print import run_safely, safe_print  # noqa: E402
 import injection_scan  # noqa: E402
 import parse as parse_lib  # noqa: E402
+import recipient_common  # noqa: E402
 import redact as redact_lib  # noqa: E402
 import redact_audit  # noqa: E402
 
@@ -57,6 +59,7 @@ _EML_HEADER_START_RE = re.compile(
     re.IGNORECASE,
 )
 _PLACEHOLDER_TOKEN_RE = re.compile(r"<([A-Z][A-Z0-9_]*?)(?:_\d+)?>")
+_FROM_HEADER_RE = re.compile(r"^(?:From|\u0645\u0646)\s*:\s*(.+)$", re.IGNORECASE | re.MULTILINE)
 
 
 def _looks_like_eml(raw_bytes: bytes) -> bool:
@@ -89,6 +92,47 @@ def _extract_eml_text(raw_bytes: bytes) -> str | None:
     if subject:
         return f"Subject: {subject}\n\n{body}"
     return body
+
+
+def _address_from_value(value: str) -> str | None:
+    try:
+        pairs = email.utils.getaddresses([value])
+    except Exception:
+        pairs = []
+    for _display, address in pairs:
+        normalized = (address or "").strip().lower()
+        if "@" in normalized and not any(ch.isspace() for ch in normalized):
+            return normalized
+    return None
+
+
+def _extract_sender_address(raw_bytes: bytes, sanitized: str) -> str | None:
+    """Return the incoming sender address locally (never logged or printed)."""
+    if _looks_like_eml(raw_bytes):
+        try:
+            msg = email.parser.BytesParser(policy=email.policy.default).parsebytes(
+                raw_bytes
+            )
+            for header in ("From", "Sender"):
+                for value in msg.get_all(header) or []:
+                    found = _address_from_value(str(value))
+                    if found:
+                        return found
+        except Exception:
+            pass
+    header_block = sanitized[:8000]
+    for match in _FROM_HEADER_RE.finditer(header_block):
+        found = _address_from_value(match.group(1))
+        if found:
+            return found
+    return None
+
+
+def _sender_alias(raw_bytes: bytes, sanitized: str) -> str | None:
+    address = _extract_sender_address(raw_bytes, sanitized)
+    if not address:
+        return None
+    return recipient_common.recipient_alias_for(address)
 
 
 def sanitize_incoming(raw_bytes: bytes) -> str:
@@ -183,6 +227,7 @@ def _empty() -> dict[str, Any]:
         "injectionRules": [],
         "injectionWarning": None,
         "language": None,
+        "recipientAlias": None,
         "lengthWords": 0,
         "placeholders": {},
         "audit": {"hits": 0, "categories": {}},
@@ -209,6 +254,7 @@ def redact_incoming(workspace: Path, *, write: bool = True) -> dict[str, Any]:
     rules = injection_scan.scan_text(sanitized)
     warning = _injection_warning(rules)
     language = parse_lib.detect_language(sanitized)
+    recipient_alias = _sender_alias(raw_bytes, sanitized)
 
     existing_map: dict[str, Any] | None = None
     map_path = workspace / PLACEHOLDER_MAP_REL
@@ -246,6 +292,7 @@ def redact_incoming(workspace: Path, *, write: bool = True) -> dict[str, Any]:
         "injectionRules": rules,
         "injectionWarning": warning,
         "language": language,
+        "recipientAlias": recipient_alias,
         "lengthWords": parse_lib.count_words(redacted),
         "placeholders": _preview_placeholder_counts(redacted),
         "audit": {

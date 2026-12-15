@@ -15,7 +15,7 @@ import type {
 import "./review.css";
 
 type ReviewFailure = Extract<ReviewOutcome, { status: "failure" }>;
-type ApproveFailure = Extract<CheckpointOutcome, { status: "failure" }>;
+type CheckpointFailure = Extract<CheckpointOutcome, { status: "failure" }>;
 
 function errorMessage(error: unknown): string {
   if (typeof error === "string") {
@@ -76,9 +76,9 @@ export default function RedactionReview({
   const [requestError, setRequestError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"add" | "rerun" | null>(null);
   const [actionFailure, setActionFailure] = useState<ReviewFailure | null>(null);
-  const [approving, setApproving] = useState(false);
-  const [approveFailure, setApproveFailure] = useState<ApproveFailure | null>(null);
-  const [gateTests, setGateTests] = useState<PipelineTestReport | null>(null);
+  const [passingCheckpoint, setPassingCheckpoint] = useState(false);
+  const [checkpointFailure, setCheckpointFailure] = useState<CheckpointFailure | null>(null);
+  const [checkpointTests, setCheckpointTests] = useState<PipelineTestReport | null>(null);
   const [diagnosticsRunning, setDiagnosticsRunning] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
 
@@ -95,7 +95,7 @@ export default function RedactionReview({
         }
         if (outcome.status === "ready") {
           setSnapshot(outcome.snapshot);
-          setGateTests(outcome.snapshot.tests ?? null);
+          setCheckpointTests(outcome.snapshot.tests ?? null);
         } else {
           setLoadFailure(outcome);
         }
@@ -119,7 +119,7 @@ export default function RedactionReview({
 
   function applySnapshot(next: ReviewSnapshot) {
     setSnapshot(next);
-    setGateTests((current) => next.tests ?? current);
+    setCheckpointTests((current) => next.tests ?? current);
   }
 
   async function handleAddName(name: string) {
@@ -164,27 +164,27 @@ export default function RedactionReview({
     try {
       const outcome = await diagnosticsApi.runDiagnostics();
       if (outcome.status === "ran") {
-        setGateTests(outcome.tests);
+        setCheckpointTests(outcome.tests);
       } else {
-        setGateTests(null);
+        setCheckpointTests(null);
         setDiagnosticsError(`${outcome.title}: ${outcome.message}`);
       }
     } catch (error: unknown) {
-      setGateTests(null);
+      setCheckpointTests(null);
       setDiagnosticsError(errorMessage(error));
     } finally {
       setDiagnosticsRunning(false);
     }
   }
 
-  async function handleApprove() {
-    setApproving(true);
-    setApproveFailure(null);
+  async function handlePassCheckpoint() {
+    setPassingCheckpoint(true);
+    setCheckpointFailure(null);
     setRequestError(null);
     try {
       const outcome = await api.approve();
       if (outcome.status === "approved") {
-        setGateTests(outcome.tests);
+        setCheckpointTests(outcome.tests);
         setSnapshot((current) =>
           current
             ? {
@@ -198,12 +198,12 @@ export default function RedactionReview({
             : current,
         );
       } else {
-        setApproveFailure(outcome);
+        setCheckpointFailure(outcome);
       }
     } catch (error: unknown) {
       setRequestError(errorMessage(error));
     } finally {
-      setApproving(false);
+      setPassingCheckpoint(false);
     }
   }
 
@@ -213,9 +213,9 @@ export default function RedactionReview({
         <p className="eyebrow">Stage 2 · Checkpoint 1</p>
         <h1>Redaction review</h1>
         <p className="page-lede">
-          Review the pilot side-by-side, resolve unknown-name candidates, and approve only when
-          the pipeline tests are green and the redaction audit reports 0 hits. Raw mail is shown
-          in-app only and never written to the Safe Zone or sent to the model.
+          Review the pilot side-by-side, resolve unknown-name candidates, and pass the Checkpoint
+          only when the pipeline tests are green and the redaction audit reports 0 hits. Raw mail
+          is shown in-app only and never written to the Safe Zone or sent to the model.
         </p>
       </header>
 
@@ -256,14 +256,14 @@ export default function RedactionReview({
           />
           <CheckpointPanel
             snapshot={snapshot}
-            tests={gateTests}
+            tests={checkpointTests}
             diagnosticsRunning={diagnosticsRunning}
             diagnosticsError={diagnosticsError}
             busy={busy !== null}
-            approving={approving}
-            approveFailure={approveFailure}
+            passingCheckpoint={passingCheckpoint}
+            checkpointFailure={checkpointFailure}
             onRunDiagnostics={handleRunDiagnostics}
-            onApprove={handleApprove}
+            onPassCheckpoint={handlePassCheckpoint}
           />
         </>
       ) : null}

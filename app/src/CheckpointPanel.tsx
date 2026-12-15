@@ -21,10 +21,10 @@ export interface CheckpointPanelProps {
   diagnosticsRunning: boolean;
   diagnosticsError: string | null;
   busy: boolean;
-  approving: boolean;
-  approveFailure: Extract<CheckpointOutcome, { status: "failure" }> | null;
+  passingCheckpoint: boolean;
+  checkpointFailure: Extract<CheckpointOutcome, { status: "failure" }> | null;
   onRunDiagnostics: () => Promise<void>;
-  onApprove: () => Promise<void>;
+  onPassCheckpoint: () => Promise<void>;
 }
 
 export default function CheckpointPanel({
@@ -33,10 +33,10 @@ export default function CheckpointPanel({
   diagnosticsRunning,
   diagnosticsError,
   busy,
-  approving,
-  approveFailure,
+  passingCheckpoint,
+  checkpointFailure,
   onRunDiagnostics,
-  onApprove,
+  onPassCheckpoint,
 }: CheckpointPanelProps) {
   const pilot = snapshot.pilot;
   const audit = snapshot.audit;
@@ -45,10 +45,10 @@ export default function CheckpointPanel({
   const auditPassed = auditHits === 0;
   const testsGreen =
     tests !== null && tests.status === "passed" && tests.failed === 0 && tests.total > 0;
-  const approved = snapshot.checkpoint !== null;
+  const checkpointPassed = snapshot.checkpoint !== null;
   const hasPilot = pilot !== null;
-  const canApprove =
-    hasPilot && auditPassed && testsGreen && !approved && !busy && !approving;
+  const canPassCheckpoint =
+    hasPilot && auditPassed && testsGreen && !checkpointPassed && !busy && !passingCheckpoint;
   const dropEntries = pilot ? Object.entries(pilot.dropReasons) : [];
 
   const blockers: string[] = [];
@@ -82,14 +82,14 @@ export default function CheckpointPanel({
           </div>
           <span
             className={`review-status-badge ${
-              approved ? "review-status-pass" : auditPassed && testsGreen ? "review-status-pass" : "review-status-warn"
+              checkpointPassed ? "review-status-pass" : auditPassed && testsGreen ? "review-status-pass" : "review-status-warn"
             }`}
             data-testid="checkpoint-status-badge"
           >
-            {approved
+            {checkpointPassed
               ? "Checkpoint 1 passed"
               : auditPassed && testsGreen
-                ? "Ready for approval"
+                ? "Ready for Checkpoint"
                 : "Needs attention"}
           </span>
         </div>
@@ -185,7 +185,7 @@ export default function CheckpointPanel({
       <section className="card review-section" aria-labelledby="checkpoint-tests-title">
         <div className="review-section-head">
           <div>
-            <p className="eyebrow">Diagnostics test gate</p>
+            <p className="eyebrow">Diagnostics test check</p>
             <h2 id="checkpoint-tests-title">Pipeline tests</h2>
           </div>
           <span
@@ -253,21 +253,21 @@ export default function CheckpointPanel({
             {diagnosticsRunning ? "Running tests…" : "Run diagnostics"}
           </button>
           <p className="action-note">
-            Runs the bundled pipeline test suite. Approval is enabled only when tests are green
+            Runs the bundled pipeline test suite. The Checkpoint can pass only when tests are green
             and the audit reports 0 hits.
           </p>
         </div>
       </section>
 
-      <section className="card review-section" aria-labelledby="checkpoint-approval-title">
+      <section className="card review-section" aria-labelledby="checkpoint-pass-title">
         <div className="review-section-head">
           <div>
-            <p className="eyebrow">Mandatory human review gate</p>
-            <h2 id="checkpoint-approval-title">Checkpoint 1 approval</h2>
+            <p className="eyebrow">Mandatory human review Checkpoint</p>
+            <h2 id="checkpoint-pass-title">Checkpoint 1</h2>
           </div>
-          {approved ? (
-            <span className="review-status-badge review-status-pass" data-testid="checkpoint-approved-badge">
-              Approved
+          {checkpointPassed ? (
+            <span className="review-status-badge review-status-pass" data-testid="checkpoint-passed-badge">
+              Passed
             </span>
           ) : null}
         </div>
@@ -287,14 +287,14 @@ export default function CheckpointPanel({
           ) : null}
         </div>
 
-        {approved && snapshot.checkpoint ? (
-          <p className="action-note" data-testid="checkpoint-approved-note">
+        {checkpointPassed && snapshot.checkpoint ? (
+          <p className="action-note" data-testid="checkpoint-passed-note">
             Checkpoint 1 passed and recorded at {snapshot.checkpoint.approvedAt} with seed{" "}
             {snapshot.checkpoint.seed}.
           </p>
         ) : blockers.length > 0 ? (
           <div className="hint-box" data-testid="checkpoint-blockers">
-            <p className="field-label">Before approving</p>
+            <p className="field-label">Before passing Checkpoint 1</p>
             <ul>
               {blockers.map((blocker) => (
                 <li key={blocker}>{blocker}</li>
@@ -303,24 +303,24 @@ export default function CheckpointPanel({
           </div>
         ) : (
           <p className="action-note" data-testid="checkpoint-ready-note">
-            Tests are green and the audit reports 0 hits. Approving runs parse + redaction over all
-            imported mail, holds out ~10% of threads with a recorded seed, and writes both Safe
-            Zone datasets.
+            Tests are green and the audit reports 0 hits. Passing Checkpoint 1 runs parse +
+            redaction over all imported mail, holds out ~10% of threads with a recorded seed, and
+            writes both Safe Zone datasets.
           </p>
         )}
 
-        {approveFailure ? (
+        {checkpointFailure ? (
           <section
             className="card result-card result-failure"
             role="alert"
-            data-testid="checkpoint-approve-failure"
-            data-error-code={approveFailure.code}
+            data-testid="checkpoint-failure"
+            data-error-code={checkpointFailure.code}
           >
-            <h3>{approveFailure.title}</h3>
-            <p className="failure-message">{approveFailure.message}</p>
-            <div className="hint-box" data-testid="checkpoint-approve-failure-hint">
+            <h3>{checkpointFailure.title}</h3>
+            <p className="failure-message">{checkpointFailure.message}</p>
+            <div className="hint-box" data-testid="checkpoint-failure-hint">
               <p className="field-label">What to do next</p>
-              <p>{approveFailure.hint}</p>
+              <p>{checkpointFailure.hint}</p>
             </div>
           </section>
         ) : null}
@@ -329,23 +329,23 @@ export default function CheckpointPanel({
           <button
             type="button"
             className="primary-button"
-            onClick={() => void onApprove()}
-            disabled={!canApprove}
-            aria-busy={approving}
-            data-testid="approve-checkpoint-button"
+            onClick={() => void onPassCheckpoint()}
+            disabled={!canPassCheckpoint}
+            aria-busy={passingCheckpoint}
+            data-testid="pass-checkpoint-button"
           >
-            {approving
+            {passingCheckpoint
               ? "Running full redaction…"
-              : approved
-                ? "Checkpoint 1 approved"
-                : "Approve and run full pipeline"}
+              : checkpointPassed
+                ? "Checkpoint 1 passed"
+                : "Pass Checkpoint 1 and run full pipeline"}
           </button>
-          <p className="action-note" data-testid="approve-gate-note">
-            {approved
+          <p className="action-note" data-testid="checkpoint-pass-note">
+            {checkpointPassed
               ? "The full run is complete and the Checkpoint 1 outcome is recorded."
-              : canApprove
-                ? "Approval triggers the full run across all imported Sources."
-                : "Approval is disabled until tests are green and audit hits are 0."}
+              : canPassCheckpoint
+                ? "Passing Checkpoint 1 triggers the full run across all imported Sources."
+                : "The Checkpoint cannot pass until tests are green and audit hits are 0."}
           </p>
         </div>
       </section>

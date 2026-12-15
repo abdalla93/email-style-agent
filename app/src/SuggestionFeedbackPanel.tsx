@@ -184,7 +184,8 @@ export default function SuggestionFeedbackPanel({
             Accept a Suggestion to raise that value&apos;s count and recency; reject a topic 3+
             times to lower its rank; change a value to record the newer value and change date.
             Every feedback step snapshots <code>profile/history/</code> first and appends{" "}
-            <code>profile/CHANGELOG.md</code>. MASKED values stay placeholders only.
+            <code>profile/CHANGELOG.md</code>. Lessons derive only from redacted feedback. MASKED
+            values stay placeholders only.
           </p>
         </div>
       </div>

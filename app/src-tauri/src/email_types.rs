@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::composer::Composer;
-use crate::free_model::{FreeModelTestOutcome, run_free_model_test};
+use crate::free_model::{FreeModelErrorCode, FreeModelFailure, run_writer_composer};
 use crate::pipeline::{self, PipelinePaths, RunError, ScriptRunOutput, VENDOR_HINT};
 use crate::prompts;
 
@@ -62,6 +62,15 @@ pub enum EmailTypesErrorCode {
     StateInvalid,
     InvalidLabels,
     PromptInvalid,
+    ComposerUnavailable,
+    ComposerNotSignedIn,
+    ComposerLimit,
+    ComposerKeyMissing,
+    ComposerAuthFailed,
+    ComposerCreditsExhausted,
+    ComposerRateLimited,
+    ComposerTimeout,
+    ComposerNetwork,
     Timeout,
     MalformedOutput,
     InvocationFailed,
@@ -122,6 +131,51 @@ impl EmailTypesErrorCode {
                 "The Analysis prompt template could not be rendered for Composer labeling.",
                 "Open the Prompt editor, check the Analysis template variables, and reset or fix the override.",
             ),
+            Self::ComposerUnavailable => (
+                "Composer is unavailable",
+                "The writer-only Composer could not start the OpenCode CLI, so labels could not be refined.",
+                "Check that OpenCode v2.5.1 or newer is installed and on PATH, then run email types analysis again.",
+            ),
+            Self::ComposerNotSignedIn => (
+                "Not signed in to OpenCode",
+                "OpenCode is installed, but it is not signed in, so labels could not be refined.",
+                "Run `opencode auth login` in a terminal, then run email types analysis again.",
+            ),
+            Self::ComposerLimit => (
+                "Free usage limit reached",
+                "OpenCode's free model usage limit was reached while labeling email types.",
+                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+            ),
+            Self::ComposerKeyMissing => (
+                "NVIDIA NIM key not saved",
+                "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
+                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and run email types analysis again.",
+            ),
+            Self::ComposerAuthFailed => (
+                "NVIDIA NIM rejected the API key (401)",
+                "The saved NVIDIA NIM key was not accepted.",
+                "Replace the key in the NVIDIA NIM profile settings, save it, and run email types analysis again.",
+            ),
+            Self::ComposerCreditsExhausted => (
+                "NVIDIA NIM credits exhausted (402)",
+                "NVIDIA NIM reported that the account has no credits left.",
+                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+            ),
+            Self::ComposerRateLimited => (
+                "NVIDIA NIM rate limit reached (429)",
+                "NVIDIA NIM is rate limiting requests right now.",
+                "Wait a moment and run email types analysis again, or switch to the free OpenCode profile.",
+            ),
+            Self::ComposerTimeout => (
+                "NVIDIA NIM request timed out",
+                "NVIDIA NIM did not respond before the request timed out.",
+                "Check your internet connection and run email types analysis again.",
+            ),
+            Self::ComposerNetwork => (
+                "Could not reach NVIDIA NIM",
+                "The network request to NVIDIA NIM failed before a response was received.",
+                "Check your internet connection and run email types analysis again, or switch back to the free OpenCode profile.",
+            ),
             Self::Timeout => (
                 "Email types analysis timed out",
                 "The pipeline script did not finish in time.",
@@ -162,26 +216,110 @@ pub enum EmailTypesOutcome {
         title: String,
         message: String,
         hint: String,
+        #[serde(default)]
+        can_switch_to_fallback: bool,
+        #[serde(default)]
+        can_switch_to_free: bool,
     },
+}
+
+fn switch_flags(code: EmailTypesErrorCode) -> (bool, bool) {
+    match code {
+        EmailTypesErrorCode::ComposerLimit => (true, false),
+        EmailTypesErrorCode::ComposerCreditsExhausted
+        | EmailTypesErrorCode::ComposerRateLimited => (false, true),
+        _ => (false, false),
+    }
 }
 
 pub fn failure(code: EmailTypesErrorCode) -> EmailTypesOutcome {
     let (title, message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     EmailTypesOutcome::Failure {
         code,
         title: title.to_string(),
         message: message.to_string(),
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
 pub fn failure_with_message(code: EmailTypesErrorCode, message: String) -> EmailTypesOutcome {
     let (title, _default_message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     EmailTypesOutcome::Failure {
         code,
         title: title.to_string(),
         message,
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
+    }
+}
+
+fn failure_from_provider(
+    code: EmailTypesErrorCode,
+    failure_info: FreeModelFailure,
+) -> EmailTypesOutcome {
+    let (title, message, hint) = match failure_info.hint {
+        Some(hint) => (failure_info.title, failure_info.message, hint),
+        None => {
+            let (title, message, hint) = code.presentation();
+            (
+                title.to_string(),
+                if failure_info.message.trim().is_empty() {
+                    message.to_string()
+                } else {
+                    failure_info.message
+                },
+                hint.to_string(),
+            )
+        }
+    };
+    EmailTypesOutcome::Failure {
+        code,
+        title,
+        message,
+        hint,
+        can_switch_to_fallback: false,
+        can_switch_to_free: failure_info.can_switch_to_free,
+    }
+}
+
+/// Composer failures that must surface as a failure state (free-limit/429 and
+/// all Provider mapping errors) instead of silently degrading.
+fn surfaced_composer_failure(failure_info: FreeModelFailure) -> Option<EmailTypesOutcome> {
+    match failure_info.code {
+        FreeModelErrorCode::FreeLimit => Some(failure(EmailTypesErrorCode::ComposerLimit)),
+        FreeModelErrorCode::MissingKey | FreeModelErrorCode::CredentialStoreFailed => Some(
+            failure_from_provider(EmailTypesErrorCode::ComposerKeyMissing, failure_info),
+        ),
+        FreeModelErrorCode::AuthFailed => Some(failure_from_provider(
+            EmailTypesErrorCode::ComposerAuthFailed,
+            failure_info,
+        )),
+        FreeModelErrorCode::CreditsExhausted => Some(failure_from_provider(
+            EmailTypesErrorCode::ComposerCreditsExhausted,
+            failure_info,
+        )),
+        FreeModelErrorCode::RateLimited => Some(failure_from_provider(
+            EmailTypesErrorCode::ComposerRateLimited,
+            failure_info,
+        )),
+        FreeModelErrorCode::ProviderTimeout => Some(failure_from_provider(
+            EmailTypesErrorCode::ComposerTimeout,
+            failure_info,
+        )),
+        FreeModelErrorCode::ProviderNetwork => Some(failure_from_provider(
+            EmailTypesErrorCode::ComposerNetwork,
+            failure_info,
+        )),
+        FreeModelErrorCode::HttpError => Some(failure_from_provider(
+            EmailTypesErrorCode::InvocationFailed,
+            failure_info,
+        )),
+        _ => None,
     }
 }
 
@@ -1312,20 +1450,21 @@ pub fn run_email_types(
             }
         };
         composer_calls += 1;
-        match run_free_model_test(composer, &invocation.prompt) {
-            FreeModelTestOutcome::Success(success) => {
-                match parse_labels_reply(&success.reply_text, language, &types) {
-                    Ok(labels) => merge_labels(&mut combined, language, labels),
-                    Err(()) => {
-                        fallback_note = Some(
-                            "Composer labels did not match the deterministic clustering; deterministic labels were kept."
-                                .to_string(),
-                        );
-                        break;
-                    }
+        match run_writer_composer(composer, &invocation.prompt) {
+            Ok(reply_text) => match parse_labels_reply(&reply_text, language, &types) {
+                Ok(labels) => merge_labels(&mut combined, language, labels),
+                Err(()) => {
+                    fallback_note = Some(
+                        "Composer labels did not match the deterministic clustering; deterministic labels were kept."
+                            .to_string(),
+                    );
+                    break;
                 }
-            }
-            FreeModelTestOutcome::Failure(_) => {
+            },
+            Err(failure_info) => {
+                if let Some(outcome) = surfaced_composer_failure(failure_info) {
+                    return outcome;
+                }
                 fallback_note = Some(
                     "Composer labeling was unavailable; deterministic labels were kept."
                         .to_string(),

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -463,6 +463,75 @@ describe("DraftScreen", () => {
     expect(await screen.findByTestId("draft-request-error")).toHaveTextContent(
       "draft ipc offline",
     );
+  });
+
+  it("offers one-click switch to the NVIDIA NIM fallback on free-limit and retries on NIM", async () => {
+    const draft = makeDraft();
+    const api = makeApi({
+      generate: vi
+        .fn()
+        .mockResolvedValueOnce({
+          status: "failure",
+          code: "composer_limit",
+          title: "Free usage limit reached",
+          message: "OpenCode's free model usage limit was reached while drafting Options.",
+          hint: "Switch to the NVIDIA NIM fallback profile with one click.",
+          canSwitchToFallback: true,
+        } satisfies DraftOutcome)
+        .mockResolvedValueOnce({
+          status: "generated",
+          draft,
+          snapshot: makeSnapshot({ drafts: [draft], pendingDraftId: draft.id }),
+        } satisfies DraftOutcome),
+    });
+    invokeMock.mockResolvedValueOnce({
+      profiles: [],
+      activeProfileId: "nvidia-nim",
+      nimKeySaved: true,
+    });
+    const user = userEvent.setup();
+    render(<DraftScreen api={api} />);
+    await screen.findByTestId("draft-empty");
+    await user.type(screen.getByLabelText("Recipient / relationship"), "client");
+    await user.type(screen.getByLabelText("Context"), "Tell the client the invoice is due.");
+    await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
+    await screen.findByTestId("draft-error");
+    const switchButton = screen.getByRole("button", {
+      name: "Switch to NVIDIA NIM fallback",
+    });
+    await user.click(switchButton);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("set_active_profile", {
+        profileId: "nvidia-nim",
+      }),
+    );
+    expect(screen.queryByTestId("draft-error")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
+    expect(await screen.findByTestId("draft-detail")).toBeInTheDocument();
+    expect(api.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers switch back to free on a NIM 429 failure", async () => {
+    const api = makeApi({
+      generate: vi.fn().mockResolvedValue({
+        status: "failure",
+        code: "composer_rate_limited",
+        title: "NVIDIA NIM rate limit reached (429)",
+        message: "NVIDIA NIM is rate limiting requests right now.",
+        hint: "Wait a moment and try again, or switch to the free OpenCode profile.",
+        canSwitchToFree: true,
+      } satisfies DraftOutcome),
+    });
+    const user = userEvent.setup();
+    render(<DraftScreen api={api} />);
+    await screen.findByTestId("draft-empty");
+    await user.type(screen.getByLabelText("Recipient / relationship"), "client");
+    await user.type(screen.getByLabelText("Context"), "Tell the client the invoice is due.");
+    await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
+    await screen.findByTestId("draft-error");
+    expect(
+      screen.getByRole("button", { name: "Switch to free OpenCode profile" }),
+    ).toBeInTheDocument();
   });
 
   it("retries a failed snapshot load and shows a problem banner", async () => {

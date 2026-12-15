@@ -11,13 +11,20 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::composer::RawComposerOutput;
+use email_style_agent_lib::credential_store::InMemoryCredentialStore;
 use email_style_agent_lib::draft::{
     AcceptedSuggestion, DraftErrorCode, DraftOutcome, DraftRequestInput, DraftSnapshot,
     DraftTypeOption, generate_draft, get_draft_snapshot,
 };
 use email_style_agent_lib::index::{BuildIndexOutcome, EmbedderMode, build_index};
+use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID, TransportError};
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
-use email_style_agent_lib::testing::{FakeComposer, FakeResponse};
+use email_style_agent_lib::provider_profiles::{
+    FREE_PROFILE_ID, InMemorySettingsStore, NIM_PROFILE_ID, activate_provider_profile,
+};
+use email_style_agent_lib::provider_routing::RoutedComposer;
+use email_style_agent_lib::restore::{RestoreSnapshotOutcome, get_restore_snapshot};
+use email_style_agent_lib::testing::{FakeComposer, FakeHttpTransport, FakeResponse};
 use serde_json::{Value, json};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -108,6 +115,18 @@ fn composer_text(text: &str) -> FakeResponse {
         stdout: format!("{}\n", line),
         stderr: String::new(),
     })
+}
+
+const ROUTING_TEST_KEY: &str = "nvapi-routing-secret-0123456789abcdef";
+
+fn nim_success_body(text: &str) -> String {
+    json!({
+        "id": "chatcmpl-routing",
+        "model": NIM_MODEL_ID,
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": text}}],
+        "usage": {"prompt_tokens": 20, "completion_tokens": 30}
+    })
+    .to_string()
 }
 
 fn write_json(path: &Path, value: &Value) {
@@ -760,24 +779,79 @@ fn send_as_typed_sends_and_stores_literal_context_and_fact_check_traces_it() {
     );
     let draft = generated(outcome);
     let prompt = &composer.prompts()[0];
+    // Explicit send-as-typed choice: the prompt may carry the raw typed text.
     assert!(prompt.contains("5,000 EGP"));
     assert!(prompt.contains("12 March 2026"));
     assert!(prompt.contains("confirm the delivery schedule for next week"));
-    // Literal request facts trace through Fact Check.
+    // Fact Check traced the raw request locally, and checks still pass after
+    // local redaction for storage/display.
     assert!(draft.checks.fact_passed, "{:?}", draft.checks);
     assert!(draft.checks.all_passed, "{:?}", draft.checks);
-    assert!(!draft.request.context_send_as_typed || draft.request.context.contains("5,000 EGP"));
     assert!(draft.request.context_send_as_typed);
-    assert!(!draft.request.context_redacted);
-    assert!(!draft.request.raw_context_in_private_zone);
-    assert!(draft.request.private_request_path.is_none());
-    assert!(draft.options[0].body.contains("5,000 EGP"));
-    assert!(draft.options[0].body.contains("12 March 2026"));
-    // No private mapping file was created for literal send-as-typed context.
-    assert!(!workspace
-        .join("data/private/drafts")
-        .join(format!("{}.json", draft.id))
-        .exists());
+    assert!(draft.request.context_redacted);
+    assert!(draft.request.raw_context_in_private_zone);
+    // Stored request context and Options are redacted placeholders only.
+    assert!(!draft.request.context.contains("5,000 EGP"));
+    assert!(!draft.request.context.contains("12 March 2026"));
+    assert!(draft.request.context.contains("<AMOUNT_"));
+    assert!(draft.request.context.contains("<DATE_"));
+    assert!(!draft.options[0].body.contains("5,000 EGP"));
+    assert!(!draft.options[0].body.contains("12 March 2026"));
+    assert!(draft.options[0].body.contains("<AMOUNT_"));
+    assert!(draft.options[0].body.contains("<DATE_"));
+    let private_request_path = draft
+        .request
+        .private_request_path
+        .as_deref()
+        .expect("Private Zone request record exists");
+    assert_eq!(private_request_path, format!("data/private/drafts/{}.json", draft.id));
+    let private_text =
+        fs::read_to_string(workspace.join(private_request_path)).expect("read private record");
+    assert!(private_text.contains("5,000 EGP"));
+    assert!(private_text.contains("12 March 2026"));
+    assert!(private_text.contains("\"contextSendAsTyped\": true"));
+    // Private Zone placeholder mapping exists with the typed real values.
+    let map_text = fs::read_to_string(workspace.join("data/private/maps/placeholder_map.json"))
+        .expect("read private placeholder map");
+    assert!(map_text.contains("5,000 EGP"));
+    assert!(map_text.contains("12 March 2026"));
+    // No raw typed values in drafts/, feedback/, Safe Zone, or result JSON.
+    let raw_values = ["5,000 EGP", "12 March 2026"];
+    let draft_text = fs::read_to_string(workspace.join(&draft.paths.draft_file))
+        .expect("read saved draft");
+    let pending_text = fs::read_to_string(workspace.join("feedback/pending.json"))
+        .expect("read pending");
+    assert_absent(&draft_text, &raw_values, "send-as-typed draft file");
+    assert_absent(&pending_text, &raw_values, "send-as-typed pending.json");
+    assert_absent(
+        &serde_json::to_string(&draft).expect("draft json"),
+        &raw_values,
+        "send-as-typed draft result JSON",
+    );
+    assert_absent(
+        &safe_zone_text(&workspace),
+        &raw_values,
+        "send-as-typed Safe Zone",
+    );
+    assert_absent(
+        &non_private_text(&workspace),
+        &raw_values,
+        "send-as-typed non-private workspace",
+    );
+    // Restore can still offer the typed values from the Private Zone mapping.
+    let snapshot = match get_restore_snapshot(&workspace, &draft.id) {
+        RestoreSnapshotOutcome::Snapshot { snapshot } => snapshot,
+        other => panic!("expected Restore snapshot, got: {other:?}"),
+    };
+    let candidates: Vec<String> = snapshot
+        .options
+        .iter()
+        .flat_map(|option| option.placeholders.iter())
+        .flat_map(|placeholder| placeholder.candidates.iter())
+        .map(|candidate| candidate.value.clone())
+        .collect();
+    assert!(candidates.iter().any(|value| value == "5,000 EGP"), "{candidates:?}");
+    assert!(candidates.iter().any(|value| value == "12 March 2026"), "{candidates:?}");
 }
 
 #[test]
@@ -1233,6 +1307,182 @@ fn accepted_suggestions_seam_is_persisted_and_recognized_by_fact_check() {
     .unwrap();
     assert_eq!(pending["acceptedSuggestions"].as_array().unwrap().len(), 2);
     assert_eq!(pending["acceptedSuggestions"][1]["value"], "<AMOUNT_1>");
+}
+
+#[test]
+fn draft_routes_real_composer_calls_by_active_provider_profile() {
+    let harness = Harness::new("draft-routing");
+    let workspace = standard_workspace(&harness);
+    let paths = repo_pipeline_paths();
+    let settings = InMemorySettingsStore::new();
+    let credentials = InMemoryCredentialStore::with_secret(ROUTING_TEST_KEY);
+    let http = FakeHttpTransport::with_responses([Ok(HttpResponse {
+        status: 200,
+        body: nim_success_body(&good_reply()),
+    })]);
+    let free = FakeComposer::with_responses([
+        composer_text(&good_reply()),
+        composer_text(&good_reply()),
+    ]);
+    let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
+    let input = DraftRequestInput {
+        draft_type: "payment".to_string(),
+        language: "en".to_string(),
+        recipient: "client".to_string(),
+        context: "Tell the client the delivery schedule for next week.".to_string(),
+        context_send_as_typed: false,
+        accepted_suggestions: Vec::new(),
+    };
+
+    // Active profile opencode-free -> existing OpenCode Composer path.
+    assert!(matches!(
+        generate_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, None, NOW),
+        DraftOutcome::Generated { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 0);
+
+    // Switch to nvidia-nim -> real Draft flow calls direct NIM HTTP.
+    activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
+    assert!(matches!(
+        generate_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, None, NOW),
+        DraftOutcome::Generated { .. }
+    ));
+    assert_eq!(free.call_count(), 1, "NIM call must not invoke OpenCode");
+    assert_eq!(http.call_count(), 1);
+    let request = &http.requests()[0];
+    assert_eq!(request.url, NIM_ENDPOINT_URL);
+    assert_eq!(
+        request.header("Authorization"),
+        Some(format!("Bearer {ROUTING_TEST_KEY}").as_str())
+    );
+    let body: Value = serde_json::from_str(&request.body).expect("NIM request JSON");
+    assert_eq!(body["model"], NIM_MODEL_ID);
+    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    assert!(prompt.contains("delivery schedule for next week"));
+    assert!(!request.body.contains(ROUTING_TEST_KEY));
+
+    // Switch back -> OpenCode Composer is used again.
+    activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
+    assert!(matches!(
+        generate_draft(&routed, &paths, &workspace, &input, EmbedderMode::Fake, None, NOW),
+        DraftOutcome::Generated { .. }
+    ));
+    assert_eq!(free.call_count(), 2);
+    assert_eq!(http.call_count(), 1);
+}
+
+#[test]
+fn draft_flow_maps_routed_nim_failures_and_never_leaks_the_key() {
+    let harness = Harness::new("draft-nim-errors");
+    let workspace = standard_workspace(&harness);
+    let paths = repo_pipeline_paths();
+    let input = DraftRequestInput {
+        draft_type: "payment".to_string(),
+        language: "en".to_string(),
+        recipient: "client".to_string(),
+        context: "Tell the client the delivery schedule for next week.".to_string(),
+        context_send_as_typed: false,
+        accepted_suggestions: Vec::new(),
+    };
+
+    let run_case = |credentials: InMemoryCredentialStore,
+                    http: FakeHttpTransport,
+                    expected: DraftErrorCode| {
+        let settings = InMemorySettingsStore::new();
+        activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials)
+            .expect("switch to NIM");
+        let free = FakeComposer::new();
+        let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
+        let outcome = generate_draft(
+            &routed,
+            &paths,
+            &workspace,
+            &input,
+            EmbedderMode::Fake,
+            None,
+            NOW,
+        );
+        let wire = serde_json::to_string(&outcome).expect("outcome json");
+        let debug = format!("{outcome:?}");
+        assert!(!wire.contains(ROUTING_TEST_KEY), "wire leaked key: {wire}");
+        assert!(!debug.contains(ROUTING_TEST_KEY), "debug leaked key: {debug}");
+        match outcome {
+            DraftOutcome::Failure {
+                code,
+                title,
+                message,
+                hint,
+                can_switch_to_fallback,
+                can_switch_to_free,
+            } => {
+                assert_eq!(code, expected);
+                assert!(!title.is_empty());
+                assert!(!message.is_empty());
+                assert!(!hint.is_empty());
+                assert_eq!(can_switch_to_fallback, false);
+                if matches!(
+                    expected,
+                    DraftErrorCode::ComposerCreditsExhausted | DraftErrorCode::ComposerRateLimited
+                ) {
+                    assert!(can_switch_to_free);
+                }
+                assert!(!message.contains(ROUTING_TEST_KEY));
+                assert!(!hint.contains(ROUTING_TEST_KEY));
+            }
+            other => panic!("expected failure {expected:?}, got {other:?}"),
+        }
+        assert_eq!(free.call_count(), 0);
+        assert_eq!(http.call_count(), if expected == DraftErrorCode::ComposerKeyMissing { 0 } else { 1 });
+    };
+
+    // No key -> clear missing-key error without any HTTP call.
+    run_case(
+        InMemoryCredentialStore::new(),
+        FakeHttpTransport::new(),
+        DraftErrorCode::ComposerKeyMissing,
+    );
+
+    // 401 -> auth failure; key echoed in response body is scrubbed.
+    run_case(
+        InMemoryCredentialStore::with_secret(ROUTING_TEST_KEY),
+        FakeHttpTransport::with_responses([Ok(HttpResponse {
+            status: 401,
+            body: format!(r#"{{"error":{{"message":"bad key {ROUTING_TEST_KEY}"}}}}"#),
+        })]),
+        DraftErrorCode::ComposerAuthFailed,
+    );
+    // 402 -> credits exhausted with switch-to-free.
+    run_case(
+        InMemoryCredentialStore::with_secret(ROUTING_TEST_KEY),
+        FakeHttpTransport::with_responses([Ok(HttpResponse {
+            status: 402,
+            body: r#"{"error":{"message":"Credits exhausted"}}"#.to_string(),
+        })]),
+        DraftErrorCode::ComposerCreditsExhausted,
+    );
+    // 429 -> rate limited with switch-to-free.
+    run_case(
+        InMemoryCredentialStore::with_secret(ROUTING_TEST_KEY),
+        FakeHttpTransport::with_responses([Ok(HttpResponse {
+            status: 429,
+            body: format!(r#"{{"error":"slow down {ROUTING_TEST_KEY}"}}"#),
+        })]),
+        DraftErrorCode::ComposerRateLimited,
+    );
+    // Timeout and network map to distinct states; network detail is scrubbed.
+    run_case(
+        InMemoryCredentialStore::with_secret(ROUTING_TEST_KEY),
+        FakeHttpTransport::with_responses([Err(TransportError::Timeout)]),
+        DraftErrorCode::ComposerTimeout,
+    );
+    run_case(
+        InMemoryCredentialStore::with_secret(ROUTING_TEST_KEY),
+        FakeHttpTransport::with_responses([Err(TransportError::Network(format!(
+            "connection reset while sending Bearer {ROUTING_TEST_KEY}"
+        )))]),
+        DraftErrorCode::ComposerNetwork,
+    );
 }
 
 #[test]

@@ -43,6 +43,7 @@ export interface FreeModelFailure {
   message: string;
   hint: string | null;
   canSwitchToFallback: boolean;
+  canSwitchToFree?: boolean;
   detail: string | null;
 }
 
@@ -1051,6 +1052,12 @@ export type AnalysisErrorCode =
   | "composer_unavailable"
   | "composer_not_signed_in"
   | "composer_limit"
+  | "composer_key_missing"
+  | "composer_auth_failed"
+  | "composer_credits_exhausted"
+  | "composer_rate_limited"
+  | "composer_timeout"
+  | "composer_network"
   | "empty_output"
   | "prompt_invalid"
   | "invalid_profile"
@@ -1064,6 +1071,8 @@ export interface AnalysisFailure {
   title: string;
   message: string;
   hint: string;
+  canSwitchToFallback?: boolean;
+  canSwitchToFree?: boolean;
 }
 
 export type AnalysisOutcome =
@@ -1134,6 +1143,7 @@ export interface ReplyIntakeResult {
   injectionFlagged: boolean;
   injectionWarning: string | null;
   detectedLanguage: ReplyLanguage;
+  recipientAlias?: string | null;
   analysis: ReplyAnalysis;
   replyType: ReplyTypeInfo;
   retrieval: ReplyRetrieval;
@@ -1147,6 +1157,13 @@ export type ReplyErrorCode =
   | "redaction_failed"
   | "audit_hits"
   | "composer_failed"
+  | "composer_limit"
+  | "composer_key_missing"
+  | "composer_auth_failed"
+  | "composer_credits_exhausted"
+  | "composer_rate_limited"
+  | "composer_timeout"
+  | "composer_network"
   | "analysis_unreadable"
   | "timeout"
   | "malformed_output"
@@ -1158,6 +1175,8 @@ export interface ReplyFailure {
   title: string;
   message: string;
   hint: string;
+  canSwitchToFallback?: boolean;
+  canSwitchToFree?: boolean;
 }
 
 export type ReplyOutcome =
@@ -1361,6 +1380,15 @@ export type EmailTypesErrorCode =
   | "state_invalid"
   | "invalid_labels"
   | "prompt_invalid"
+  | "composer_unavailable"
+  | "composer_not_signed_in"
+  | "composer_limit"
+  | "composer_key_missing"
+  | "composer_auth_failed"
+  | "composer_credits_exhausted"
+  | "composer_rate_limited"
+  | "composer_timeout"
+  | "composer_network"
   | "timeout"
   | "malformed_output"
   | "invocation_failed"
@@ -1371,6 +1399,8 @@ export interface EmailTypesFailure {
   title: string;
   message: string;
   hint: string;
+  canSwitchToFallback?: boolean;
+  canSwitchToFree?: boolean;
 }
 
 export type EmailTypesOutcome =
@@ -1724,6 +1754,12 @@ export type DraftErrorCode =
   | "composer_unavailable"
   | "composer_not_signed_in"
   | "composer_limit"
+  | "composer_key_missing"
+  | "composer_auth_failed"
+  | "composer_credits_exhausted"
+  | "composer_rate_limited"
+  | "composer_timeout"
+  | "composer_network"
   | "empty_output"
   | "malformed_output"
   | "invalid_options"
@@ -1737,6 +1773,8 @@ export interface DraftFailure {
   title: string;
   message: string;
   hint: string;
+  canSwitchToFallback?: boolean;
+  canSwitchToFree?: boolean;
 }
 
 export type DraftOutcome =
@@ -1886,6 +1924,12 @@ export type ReplyDraftErrorCode =
   | "composer_unavailable"
   | "composer_not_signed_in"
   | "composer_limit"
+  | "composer_key_missing"
+  | "composer_auth_failed"
+  | "composer_credits_exhausted"
+  | "composer_rate_limited"
+  | "composer_timeout"
+  | "composer_network"
   | "empty_output"
   | "malformed_output"
   | "invalid_options"
@@ -1899,6 +1943,8 @@ export interface ReplyDraftFailure {
   title: string;
   message: string;
   hint: string;
+  canSwitchToFallback?: boolean;
+  canSwitchToFree?: boolean;
 }
 
 export type ReplyDraftOutcome =

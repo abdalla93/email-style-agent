@@ -5,8 +5,8 @@ setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templa
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
 Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
 parse/redaction pilot with a "Run pilot" action and safe pilot report, the native redaction
-review + Checkpoint 1 approval/full run (side-by-side viewer, unknown-name candidates with
-add-name re-run, approval gate, seeded ~10% thread holdout), the Stage 3 hybrid index
+review + Checkpoint 1 pass/full run (side-by-side viewer, unknown-name candidates with
+add-name re-run, Checkpoint gate, seeded ~10% thread holdout), the Stage 3 hybrid index
 screen with explicit embedding-model approval, index build progress/result, and a retrieval
 test box (filters, redacted exemplars + ids, assembled `<untrusted_email>` context), plus the
 Reply intake screen (paste/import/drop, local redaction to Private Zone inbox + redacted
@@ -204,7 +204,7 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
 - `src/RedactionReview.tsx`, `src/SideBySideReview.tsx`, `src/CandidateReview.tsx`,
   `src/CheckpointPanel.tsx`, `src/reviewApi.ts`, `src/RedactionReview.test.tsx`, `src/review.css`
   — sidebar "Redaction review" screen: in-app raw-vs-redacted viewer, unknown-name candidates with
-  add-name/alias and re-run controls, and the Checkpoint 1 summary + approval panel (counts,
+  add-name/alias and re-run controls, and the Checkpoint 1 summary + Checkpoint panel (counts,
   languages, date range, drop reasons, injection count, audit, Diagnostics test result, gate
   blockers, full-run/holdout counts) with Vitest UI tests.
 - `src/PilotReport.tsx`, `src/pilotApi.ts`, `src/PilotReport.test.tsx`, `src/pilot.css` —
@@ -504,15 +504,15 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   it to `data/private/maps/names.txt` and re-runs `redact.py` + `redact_audit.py` through the
   embedded interpreter. The candidate clears from the list, placeholders stay consistent via the
   existing placeholder map, and the audit result refreshes (must be 0 hits before approval).
-- **Approval gate:** the Checkpoint 1 panel shows the pilot summary (kept/selected counts,
+- **Checkpoint gate:** the Checkpoint 1 panel shows the pilot summary (kept/selected counts,
   language counts, date range, drop reasons, injection-flagged count, placeholders/candidates),
   the latest audit result, and the Diagnostics pipeline test result (run from the checkpoint or
-  loaded from the snapshot; pass/fail/skipped/total and failed ids are visible). "Approve and run
-  full pipeline" is disabled unless tests are green (0 failed, passed > 0) AND audit hits are 0
-  AND the checkpoint has not already passed. The Rust workflow re-runs the test suite, re-audits
-  the Safe Zone, runs the full pipeline with a recorded seed, and records the Checkpoint 1
-  outcome in `profile/checkpoint1.json`. After approval, name-map edits/re-runs/re-approval are
-  refused (`already_approved`).
+  loaded from the snapshot; pass/fail/skipped/total and failed ids are visible). "Pass Checkpoint
+  1 and run full pipeline" is disabled unless tests are green (0 failed, passed > 0) AND audit
+  hits are 0 AND the checkpoint has not already passed. The Rust workflow re-runs the test suite,
+  re-audits the Safe Zone, runs the full pipeline with a recorded seed, and records the
+  Checkpoint 1 outcome in `profile/checkpoint1.json`. After the Checkpoint passes, name-map
+  edits/re-runs/re-passing are refused (`already_approved` wire status retained).
 - **Native review screens / Tauri commands:** `get_redaction_review` (in-app snapshot),
   `add_private_name` (add + re-run), `rerun_redaction`, and `approve_checkpoint1` are thin
   wrappers over `review::*` workflow functions. Raw review data is read from the Private Zone
@@ -1199,7 +1199,7 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   `AnswerBankSnapshot`) or safe invalid/failure states. Thin Tauri command
   `record_suggestion_feedback` wraps it.
 - **Lessons seam (`src-tauri/src/lessons.rs`):** `get_lessons_snapshot` runs
-  `pipeline/scripts/lessons.py --action show` (active rules with provenance,
+  `pipeline/scripts/lessons.py --action show` (active Lessons with provenance,
   pending confirmation questions, log, markdown, counts/paths);
   `confirm_lesson_question` validates accept/decline, prepares a Private Zone
   payload, runs `--action confirm`, removes the payload, and returns the updated
@@ -1214,13 +1214,13 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   Answer bank review screen for accept / reject-topic / change affordances with
   loading/empty/error states, one-line applied summary, changed-value dates,
   and rejection rank-lowered notes; `src/LessonsScreen.tsx` (+ `lessonsApi.ts`,
-  `lessons.css`) adds a sidebar "Lessons" view showing active rules with
+  `lessons.css`) adds a sidebar "Lessons" view showing active Lessons with
   provenance, pending questions with Remember as a general preference / Keep as
-  log only (the no-op/log-only path), lesson log history, and loading/empty/
+  log only (the no-op/log-only path), Lesson log history, and loading/empty/
   error states; `src/RememberPreferencePrompt.tsx` is reused by
   `LearningPanel.tsx` after an Edit to show the "Should I remember this as a
-  general preference?" confirmation flow plus the one-line lesson summary,
-  generalized rule, and conflict notice.
+  general preference?" confirmation flow plus the one-line Lesson summary,
+  generalized Lesson, and conflict notice.
 - **Re-extraction reconciliation decision:** `answer_bank.py` now preserves user
   sensitivity overrides/`classSource`, feedback-adjusted counts/recency
   (`feedbackCount`/`lastFeedbackAt`), feedback-added/custom entries and values,
@@ -1245,6 +1245,10 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
 
 ## Notes
 
+- **UI vocabulary (glossary):** user-facing copy uses "Checkpoint" (not approval/gate) and
+  "Lesson(s)" (not rules). Stable wire contracts, storage fields, JSON keys, commands, and tests
+  retain their historical names (`rules`, `rule`, `rule_added`, `approved`, `approvedAt`,
+  `approve_checkpoint1`, `/lessons` paths) so existing workspaces and callers stay compatible.
 - Free tier is "for a limited time" and CLI-only (ADR 0002); the 429 state carries a
   switch-to-NVIDIA-NIM-fallback hint and one-click switch button.
 - Not-signed-in detection keys on OpenCode's `provider.auth` error type, HTTP 401, and auth

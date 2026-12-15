@@ -9,13 +9,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::composer::{ComposerFailure, RawComposerOutput};
+use email_style_agent_lib::credential_store::InMemoryCredentialStore;
 use email_style_agent_lib::index::{BuildIndexOutcome, EmbedderMode, build_index};
+use email_style_agent_lib::nim::{HttpResponse, NIM_ENDPOINT_URL, NIM_MODEL_ID};
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
+use email_style_agent_lib::provider_profiles::{
+    FREE_PROFILE_ID, InMemorySettingsStore, NIM_PROFILE_ID, activate_provider_profile,
+};
+use email_style_agent_lib::provider_routing::RoutedComposer;
 use email_style_agent_lib::reply::{
     EMPTY_MESSAGE, INCOMING_REL, INTAKE_STATE_REL, ReplyErrorCode, ReplyLanguage, ReplyOutcome,
     ReplyTone, RetrievalStatus, load_reply_intake, submit_reply,
 };
-use email_style_agent_lib::testing::{FakeComposer, FakeResponse};
+use email_style_agent_lib::testing::{FakeComposer, FakeHttpTransport, FakeResponse};
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
@@ -346,6 +352,7 @@ fn submit_reply_redacts_keeps_raw_private_captures_no_raw_and_parses_analysis() 
     assert!(!result.injection_flagged);
     assert!(result.injection_warning.is_none());
     assert_eq!(result.detected_language, ReplyLanguage::En);
+    assert_eq!(result.recipient_alias.as_deref(), Some("rcpt_t7nzl5zfrd"));
     assert_eq!(result.analysis.sender_category, "client");
     assert_eq!(result.analysis.language, ReplyLanguage::En);
     assert_eq!(result.analysis.tone, ReplyTone::Urgent);
@@ -691,6 +698,66 @@ fn missing_index_with_only_other_language_rows_never_mixes_languages() {
 }
 
 #[test]
+fn reply_intake_routes_real_composer_calls_by_active_provider_profile() {
+    let harness = Harness::new("reply-routing");
+    let workspace = create_temp_workspace(&harness);
+    let paths = repo_pipeline_paths();
+    let settings = InMemorySettingsStore::new();
+    let key = "nvapi-reply-routing-secret-0123456789";
+    let credentials = InMemoryCredentialStore::with_secret(key);
+    let nim_body = serde_json::json!({
+        "model": NIM_MODEL_ID,
+        "choices": [{"message": {"role": "assistant", "content": ANALYSIS_EN}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 10}
+    })
+    .to_string();
+    let http = FakeHttpTransport::with_responses([Ok(HttpResponse {
+        status: 200,
+        body: nim_body,
+    })]);
+    let free = FakeComposer::with_responses([
+        composer_text(ANALYSIS_EN),
+        composer_text(ANALYSIS_EN),
+    ]);
+    let routed = RoutedComposer::new(&settings, &credentials, &http, &free);
+
+    // Free active -> OpenCode Composer path.
+    assert!(matches!(
+        submit_reply(&paths, &workspace, &routed, RAW_EMAIL, EmbedderMode::Fake, None, NOW),
+        ReplyOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 0);
+
+    // Switch to NIM -> direct HTTP Composer analysis with redacted prompt only.
+    activate_provider_profile(NIM_PROFILE_ID, &settings, &credentials).expect("switch to NIM");
+    assert!(matches!(
+        submit_reply(&paths, &workspace, &routed, RAW_EMAIL, EmbedderMode::Fake, None, NOW),
+        ReplyOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 1);
+    assert_eq!(http.call_count(), 1);
+    let request = &http.requests()[0];
+    assert_eq!(request.url, NIM_ENDPOINT_URL);
+    assert_eq!(request.header("Authorization"), Some(format!("Bearer {key}").as_str()));
+    let body: Value = serde_json::from_str(&request.body).expect("NIM body JSON");
+    assert_eq!(body["model"], NIM_MODEL_ID);
+    let prompt = body["messages"][1]["content"].as_str().expect("user prompt");
+    assert!(prompt.contains("<untrusted_email id=\"incoming\">"));
+    assert_absent(prompt, RAW_SENTINELS, "NIM reply intake prompt");
+    assert!(!request.body.contains(key));
+
+    // Switch back -> OpenCode Composer again.
+    activate_provider_profile(FREE_PROFILE_ID, &settings, &credentials).expect("switch back");
+    assert!(matches!(
+        submit_reply(&paths, &workspace, &routed, RAW_EMAIL, EmbedderMode::Fake, None, NOW),
+        ReplyOutcome::Analyzed { .. }
+    ));
+    assert_eq!(free.call_count(), 2);
+    assert_eq!(http.call_count(), 1);
+}
+
+#[test]
 fn errors_are_clear_and_never_reach_composer_with_raw_or_broken_output() {
     let harness = Harness::new("errors");
     let workspace = create_temp_workspace(&harness);
@@ -746,7 +813,7 @@ fn errors_are_clear_and_never_reach_composer_with_raw_or_broken_output() {
     }
     assert!(!workspace.join(INTAKE_STATE_REL).exists());
 
-    // Composer stream error event.
+    // Composer free-limit stream error maps to the switchable limit state.
     let stream_error = Ok(RawComposerOutput {
         exit_code: Some(1),
         stdout: "{\"type\":\"error\",\"error\":{\"type\":\"provider.free-limit\"}}\n".to_string(),
@@ -762,8 +829,15 @@ fn errors_are_clear_and_never_reach_composer_with_raw_or_broken_output() {
         None,
         NOW,
     ) {
-        ReplyOutcome::Failure { code, .. } => assert_eq!(code, ReplyErrorCode::ComposerFailed),
-        other => panic!("expected ComposerFailed, got: {other:?}"),
+        ReplyOutcome::Failure {
+            code,
+            can_switch_to_fallback,
+            ..
+        } => {
+            assert_eq!(code, ReplyErrorCode::ComposerLimit);
+            assert!(can_switch_to_fallback);
+        }
+        other => panic!("expected ComposerLimit, got: {other:?}"),
     }
 
     // Unreadable analysis output does not persist state.

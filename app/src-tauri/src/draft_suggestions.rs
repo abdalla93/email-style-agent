@@ -27,7 +27,12 @@ use crate::answer_bank::{
     AnswerSuggestionView, SuggestionChangeView, SuggestionValueView, topic_label,
 };
 use crate::draft::{AcceptedSuggestion, PENDING_REL, PRIVATE_DRAFTS_REL};
-use crate::pipeline::{self, PipelinePaths, RunError, ScriptRunOutput, VENDOR_HINT};
+use crate::pipeline::{self, PipelinePaths, RunError, VENDOR_HINT};
+use crate::script_helpers::{last_json_line, safe_failure_detail};
+use crate::validation::{
+    clean_single_line, contains_placeholder, is_placeholder_only, validate_language,
+    validate_recipient,
+};
 
 pub const MAX_SUGGESTIONS: usize = 5;
 pub const MAX_SELECTED_ANSWERS: usize = 20;
@@ -38,7 +43,6 @@ pub const MAX_ANSWER_VALUE_CHARS: usize = 2000;
 pub const SUGGEST_TIMEOUT: Duration = Duration::from_secs(120);
 pub const ANSWERS_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_CONTEXT_CHARS: usize = 20_000;
-const MAX_RECIPIENT_CHARS: usize = 120;
 
 static SUGGESTION_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -328,51 +332,6 @@ fn invalid_answers(field: &str, message: impl Into<String>) -> SuggestionAnswers
 // Small helpers
 // ---------------------------------------------------------------------------
 
-fn last_json_line(stdout: &str) -> Option<Value> {
-    let line = stdout.lines().rev().find(|line| !line.trim().is_empty())?;
-    serde_json::from_str(line).ok()
-}
-
-fn safe_failure_detail(output: &ScriptRunOutput) -> String {
-    match output.safe_failure_line() {
-        Some(line) => format!("The pipeline script stopped ({line})."),
-        None => String::new(),
-    }
-}
-
-fn validate_language(language: &str) -> Result<String, (&'static str, &'static str)> {
-    let trimmed = language.trim().to_lowercase();
-    if matches!(trimmed.as_str(), "en" | "ar" | "mixed") {
-        Ok(trimmed)
-    } else {
-        Err((
-            "language",
-            "Choose a language: English (en), Arabic (ar), or Mixed.",
-        ))
-    }
-}
-
-fn validate_recipient(recipient: &str) -> Result<String, (&'static str, String)> {
-    let trimmed = recipient.trim().to_string();
-    if trimmed.is_empty() {
-        return Err((
-            "recipient",
-            "Enter the recipient relationship or Recipient Alias.".to_string(),
-        ));
-    }
-    if trimmed.chars().count() > MAX_RECIPIENT_CHARS
-        || trimmed.chars().any(|ch| ch.is_control())
-    {
-        return Err((
-            "recipient",
-            format!(
-                "Recipient/relationship must be at most {MAX_RECIPIENT_CHARS} characters with no control characters."
-            ),
-        ));
-    }
-    Ok(trimmed)
-}
-
 fn validate_context(context: &str) -> Result<String, (&'static str, String)> {
     let trimmed = context.trim().to_string();
     if trimmed.is_empty() {
@@ -391,80 +350,6 @@ fn validate_context(context: &str) -> Result<String, (&'static str, String)> {
         return Err(("context", "Context contains a NUL character.".to_string()));
     }
     Ok(trimmed)
-}
-
-fn placeholder_spans(text: &str) -> Vec<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut spans = Vec::new();
-    let mut index = 0usize;
-    while index < bytes.len() {
-        let expected_close = match bytes[index] {
-            b'<' => b'>',
-            b'[' => b']',
-            _ => {
-                index += 1;
-                continue;
-            }
-        };
-        let Some(relative) = bytes[index + 1..].iter().position(|byte| *byte == expected_close)
-        else {
-            break;
-        };
-        let end = index + 1 + relative;
-        let inner = &text[index + 1..end];
-        let valid = !inner.is_empty()
-            && inner
-                .chars()
-                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-            && inner
-                .chars()
-                .next()
-                .map(|ch| ch.is_ascii_uppercase())
-                .unwrap_or(false);
-        if valid {
-            spans.push((index, end + 1));
-            index = end + 1;
-        } else {
-            index += 1;
-        }
-    }
-    spans
-}
-
-fn is_placeholder_only(value: &str) -> bool {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    let spans = placeholder_spans(trimmed);
-    if spans.is_empty() {
-        return false;
-    }
-    let mut rest = String::new();
-    let mut cursor = 0usize;
-    for (start, end) in spans {
-        rest.push_str(&trimmed[cursor..start]);
-        cursor = end;
-    }
-    rest.push_str(&trimmed[cursor..]);
-    rest.trim().is_empty()
-}
-
-fn contains_placeholder(value: &str) -> bool {
-    !placeholder_spans(value).is_empty()
-}
-
-fn clean_single_line(value: &str, max_chars: usize) -> String {
-    let collapsed = value
-        .replace(['\r', '\n', '\t'], " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    if collapsed.chars().count() <= max_chars {
-        collapsed
-    } else {
-        collapsed.chars().take(max_chars).collect()
-    }
 }
 
 fn unique_run_id(prefix: &str) -> String {
@@ -907,11 +792,11 @@ pub fn get_draft_suggestions(
 ) -> DraftSuggestionsOutcome {
     let language = match validate_language(language) {
         Ok(value) => value,
-        Err((field, message)) => return invalid_suggestions(field, message),
+        Err((field, message)) => return invalid_suggestions(&field, message),
     };
-    let recipient = match validate_recipient(recipient) {
+    let recipient = match validate_recipient(recipient, true) {
         Ok(value) => value,
-        Err((field, message)) => return invalid_suggestions(field, message),
+        Err((field, message)) => return invalid_suggestions(&field, message),
     };
     let context = match validate_context(context) {
         Ok(value) => value,
@@ -1330,11 +1215,11 @@ pub fn apply_suggestion_answers(
 ) -> SuggestionAnswersOutcome {
     let language = match validate_language(&input.language) {
         Ok(value) => value,
-        Err((field, message)) => return invalid_answers(field, message),
+        Err((field, message)) => return invalid_answers(&field, message),
     };
-    let recipient = match validate_recipient(&input.recipient) {
+    let recipient = match validate_recipient(&input.recipient, true) {
         Ok(value) => value,
-        Err((field, message)) => return invalid_answers(field, message),
+        Err((field, message)) => return invalid_answers(&field, message),
     };
     let selected = match normalize_selected(&input.selected) {
         Ok(value) => value,

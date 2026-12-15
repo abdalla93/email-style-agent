@@ -21,6 +21,7 @@ from stage2_helpers import (
     write_identity_sources,
 )
 
+import recipient_common  # noqa: E402
 import redact_incoming as incoming_lib  # noqa: E402
 
 INCOMING_REL = Path("data/private/inbox/incoming.txt")
@@ -52,6 +53,10 @@ def safe_zone_text(workspace: Path) -> str:
             except (OSError, UnicodeDecodeError):
                 pass
     return "\n".join(chunks)
+
+
+def redacted_safe(workspace: Path) -> str:
+    return safe_zone_text(workspace)
 
 
 class ReplyIntakeEmptyTests(unittest.TestCase):
@@ -198,6 +203,48 @@ class ReplyIntakeRedactionTests(unittest.TestCase):
                 if entry.get("real") == "friend@example.net"
             ]
             self.assertEqual(same, [person_placeholder])
+
+    def test_sender_address_is_hashed_to_recipient_alias_without_leaking_raw_address(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = make_workspace(Path(tmp))
+            raw = (
+                "From: Friend One <sender-sentinel-4411@example.net>\n"
+                "To: Mira Hanna <mira@example.com>\n"
+                "Subject: Alias check\n\n"
+                "Please confirm the plan.\n"
+            )
+            write_incoming(workspace, raw)
+            result = run_incoming(workspace)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            payload = parse_json_output(result)
+            self.assertEqual(payload["status"], "ok")
+            expected = recipient_common.recipient_alias_for("sender-sentinel-4411@example.net")
+            self.assertEqual(payload["recipientAlias"], expected)
+            self.assertTrue(payload["recipientAlias"].startswith("rcpt_"))
+            combined = result.stdout + result.stderr
+            self.assertNotIn("sender-sentinel-4411@example.net", combined)
+            self.assertNotIn("sender-sentinel-4411@example.net", redacted_safe(workspace))
+
+            # An EML with real headers captures the same alias; empty input has none.
+            from email.message import EmailMessage
+
+            message = EmailMessage()
+            message["From"] = "Friend One <sender-sentinel-4411@example.net>"
+            message["To"] = "Mira Hanna <mira@example.com>"
+            message["Subject"] = "Alias check eml"
+            message.set_content("Please confirm the plan for next week.")
+            incoming_path = workspace / INCOMING_REL
+            incoming_path.write_bytes(message.as_bytes())
+            eml_result = run_incoming(workspace)
+            self.assertEqual(eml_result.returncode, 0, eml_result.stderr)
+            eml_payload = parse_json_output(eml_result)
+            self.assertEqual(eml_payload["recipientAlias"], expected)
+            self.assertNotIn("sender-sentinel-4411@example.net", eml_result.stdout + eml_result.stderr)
+
+            incoming_path.write_text("", encoding="utf-8")
+            empty_payload = parse_json_output(run_incoming(workspace))
+            self.assertIsNone(empty_payload["recipientAlias"])
 
     def test_arabic_outlook_block_and_mixed_rtl_ltr_are_sanitized_and_redacted(self):
         with tempfile.TemporaryDirectory() as tmp:

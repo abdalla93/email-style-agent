@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::composer::{Composer, FREE_MODEL_ID, WRITER_AGENT_ID};
-use crate::free_model::{FreeModelErrorCode, FreeModelTestOutcome, run_free_model_test};
+use crate::free_model::{FreeModelErrorCode, FreeModelFailure, run_writer_composer};
 use crate::pipeline::{self, PipelinePaths, RunError, ScriptRunOutput, VENDOR_HINT};
 use crate::prompts;
 
@@ -96,6 +96,12 @@ pub enum AnalysisErrorCode {
     ComposerUnavailable,
     ComposerNotSignedIn,
     ComposerLimit,
+    ComposerKeyMissing,
+    ComposerAuthFailed,
+    ComposerCreditsExhausted,
+    ComposerRateLimited,
+    ComposerTimeout,
+    ComposerNetwork,
     EmptyOutput,
     PromptInvalid,
     InvalidProfile,
@@ -153,7 +159,37 @@ impl AnalysisErrorCode {
             Self::ComposerLimit => (
                 "Free usage limit reached",
                 "OpenCode's free model usage limit was reached while writing the Style Profile.",
-                "Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.",
+                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+            ),
+            Self::ComposerKeyMissing => (
+                "NVIDIA NIM key not saved",
+                "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
+                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and run analysis again.",
+            ),
+            Self::ComposerAuthFailed => (
+                "NVIDIA NIM rejected the API key (401)",
+                "The saved NVIDIA NIM key was not accepted.",
+                "Replace the key in the NVIDIA NIM profile settings, save it, and run analysis again.",
+            ),
+            Self::ComposerCreditsExhausted => (
+                "NVIDIA NIM credits exhausted (402)",
+                "NVIDIA NIM reported that the account has no credits left.",
+                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+            ),
+            Self::ComposerRateLimited => (
+                "NVIDIA NIM rate limit reached (429)",
+                "NVIDIA NIM is rate limiting requests right now.",
+                "Wait a moment and run analysis again, or switch to the free OpenCode profile.",
+            ),
+            Self::ComposerTimeout => (
+                "NVIDIA NIM request timed out",
+                "NVIDIA NIM did not respond before the request timed out.",
+                "Check your internet connection and run analysis again.",
+            ),
+            Self::ComposerNetwork => (
+                "Could not reach NVIDIA NIM",
+                "The network request to NVIDIA NIM failed before a response was received.",
+                "Check your internet connection and run analysis again, or switch back to the free OpenCode profile.",
             ),
             Self::EmptyOutput => (
                 "Empty Style Profile reply",
@@ -260,6 +296,10 @@ pub enum AnalysisOutcome {
         title: String,
         message: String,
         hint: String,
+        #[serde(default)]
+        can_switch_to_fallback: bool,
+        #[serde(default)]
+        can_switch_to_free: bool,
     },
 }
 
@@ -337,23 +377,38 @@ struct SampleRow {
 // Failure helpers
 // ---------------------------------------------------------------------------
 
+fn switch_flags(code: AnalysisErrorCode) -> (bool, bool) {
+    match code {
+        AnalysisErrorCode::ComposerLimit => (true, false),
+        AnalysisErrorCode::ComposerCreditsExhausted
+        | AnalysisErrorCode::ComposerRateLimited => (false, true),
+        _ => (false, false),
+    }
+}
+
 pub fn failure(code: AnalysisErrorCode) -> AnalysisOutcome {
     let (title, message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     AnalysisOutcome::Failure {
         code,
         title: title.to_string(),
         message: message.to_string(),
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
 pub fn failure_with_message(code: AnalysisErrorCode, message: String) -> AnalysisOutcome {
     let (title, _default_message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     AnalysisOutcome::Failure {
         code,
         title: title.to_string(),
         message,
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
@@ -363,6 +418,7 @@ fn failure_with_detail(
 ) -> AnalysisOutcome {
     let (title, default_message, hint) = code.presentation();
     let detail = message.into();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     AnalysisOutcome::Failure {
         code,
         title: title.to_string(),
@@ -372,6 +428,34 @@ fn failure_with_detail(
             detail
         },
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
+    }
+}
+
+fn failure_from_provider(code: AnalysisErrorCode, failure_info: FreeModelFailure) -> AnalysisOutcome {
+    let (title, message, hint) = match failure_info.hint {
+        Some(hint) => (failure_info.title, failure_info.message, hint),
+        None => {
+            let (title, message, hint) = code.presentation();
+            (
+                title.to_string(),
+                if failure_info.message.trim().is_empty() {
+                    message.to_string()
+                } else {
+                    failure_info.message
+                },
+                hint.to_string(),
+            )
+        }
+    };
+    AnalysisOutcome::Failure {
+        code,
+        title,
+        message,
+        hint,
+        can_switch_to_fallback: false,
+        can_switch_to_free: failure_info.can_switch_to_free,
     }
 }
 
@@ -1193,14 +1277,35 @@ fn validate_and_build_profile(
 // Workflow
 // ---------------------------------------------------------------------------
 
-fn map_free_model_failure(code: FreeModelErrorCode) -> AnalysisErrorCode {
-    match code {
-        FreeModelErrorCode::OpencodeMissing => AnalysisErrorCode::ComposerUnavailable,
-        FreeModelErrorCode::NotSignedIn => AnalysisErrorCode::ComposerNotSignedIn,
-        FreeModelErrorCode::FreeLimit => AnalysisErrorCode::ComposerLimit,
-        FreeModelErrorCode::MalformedOutput => AnalysisErrorCode::MalformedOutput,
-        FreeModelErrorCode::EmptyOutput => AnalysisErrorCode::EmptyOutput,
-        FreeModelErrorCode::InvocationFailed => AnalysisErrorCode::InvocationFailed,
+fn composer_failure_outcome(failure_info: FreeModelFailure) -> AnalysisOutcome {
+    match failure_info.code {
+        FreeModelErrorCode::OpencodeMissing => failure(AnalysisErrorCode::ComposerUnavailable),
+        FreeModelErrorCode::NotSignedIn => failure(AnalysisErrorCode::ComposerNotSignedIn),
+        FreeModelErrorCode::FreeLimit => failure(AnalysisErrorCode::ComposerLimit),
+        FreeModelErrorCode::MissingKey | FreeModelErrorCode::CredentialStoreFailed => {
+            failure_from_provider(AnalysisErrorCode::ComposerKeyMissing, failure_info)
+        }
+        FreeModelErrorCode::AuthFailed => {
+            failure_from_provider(AnalysisErrorCode::ComposerAuthFailed, failure_info)
+        }
+        FreeModelErrorCode::CreditsExhausted => {
+            failure_from_provider(AnalysisErrorCode::ComposerCreditsExhausted, failure_info)
+        }
+        FreeModelErrorCode::RateLimited => {
+            failure_from_provider(AnalysisErrorCode::ComposerRateLimited, failure_info)
+        }
+        FreeModelErrorCode::ProviderTimeout => {
+            failure_from_provider(AnalysisErrorCode::ComposerTimeout, failure_info)
+        }
+        FreeModelErrorCode::ProviderNetwork => {
+            failure_from_provider(AnalysisErrorCode::ComposerNetwork, failure_info)
+        }
+        FreeModelErrorCode::HttpError => {
+            failure_from_provider(AnalysisErrorCode::InvocationFailed, failure_info)
+        }
+        FreeModelErrorCode::MalformedOutput => failure(AnalysisErrorCode::MalformedOutput),
+        FreeModelErrorCode::EmptyOutput => failure(AnalysisErrorCode::EmptyOutput),
+        FreeModelErrorCode::InvocationFailed => failure(AnalysisErrorCode::InvocationFailed),
     }
 }
 
@@ -1294,25 +1399,20 @@ fn compose_language_profile(
     );
     let invocation = prompts::build_composer_invocation(workspace, "analysis", &variables)
         .map_err(|err| failure_with_detail(AnalysisErrorCode::PromptInvalid, err.to_string()))?;
-    let outcome = run_free_model_test(composer, &invocation.prompt);
-    match outcome {
-        FreeModelTestOutcome::Success(success) => {
-            validate_and_build_profile(
-                language,
-                &success.reply_text,
-                mode,
-                email_count,
-                samples.len(),
-                thin_state,
-                now,
-            )
-            .map_err(|message| failure_with_detail(AnalysisErrorCode::InvalidProfile, message))
-        }
-        FreeModelTestOutcome::Failure(failure_info) => {
-            let code = map_free_model_failure(failure_info.code);
-            Err(failure(code))
-        }
-    }
+    let reply_text = match run_writer_composer(composer, &invocation.prompt) {
+        Ok(text) => text,
+        Err(failure_info) => return Err(composer_failure_outcome(failure_info)),
+    };
+    validate_and_build_profile(
+        language,
+        &reply_text,
+        mode,
+        email_count,
+        samples.len(),
+        thin_state,
+        now,
+    )
+    .map_err(|message| failure_with_detail(AnalysisErrorCode::InvalidProfile, message))
 }
 
 fn write_profile_file(workspace: &Path, relative: &str, content: &str) -> Result<(), ()> {

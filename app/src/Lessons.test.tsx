@@ -152,7 +152,7 @@ describe("LessonsScreen", () => {
         }),
       ),
     );
-    expect(await screen.findByTestId("lessons-empty")).toHaveTextContent("No lasting rules yet");
+    expect(await screen.findByTestId("lessons-empty")).toHaveTextContent("No lasting Lessons yet");
     expect(screen.getByTestId("lessons-pending-empty")).toBeInTheDocument();
     expect(screen.getByTestId("lessons-log-empty")).toBeInTheDocument();
     unmount();
@@ -183,7 +183,7 @@ describe("LessonsScreen", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("shows active rules with provenance and handles pending accept/decline", async () => {
+  it("shows active Lessons with provenance and handles pending accept/decline", async () => {
     const user = userEvent.setup();
     const rule = makeRule({
       supersedes: ["lesson_old"],
@@ -278,7 +278,7 @@ describe("LessonsScreen", () => {
       "explicit always/never/from now on",
     );
     expect(screen.getByTestId("lesson-rule-supersedes-lesson_20261215T120000Z")).toHaveTextContent(
-      "newer rule wins",
+      "newer Lesson wins",
     );
     expect(screen.getByTestId("lesson-log-0")).toHaveTextContent("rule_added");
 
@@ -606,7 +606,7 @@ describe("LearningPanel Lesson prompt", () => {
     );
   });
 
-  it("shows a generalized rule and conflict notice after an explicit edit rule", async () => {
+  it("shows a generalized Lesson and conflict notice after an explicit edit Lesson", async () => {
     const user = userEvent.setup();
     const rule = makeRule();
     const learningApi: LearningApi = {
@@ -643,7 +643,7 @@ describe("LearningPanel Lesson prompt", () => {
       "Always use 'Thanks,' as the sign-off.",
     );
     expect(screen.getByTestId("learning-lesson-conflict")).toHaveTextContent(
-      "Newer rule wins",
+      "Newer Lesson wins",
     );
     expect(screen.queryByTestId("learning-lesson-prompt")).toBeNull();
   });

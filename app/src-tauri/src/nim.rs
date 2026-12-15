@@ -32,6 +32,10 @@ pub const NIM_REQUEST_TIMEOUT_MS: u64 = 60_000;
 /// Max output tokens for the Settings test call.
 pub const NIM_TEST_MAX_TOKENS: u32 = 512;
 
+/// Max output tokens for real writer-only Composer calls (drafts, replies,
+/// profiles, labels). The test call keeps the small cap above.
+pub const NIM_COMPOSER_MAX_TOKENS: u32 = 4096;
+
 /// Cost note shown in Settings: NIM reports token usage, not a per-call dollar cost.
 pub const NIM_COST_NOTE: &str =
     "NVIDIA NIM free trial credits — no per-call dollar cost is reported.";
@@ -275,8 +279,13 @@ pub fn clear_nim_key(credentials: &dyn CredentialStore) -> Result<NimKeyStatus, 
 }
 
 /// Build the OpenAI-compatible chat completions request for a writer-only
-/// invocation. The API key travels only in the Authorization header.
-pub fn build_chat_request(invocation: &ComposerInvocation, api_key: &str) -> HttpRequest {
+/// invocation with an explicit output-token cap. The API key travels only in
+/// the Authorization header.
+pub fn build_chat_request_with_max_tokens(
+    invocation: &ComposerInvocation,
+    api_key: &str,
+    max_tokens: u32,
+) -> HttpRequest {
     let body = json!({
         "model": NIM_MODEL_ID,
         "messages": [
@@ -284,7 +293,7 @@ pub fn build_chat_request(invocation: &ComposerInvocation, api_key: &str) -> Htt
             {"role": "user", "content": invocation.prompt}
         ],
         "temperature": 0.2,
-        "max_tokens": NIM_TEST_MAX_TOKENS,
+        "max_tokens": max_tokens,
         "stream": false
     });
     HttpRequest {
@@ -302,6 +311,11 @@ pub fn build_chat_request(invocation: &ComposerInvocation, api_key: &str) -> Htt
     }
 }
 
+/// Build the Settings/fallback test request (small output cap).
+pub fn build_chat_request(invocation: &ComposerInvocation, api_key: &str) -> HttpRequest {
+    build_chat_request_with_max_tokens(invocation, api_key, NIM_TEST_MAX_TOKENS)
+}
+
 /// Run the fallback test call headlessly against any transport + credential store.
 pub fn run_nim_test_call(
     http: &dyn HttpTransport,
@@ -310,7 +324,24 @@ pub fn run_nim_test_call(
 ) -> NimTestOutcome {
     // Same writer-only invocation constructor the free OpenCode path uses.
     let invocation = ComposerInvocation::writer_only(prompt);
+    run_nim_call(http, credentials, &invocation, NIM_TEST_MAX_TOKENS)
+}
 
+/// Run a real writer-only Composer call through NVIDIA NIM direct HTTP.
+pub fn run_nim_completion(
+    http: &dyn HttpTransport,
+    credentials: &dyn CredentialStore,
+    invocation: &ComposerInvocation,
+) -> NimTestOutcome {
+    run_nim_call(http, credentials, invocation, NIM_COMPOSER_MAX_TOKENS)
+}
+
+fn run_nim_call(
+    http: &dyn HttpTransport,
+    credentials: &dyn CredentialStore,
+    invocation: &ComposerInvocation,
+    max_tokens: u32,
+) -> NimTestOutcome {
     let api_key = match credentials.load() {
         Ok(Some(secret)) if !secret.trim().is_empty() => secret,
         Ok(_) => return failure(missing_key_failure()),
@@ -332,7 +363,7 @@ pub fn run_nim_test_call(
         }
     };
 
-    let request = build_chat_request(&invocation, &api_key);
+    let request = build_chat_request_with_max_tokens(invocation, &api_key, max_tokens);
     match http.post_json(&request) {
         Ok(response) => evaluate_response(&response, &api_key),
         Err(TransportError::Timeout) => failure(NimFailure {
@@ -340,7 +371,7 @@ pub fn run_nim_test_call(
             title: "NVIDIA NIM request timed out".to_string(),
             message: "NVIDIA NIM did not respond before the request timed out.".to_string(),
             hint: Some(
-                "Check your internet connection and try the test again. The free OpenCode profile is still available if NIM stays unreachable."
+                "Check your internet connection and try again. The free OpenCode profile is still available if NIM stays unreachable."
                     .to_string(),
             ),
             can_switch_to_free: false,
@@ -352,7 +383,7 @@ pub fn run_nim_test_call(
             message: "The network request to NVIDIA NIM failed before a response was received."
                 .to_string(),
             hint: Some(
-                "Check your internet connection and try the test again, or switch back to the free OpenCode profile."
+                "Check your internet connection and try again, or switch back to the free OpenCode profile."
                     .to_string(),
             ),
             can_switch_to_free: false,

@@ -55,17 +55,17 @@ function RuleCard({ rule }: { rule: LessonRuleView }) {
       </p>
       {provenance.editIds && provenance.editIds.length > 0 ? (
         <p className="lesson-muted">
-          Edits: {provenance.editIds.map((id) => `edit ${id}`).join(", ")} · rule{" "}
+          Edits: {provenance.editIds.map((id) => `edit ${id}`).join(", ")} · Lesson{" "}
           <code>{rule.id}</code>
         </p>
       ) : (
         <p className="lesson-muted">
-          Rule <code>{rule.id}</code>
+          Lesson <code>{rule.id}</code>
         </p>
       )}
       {rule.supersedes && rule.supersedes.length > 0 ? (
         <p className="lesson-muted" data-testid={`lesson-rule-supersedes-${rule.id}`}>
-          Superseded older conflicting rule(s): {rule.supersedes.join(", ")} — newer rule wins.
+          Superseded older conflicting Lesson(s): {rule.supersedes.join(", ")} — newer Lesson wins.
         </p>
       ) : null}
     </article>
@@ -164,9 +164,9 @@ export default function LessonsScreen({ api = tauriLessonsApi }: LessonsScreenPr
         <p className="eyebrow">Stage 8 · Safe Zone only</p>
         <h1>Lessons</h1>
         <p className="page-lede">
-          Lasting rules derived from Edit pairs in Draft and Reply mode. A rule is generalized
+          Lasting Lessons derived from Edit pairs in Draft and Reply mode. A Lesson is generalized
           only when you say always/never/from now on or the same pattern appears 2+ times;
-          ambiguous first patterns ask you first. Newer rules win over conflicting older ones and
+          ambiguous first patterns ask you first. Newer Lessons win over conflicting older ones and
           every change snapshots <code>profile/history/</code> first and appends{" "}
           <code>profile/CHANGELOG.md</code>.
         </p>
@@ -196,7 +196,7 @@ export default function LessonsScreen({ api = tauriLessonsApi }: LessonsScreenPr
           <p className="eyebrow">Pending confirmation</p>
           <h2 id="lessons-pending-title">Should I remember these as a general preference?</h2>
           <p className="lesson-muted">
-            Ambiguous first-time patterns are logged only until you accept them as a lasting rule
+            Ambiguous first-time patterns are logged only until you accept them as a lasting Lesson
             or decline to keep them as log-only.
           </p>
         </div>
@@ -226,10 +226,10 @@ export default function LessonsScreen({ api = tauriLessonsApi }: LessonsScreenPr
         data-testid="lessons-rules"
       >
         <div className="lessons-section-head">
-          <p className="eyebrow">Current rules · provenance</p>
+          <p className="eyebrow">Current Lessons · provenance</p>
           <h2 id="lessons-rules-title">Active Lessons</h2>
           <p className="lesson-muted">
-            {snapshot.counts.activeRules} active rule(s) · {snapshot.counts.pending} pending ·{" "}
+            {snapshot.counts.activeRules} active Lesson(s) · {snapshot.counts.pending} pending ·{" "}
             {snapshot.counts.logged} log entr{snapshot.counts.logged === 1 ? "y" : "ies"}
           </p>
         </div>
@@ -241,10 +241,10 @@ export default function LessonsScreen({ api = tauriLessonsApi }: LessonsScreenPr
           </div>
         ) : (
           <div className="lessons-empty" data-testid="lessons-empty">
-            <p>No lasting rules yet.</p>
+            <p>No lasting Lessons yet.</p>
             <p className="lesson-muted">
               Log-only edits and pending questions live in <code>{snapshot.paths.state}</code>;
-              active rules appear here and in <code>{snapshot.paths.lessons}</code>.
+              active Lessons appear here and in <code>{snapshot.paths.lessons}</code>.
             </p>
           </div>
         )}

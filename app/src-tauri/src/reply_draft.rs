@@ -33,12 +33,12 @@ use serde_json::{json, Value};
 use crate::answer_bank::AnswerSuggestionView;
 use crate::composer::Composer;
 use crate::draft::{
-    self, AcceptedSuggestion, CheckIssue, Draft, DraftChecksSummary, DraftExemplar, DraftOption,
-    DraftPaths, DraftRequestInput, DraftRequestSaved, DraftRetrieval, DraftSnapshot,
-    SafeZoneContextInput, TempRunDir,
+    self, AcceptedSuggestion, CheckContext, CheckIssue, Draft, DraftChecksSummary, DraftExemplar,
+    DraftOption, DraftPaths, DraftRequestInput, DraftRequestSaved, DraftRetrieval, DraftSnapshot,
+    FixLoopOutcome, OptionCheckHook, SafeZoneContextInput, TempRunDir,
 };
 use crate::draft_suggestions::{self, DraftSuggestionErrorCode, DraftSuggestionsOutcome};
-use crate::free_model::{run_free_model_test, FreeModelErrorCode, FreeModelTestOutcome};
+use crate::free_model::{FreeModelErrorCode, FreeModelFailure, run_writer_composer};
 use crate::index::EmbedderMode;
 use crate::pipeline::{self, PipelinePaths, RunError, VENDOR_HINT};
 use crate::prompts;
@@ -142,6 +142,12 @@ pub enum ReplyDraftErrorCode {
     ComposerUnavailable,
     ComposerNotSignedIn,
     ComposerLimit,
+    ComposerKeyMissing,
+    ComposerAuthFailed,
+    ComposerCreditsExhausted,
+    ComposerRateLimited,
+    ComposerTimeout,
+    ComposerNetwork,
     EmptyOutput,
     MalformedOutput,
     InvalidOptions,
@@ -197,7 +203,37 @@ impl ReplyDraftErrorCode {
             Self::ComposerLimit => (
                 "Free usage limit reached",
                 "OpenCode's free model usage limit was reached while drafting reply Options.",
-                "Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.",
+                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+            ),
+            Self::ComposerKeyMissing => (
+                "NVIDIA NIM key not saved",
+                "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
+                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+            ),
+            Self::ComposerAuthFailed => (
+                "NVIDIA NIM rejected the API key (401)",
+                "The saved NVIDIA NIM key was not accepted.",
+                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+            ),
+            Self::ComposerCreditsExhausted => (
+                "NVIDIA NIM credits exhausted (402)",
+                "NVIDIA NIM reported that the account has no credits left.",
+                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+            ),
+            Self::ComposerRateLimited => (
+                "NVIDIA NIM rate limit reached (429)",
+                "NVIDIA NIM is rate limiting requests right now.",
+                "Wait a moment and try again, or switch to the free OpenCode profile.",
+            ),
+            Self::ComposerTimeout => (
+                "NVIDIA NIM request timed out",
+                "NVIDIA NIM did not respond before the request timed out.",
+                "Check your internet connection and try again.",
+            ),
+            Self::ComposerNetwork => (
+                "Could not reach NVIDIA NIM",
+                "The network request to NVIDIA NIM failed before a response was received.",
+                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
             ),
             Self::EmptyOutput => (
                 "Empty Composer reply",
@@ -258,6 +294,10 @@ pub enum ReplyDraftOutcome {
         title: String,
         message: String,
         hint: String,
+        #[serde(default)]
+        can_switch_to_fallback: bool,
+        #[serde(default)]
+        can_switch_to_free: bool,
     },
 }
 
@@ -283,23 +323,38 @@ pub enum ReplyQuestionSuggestionsOutcome {
     },
 }
 
+fn switch_flags(code: ReplyDraftErrorCode) -> (bool, bool) {
+    match code {
+        ReplyDraftErrorCode::ComposerLimit => (true, false),
+        ReplyDraftErrorCode::ComposerCreditsExhausted
+        | ReplyDraftErrorCode::ComposerRateLimited => (false, true),
+        _ => (false, false),
+    }
+}
+
 pub fn failure(code: ReplyDraftErrorCode) -> ReplyDraftOutcome {
     let (title, message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     ReplyDraftOutcome::Failure {
         code,
         title: title.to_string(),
         message: message.to_string(),
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
 pub fn failure_with_message(code: ReplyDraftErrorCode, message: String) -> ReplyDraftOutcome {
     let (title, _default_message, hint) = code.presentation();
+    let (can_switch_to_fallback, can_switch_to_free) = switch_flags(code);
     ReplyDraftOutcome::Failure {
         code,
         title: title.to_string(),
         message,
         hint: hint.to_string(),
+        can_switch_to_fallback,
+        can_switch_to_free,
     }
 }
 
@@ -362,29 +417,95 @@ fn map_suggestion_code(code: DraftSuggestionErrorCode) -> ReplyDraftErrorCode {
     }
 }
 
-fn map_free_model_error(code: FreeModelErrorCode) -> ReplyDraftErrorCode {
-    match code {
-        FreeModelErrorCode::OpencodeMissing => ReplyDraftErrorCode::ComposerUnavailable,
-        FreeModelErrorCode::NotSignedIn => ReplyDraftErrorCode::ComposerNotSignedIn,
-        FreeModelErrorCode::FreeLimit => ReplyDraftErrorCode::ComposerLimit,
-        FreeModelErrorCode::MalformedOutput => ReplyDraftErrorCode::MalformedOutput,
-        FreeModelErrorCode::EmptyOutput => ReplyDraftErrorCode::EmptyOutput,
-        FreeModelErrorCode::InvocationFailed => ReplyDraftErrorCode::InvocationFailed,
+fn failure_from_provider(
+    code: ReplyDraftErrorCode,
+    failure_info: FreeModelFailure,
+) -> ReplyDraftOutcome {
+    let (title, message, hint) = match failure_info.hint {
+        Some(hint) => (failure_info.title, failure_info.message, hint),
+        None => {
+            let (title, message, hint) = code.presentation();
+            (
+                title.to_string(),
+                if failure_info.message.trim().is_empty() {
+                    message.to_string()
+                } else {
+                    failure_info.message
+                },
+                hint.to_string(),
+            )
+        }
+    };
+    ReplyDraftOutcome::Failure {
+        code,
+        title,
+        message,
+        hint,
+        can_switch_to_fallback: false,
+        can_switch_to_free: failure_info.can_switch_to_free,
+    }
+}
+
+fn composer_failure_outcome(failure_info: FreeModelFailure) -> ReplyDraftOutcome {
+    match failure_info.code {
+        FreeModelErrorCode::OpencodeMissing => failure(ReplyDraftErrorCode::ComposerUnavailable),
+        FreeModelErrorCode::NotSignedIn => failure(ReplyDraftErrorCode::ComposerNotSignedIn),
+        FreeModelErrorCode::FreeLimit => failure(ReplyDraftErrorCode::ComposerLimit),
+        FreeModelErrorCode::MissingKey | FreeModelErrorCode::CredentialStoreFailed => {
+            failure_from_provider(ReplyDraftErrorCode::ComposerKeyMissing, failure_info)
+        }
+        FreeModelErrorCode::AuthFailed => {
+            failure_from_provider(ReplyDraftErrorCode::ComposerAuthFailed, failure_info)
+        }
+        FreeModelErrorCode::CreditsExhausted => {
+            failure_from_provider(ReplyDraftErrorCode::ComposerCreditsExhausted, failure_info)
+        }
+        FreeModelErrorCode::RateLimited => {
+            failure_from_provider(ReplyDraftErrorCode::ComposerRateLimited, failure_info)
+        }
+        FreeModelErrorCode::ProviderTimeout => {
+            failure_from_provider(ReplyDraftErrorCode::ComposerTimeout, failure_info)
+        }
+        FreeModelErrorCode::ProviderNetwork => {
+            failure_from_provider(ReplyDraftErrorCode::ComposerNetwork, failure_info)
+        }
+        FreeModelErrorCode::HttpError => {
+            failure_from_provider(ReplyDraftErrorCode::InvocationFailed, failure_info)
+        }
+        FreeModelErrorCode::MalformedOutput => failure(ReplyDraftErrorCode::MalformedOutput),
+        FreeModelErrorCode::EmptyOutput => failure(ReplyDraftErrorCode::EmptyOutput),
+        FreeModelErrorCode::InvocationFailed => failure(ReplyDraftErrorCode::InvocationFailed),
     }
 }
 
 fn call_composer(composer: &dyn Composer, prompt: &str) -> Result<String, ReplyDraftOutcome> {
-    match run_free_model_test(composer, prompt) {
-        FreeModelTestOutcome::Success(success) => Ok(success.reply_text),
-        FreeModelTestOutcome::Failure(failure_info) => {
-            Err(failure(map_free_model_error(failure_info.code)))
-        }
-    }
+    run_writer_composer(composer, prompt).map_err(composer_failure_outcome)
 }
 
 // ---------------------------------------------------------------------------
 // Intake / validation helpers
 // ---------------------------------------------------------------------------
+
+fn resolve_reply_recipient(
+    workspace: &Path,
+    alias: Option<&str>,
+    sender_category: &str,
+) -> draft::ResolvedRecipient {
+    let by_alias = alias.map(|value| draft::resolve_recipient(workspace, value));
+    let by_category = draft::resolve_recipient(workspace, sender_category);
+    let category = by_alias
+        .as_ref()
+        .and_then(|resolved| resolved.category.clone())
+        .or_else(|| by_category.category.clone());
+    let resolved_alias = alias
+        .map(str::to_string)
+        .or_else(|| by_alias.as_ref().and_then(|resolved| resolved.alias.clone()))
+        .or(by_category.alias.clone());
+    draft::ResolvedRecipient {
+        category,
+        alias: resolved_alias,
+    }
+}
 
 fn load_intake(workspace: &Path) -> Result<ReplyIntakeResult, ReplyDraftOutcome> {
     match reply::load_reply_intake(workspace) {
@@ -699,13 +820,10 @@ struct CoverageScriptResult {
 }
 
 fn run_reply_coverage(
-    paths: &PipelinePaths,
-    workspace: &Path,
-    temp: &TempRunDir,
-    language: &str,
+    ctx: &CheckContext<'_>,
     questions: &[String],
     options: &[DraftOption],
-) -> Result<CoverageScriptResult, ReplyDraftOutcome> {
+) -> Result<CoverageScriptResult, draft::DraftOutcome> {
     let options_payload: Vec<Value> = options
         .iter()
         .map(|option| {
@@ -717,48 +835,50 @@ fn run_reply_coverage(
         })
         .collect();
     let payload = json!({
-        "language": language,
+        "language": ctx.language,
         "questions": questions,
         "options": options_payload,
     });
-    let input_path = temp.file("reply-coverage.json");
+    let input_path = ctx.temp.file("reply-coverage.json");
     fs::write(
         &input_path,
         serde_json::to_string(&payload).unwrap_or_default(),
     )
-    .map_err(|_| failure(ReplyDraftErrorCode::ChecksFailed))?;
+    .map_err(|_| draft::failure(draft::DraftErrorCode::ChecksFailed))?;
     let args: Vec<OsString> = vec![
         "--workspace".into(),
-        workspace.as_os_str().to_os_string(),
+        ctx.workspace.as_os_str().to_os_string(),
         "--input".into(),
         input_path.as_os_str().to_os_string(),
     ];
     let output = match pipeline::run_pipeline_script(
-        paths,
-        &paths.reply_coverage_script(),
+        ctx.paths,
+        &ctx.paths.reply_coverage_script(),
         &args,
-        workspace,
+        ctx.workspace,
         draft::CHECK_TIMEOUT,
     ) {
         Ok(output) => output,
-        Err(RunError::Timeout { .. }) => return Err(failure(ReplyDraftErrorCode::Timeout)),
+        Err(RunError::Timeout { .. }) => {
+            return Err(draft::failure(draft::DraftErrorCode::Timeout))
+        }
         Err(RunError::Invocation(_)) => {
-            return Err(failure(ReplyDraftErrorCode::InvocationFailed))
+            return Err(draft::failure(draft::DraftErrorCode::InvocationFailed))
         }
         Err(RunError::Malformed(_)) => {
-            return Err(failure(ReplyDraftErrorCode::MalformedOutput))
+            return Err(draft::failure(draft::DraftErrorCode::MalformedOutput))
         }
     };
     if output.timed_out {
-        return Err(failure(ReplyDraftErrorCode::Timeout));
+        return Err(draft::failure(draft::DraftErrorCode::Timeout));
     }
     let Some(parsed) = draft::last_json_line(&output.stdout) else {
-        return Err(failure(ReplyDraftErrorCode::ChecksFailed));
+        return Err(draft::failure(draft::DraftErrorCode::ChecksFailed));
     };
     let status = parsed.get("status").and_then(Value::as_str).unwrap_or("");
     if status == "error" {
-        return Err(failure_with_message(
-            ReplyDraftErrorCode::ChecksFailed,
+        return Err(draft::failure_with_message(
+            draft::DraftErrorCode::ChecksFailed,
             format!(
                 "The Coverage Check script returned an error ({}).",
                 parsed
@@ -769,10 +889,10 @@ fn run_reply_coverage(
         ));
     }
     if status != "ok" || output.exit_code != Some(0) {
-        return Err(failure(ReplyDraftErrorCode::ChecksFailed));
+        return Err(draft::failure(draft::DraftErrorCode::ChecksFailed));
     }
     serde_json::from_value::<CoverageScriptResult>(parsed)
-        .map_err(|_| failure(ReplyDraftErrorCode::MalformedOutput))
+        .map_err(|_| draft::failure(draft::DraftErrorCode::MalformedOutput))
 }
 
 fn coverage_summary_from(script: &CoverageScriptResult) -> ReplyCoverageSummary {
@@ -824,6 +944,59 @@ fn sync_option_checks(options: &mut [DraftOption], coverage: &ReplyCoverageSumma
         option.checks.passed = option.checks.voice_passed
             && option.checks.fact_passed
             && coverage_passed;
+    }
+}
+
+#[derive(Default)]
+struct ReplyCoverageHook {
+    questions: Vec<String>,
+    summary: Option<ReplyCoverageSummary>,
+}
+
+impl OptionCheckHook for ReplyCoverageHook {
+    fn after_checks(
+        &mut self,
+        ctx: &CheckContext<'_>,
+        options: &mut [DraftOption],
+        voice_fact_passed: bool,
+    ) -> Result<bool, draft::DraftOutcome> {
+        let coverage = run_reply_coverage(ctx, &self.questions, options)?;
+        let summary = coverage_summary_from(&coverage);
+        sync_option_checks(options, &summary);
+        let passed = summary.passed;
+        self.summary = Some(summary);
+        let _ = voice_fact_passed;
+        Ok(passed)
+    }
+
+    fn extra_fix_issues(&self) -> String {
+        let mut text = String::new();
+        if let Some(summary) = &self.summary {
+            for option_coverage in &summary.options {
+                for issue in &option_coverage.issues {
+                    text.push_str(&format!(
+                        "\n- Option {} (Coverage Check, {}): {} Answer that question/request explicitly in every Option using its exact placeholders.",
+                        option_coverage.index, issue.code, issue.message
+                    ));
+                }
+            }
+        }
+        text
+    }
+
+    fn extra_unresolved_parts(&self) -> Vec<String> {
+        let mut parts = Vec::new();
+        if let Some(summary) = &self.summary {
+            for option_coverage in &summary.options {
+                for issue in &option_coverage.issues {
+                    parts.push(format!(
+                        "Option {} Coverage Check ({}): {}",
+                        option_coverage.index, issue.code, issue.message
+                    ));
+                }
+            }
+        }
+        parts
     }
 }
 
@@ -1117,6 +1290,7 @@ pub fn preview_reply_question_suggestions(
             title,
             message,
             hint,
+            ..
         }) => {
             return ReplyQuestionSuggestionsOutcome::Failure {
                 code,
@@ -1141,6 +1315,7 @@ pub fn preview_reply_question_suggestions(
                 title,
                 message,
                 hint,
+                ..
             }) => {
                 return ReplyQuestionSuggestionsOutcome::Failure {
                     code,
@@ -1152,11 +1327,21 @@ pub fn preview_reply_question_suggestions(
             Err(_) => return unexpected_suggestions_failure(),
         };
     let recipient = {
-        let trimmed = intake.analysis.sender_category.trim();
-        if trimmed.is_empty() {
-            "unknown".to_string()
-        } else {
-            trimmed.to_string()
+        let alias = intake
+            .recipient_alias
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        match alias {
+            Some(alias) => alias.to_string(),
+            None => {
+                let trimmed = intake.analysis.sender_category.trim();
+                if trimmed.is_empty() {
+                    "unknown".to_string()
+                } else {
+                    trimmed.to_string()
+                }
+            }
         }
     };
 
@@ -1350,6 +1535,15 @@ pub fn generate_reply_draft(
             trimmed.to_string()
         }
     };
+    let sender_alias = intake
+        .recipient_alias
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let request_recipient = sender_alias
+        .clone()
+        .unwrap_or_else(|| sender_category.clone());
     let accepted_suggestions = match normalize_accepted(&input.accepted_suggestions) {
         Ok(value) => value,
         Err(outcome) => return outcome,
@@ -1362,7 +1556,7 @@ pub fn generate_reply_draft(
     let request_for_validation = DraftRequestInput {
         draft_type: intake.reply_type.email_type.clone(),
         language: effective_language.clone(),
-        recipient: sender_category.clone(),
+        recipient: request_recipient.clone(),
         context: saved_summary_context.clone(),
         context_send_as_typed: false,
         accepted_suggestions: accepted_suggestions.clone(),
@@ -1392,7 +1586,13 @@ pub fn generate_reply_draft(
     );
 
     // 1. Recipient + chosen-language profile resolution (Safe Zone only).
-    let recipient = draft::resolve_recipient(workspace, &sender_category);
+    // Use the hashed sender alias captured during reply intake so same-alias
+    // suggestions, history, and Restore scoping work for reply Drafts.
+    let recipient = resolve_reply_recipient(
+        workspace,
+        sender_alias.as_deref(),
+        &sender_category,
+    );
     let mut notes: Vec<String> = Vec::new();
     if language_overridden {
         notes.push(format!(
@@ -1504,266 +1704,69 @@ pub fn generate_reply_draft(
         Ok(options) => options,
         Err(_) => return failure(ReplyDraftErrorCode::InvalidOptions),
     };
-    let mut current_options = draft::build_options_from_parsed(&parsed, &plan, &signature_template);
-    let mut composer_calls: u32 = 1;
-    let mut fix_rounds: u32 = 0;
-    let mut parse_fix_note: Option<String> = None;
+    let initial_options = draft::build_options_from_parsed(&parsed, &plan, &signature_template);
     let questions = intake.analysis.questions_requests.clone();
-
-    let mut voice = match draft::run_voice_check(
+    let mut hook = ReplyCoverageHook {
+        questions,
+        summary: None,
+    };
+    let check_context = CheckContext {
         paths,
         workspace,
-        &temp,
-        &effective_language,
-        &resolution.effective_type,
-        recipient.category.as_deref().or(Some(sender_category.as_str())),
-        None,
+        temp: &temp,
+        language: &effective_language,
+        effective_type: &resolution.effective_type,
+        category: recipient
+            .category
+            .as_deref()
+            .or(Some(sender_category.as_str())),
+        alias: recipient.alias.as_deref(),
+        plan: &plan,
+        exemplars: &retrieval.exemplars,
+        request_text: &reply_request_text,
+        accepted_suggestions: &validated.accepted_suggestions,
+    };
+    let initial_voice = match check_context.voice(&initial_options) {
+        Ok(result) => result,
+        Err(outcome) => return map_draft_check_failure(outcome),
+    };
+    let initial_fact = match check_context.fact(&initial_options) {
+        Ok(result) => result,
+        Err(outcome) => return map_draft_check_failure(outcome),
+    };
+    // 5-6. Shared Draft pipeline: fix/recheck up to 2 rounds, then replace
+    // untraced facts deterministically and surface one unresolved line.
+    let FixLoopOutcome {
+        options: current_options,
+        voice,
+        fact,
+        fix_rounds,
+        composer_calls,
+        passed,
+        fact_replacements,
+        unresolved_line,
+    } = match draft::run_fix_and_recheck_loop(
+        composer,
+        &check_context,
         &plan,
-        &current_options,
-        &retrieval.exemplars,
+        &signature_template,
+        draft::DRAFT_FIX_TEMPLATE,
+        &fix_base_vars,
+        initial_options,
+        initial_voice,
+        initial_fact,
+        1,
+        MAX_SELECTED_ROUNDS,
+        None,
+        &mut hook,
     ) {
-        Ok(result) => result,
+        Ok(outcome) => outcome,
         Err(outcome) => return map_draft_check_failure(outcome),
     };
-    let mut fact = match draft::run_fact_check(
-        paths,
-        workspace,
-        &temp,
-        &effective_language,
-        &reply_request_text,
-        &validated.accepted_suggestions,
-        &current_options,
-    ) {
-        Ok(result) => result,
-        Err(outcome) => return map_draft_check_failure(outcome),
-    };
-    let mut coverage = match run_reply_coverage(
-        paths,
-        workspace,
-        &temp,
-        &effective_language,
-        &questions,
-        &current_options,
-    ) {
-        Ok(result) => result,
-        Err(outcome) => return outcome,
-    };
-    let mut voice_fact_passed = draft::apply_checks(&mut current_options, &voice, &fact);
-    let mut coverage_summary = coverage_summary_from(&coverage);
-    sync_option_checks(&mut current_options, &coverage_summary);
-    let mut passed = voice_fact_passed && coverage_summary.passed;
-
-    // 5. Fix and re-check up to 2 rounds on Voice/Fact/Coverage failures.
-    while !passed && fix_rounds < MAX_SELECTED_ROUNDS {
-        fix_rounds += 1;
-        let mut issues_text = draft::format_issues_for_fix(&current_options, parse_fix_note.as_deref());
-        for option_coverage in &coverage_summary.options {
-            for issue in &option_coverage.issues {
-                issues_text.push_str(&format!(
-                    "\n- Option {} (Coverage Check, {}): {} Answer that question/request explicitly in every Option using its exact placeholders.",
-                    option_coverage.index, issue.code, issue.message
-                ));
-            }
-        }
-        let previous_options =
-            draft::format_previous_options(&current_options, &signature_template);
-        let mut fix_vars = fix_base_vars.clone();
-        fix_vars.insert("issues".to_string(), issues_text);
-        fix_vars.insert("previous_options".to_string(), previous_options);
-        let fix_prompt = match prompts::render_template(draft::DRAFT_FIX_TEMPLATE, &fix_vars) {
-            Ok(prompt) => prompt,
-            Err(err) => {
-                return failure_with_message(ReplyDraftErrorCode::PromptInvalid, err.to_string())
-            }
-        };
-        composer_calls += 1;
-        let reply = match call_composer(composer, &fix_prompt) {
-            Ok(text) => text,
-            Err(outcome) => return outcome,
-        };
-        match draft::parse_draft_options(&reply) {
-            Ok(parsed_fix) => {
-                let new_options =
-                    draft::build_options_from_parsed(&parsed_fix, &plan, &signature_template);
-                let new_voice = match draft::run_voice_check(
-                    paths,
-                    workspace,
-                    &temp,
-                    &effective_language,
-                    &resolution.effective_type,
-                    recipient.category.as_deref().or(Some(sender_category.as_str())),
-                    None,
-                    &plan,
-                    &new_options,
-                    &retrieval.exemplars,
-                ) {
-                    Ok(result) => result,
-                    Err(outcome) => return map_draft_check_failure(outcome),
-                };
-                let new_fact = match draft::run_fact_check(
-                    paths,
-                    workspace,
-                    &temp,
-                    &effective_language,
-                    &reply_request_text,
-                    &validated.accepted_suggestions,
-                    &new_options,
-                ) {
-                    Ok(result) => result,
-                    Err(outcome) => return map_draft_check_failure(outcome),
-                };
-                let new_coverage = match run_reply_coverage(
-                    paths,
-                    workspace,
-                    &temp,
-                    &effective_language,
-                    &questions,
-                    &new_options,
-                ) {
-                    Ok(result) => result,
-                    Err(outcome) => return outcome,
-                };
-                current_options = new_options;
-                voice = new_voice;
-                fact = new_fact;
-                coverage = new_coverage;
-                parse_fix_note = None;
-                voice_fact_passed = draft::apply_checks(&mut current_options, &voice, &fact);
-                coverage_summary = coverage_summary_from(&coverage);
-                sync_option_checks(&mut current_options, &coverage_summary);
-                passed = voice_fact_passed && coverage_summary.passed;
-            }
-            Err(_) => {
-                parse_fix_note = Some(
-                    "The previous reply could not be parsed into exactly 3 Options in the required format."
-                        .to_string(),
-                );
-            }
-        }
-    }
-
-    // 6. Still unresolved after the fix rounds: remove untraced facts
-    // deterministically, re-check, and surface one clear unresolved line.
-    let mut fact_replacements: Vec<String> = Vec::new();
-    let mut unresolved_line: Option<String> = None;
-    if !passed {
-        let mut replacements: Vec<String> = Vec::new();
-        for fact_option in &fact.options {
-            for issue in &fact_option.issues {
-                let kind = if issue.kind.is_empty() {
-                    issue.code.replace("untraced_", "")
-                } else {
-                    issue.kind.clone()
-                };
-                fact_replacements.push(format!(
-                    "Option {}: untraced {} replaced with {}",
-                    fact_option.index, kind, issue.placeholder
-                ));
-                replacements.push(format!(
-                    "Option {}: untraced {} replaced with {}",
-                    fact_option.index, kind, issue.placeholder
-                ));
-            }
-        }
-        for option in current_options.iter_mut() {
-            let Some(fact_option) = fact.options.iter().find(|item| item.index == option.index)
-            else {
-                continue;
-            };
-            if !fact_option.issues.is_empty() {
-                option.subject = fact_option.sanitized_subject.clone();
-                option.body = fact_option.sanitized_body.clone();
-            }
-        }
-        // Re-check the sanitized Options so the reported checks reflect what is
-        // shown/persisted.
-        voice = match draft::run_voice_check(
-            paths,
-            workspace,
-            &temp,
-            &effective_language,
-            &resolution.effective_type,
-            recipient.category.as_deref().or(Some(sender_category.as_str())),
-            None,
-            &plan,
-            &current_options,
-            &retrieval.exemplars,
-        ) {
-            Ok(result) => result,
-            Err(outcome) => return map_draft_check_failure(outcome),
-        };
-        fact = match draft::run_fact_check(
-            paths,
-            workspace,
-            &temp,
-            &effective_language,
-            &reply_request_text,
-            &validated.accepted_suggestions,
-            &current_options,
-        ) {
-            Ok(result) => result,
-            Err(outcome) => return map_draft_check_failure(outcome),
-        };
-        coverage = match run_reply_coverage(
-            paths,
-            workspace,
-            &temp,
-            &effective_language,
-            &questions,
-            &current_options,
-        ) {
-            Ok(result) => result,
-            Err(outcome) => return outcome,
-        };
-        voice_fact_passed = draft::apply_checks(&mut current_options, &voice, &fact);
-        coverage_summary = coverage_summary_from(&coverage);
-        sync_option_checks(&mut current_options, &coverage_summary);
-        passed = voice_fact_passed && coverage_summary.passed;
-
-        let mut parts: Vec<String> = Vec::new();
-        if let Some(note) = &parse_fix_note {
-            parts.push(note.clone());
-        }
-        for option in &current_options {
-            for issue in &option.checks.voice_issues {
-                parts.push(format!(
-                    "Option {} Voice Check ({}): {}",
-                    option.index, issue.code, issue.message
-                ));
-            }
-            for issue in &option.checks.fact_issues {
-                parts.push(format!(
-                    "Option {} Fact Check ({}): {}",
-                    option.index, issue.code, issue.message
-                ));
-            }
-        }
-        for option_coverage in &coverage_summary.options {
-            for issue in &option_coverage.issues {
-                parts.push(format!(
-                    "Option {} Coverage Check ({}): {}",
-                    option_coverage.index, issue.code, issue.message
-                ));
-            }
-        }
-        if !replacements.is_empty() {
-            parts.push(format!(
-                "untraced facts removed from display: {}",
-                replacements.join(", ")
-            ));
-        }
-        if parts.is_empty() {
-            parts.push("Checks still reported a problem after automatic fixes.".to_string());
-        }
-        unresolved_line = Some(draft::summary_one_line(
-            &format!(
-                "Unresolved after {} fix round(s): {}",
-                fix_rounds,
-                parts.join("; ")
-            ),
-            700,
-        ));
-    }
+    let coverage_summary = hook
+        .summary
+        .clone()
+        .expect("reply coverage runs during the shared check loop");
 
     // 7. Persist Draft (restore-compatible) + reply-mode pending.json.
     let draft_paths = DraftPaths {
@@ -1814,7 +1817,7 @@ pub fn generate_reply_draft(
         request: DraftRequestSaved {
             draft_type: intake.reply_type.email_type.clone(),
             language: effective_language.clone(),
-            recipient: sender_category.clone(),
+            recipient: request_recipient.clone(),
             recipient_category: recipient
                 .category
                 .clone()
@@ -1855,10 +1858,35 @@ fn map_draft_check_failure(outcome: draft::DraftOutcome) -> ReplyDraftOutcome {
             title,
             message,
             hint,
+            can_switch_to_fallback,
+            can_switch_to_free,
         } => {
             let mapped = match code {
                 draft::DraftErrorCode::MissingBundle => ReplyDraftErrorCode::MissingBundle,
                 draft::DraftErrorCode::WorkspaceMissing => ReplyDraftErrorCode::WorkspaceMissing,
+                draft::DraftErrorCode::PromptInvalid => ReplyDraftErrorCode::PromptInvalid,
+                draft::DraftErrorCode::ComposerUnavailable => {
+                    ReplyDraftErrorCode::ComposerUnavailable
+                }
+                draft::DraftErrorCode::ComposerNotSignedIn => {
+                    ReplyDraftErrorCode::ComposerNotSignedIn
+                }
+                draft::DraftErrorCode::ComposerLimit => ReplyDraftErrorCode::ComposerLimit,
+                draft::DraftErrorCode::ComposerKeyMissing => {
+                    ReplyDraftErrorCode::ComposerKeyMissing
+                }
+                draft::DraftErrorCode::ComposerAuthFailed => {
+                    ReplyDraftErrorCode::ComposerAuthFailed
+                }
+                draft::DraftErrorCode::ComposerCreditsExhausted => {
+                    ReplyDraftErrorCode::ComposerCreditsExhausted
+                }
+                draft::DraftErrorCode::ComposerRateLimited => {
+                    ReplyDraftErrorCode::ComposerRateLimited
+                }
+                draft::DraftErrorCode::ComposerTimeout => ReplyDraftErrorCode::ComposerTimeout,
+                draft::DraftErrorCode::ComposerNetwork => ReplyDraftErrorCode::ComposerNetwork,
+                draft::DraftErrorCode::EmptyOutput => ReplyDraftErrorCode::EmptyOutput,
                 draft::DraftErrorCode::Timeout => ReplyDraftErrorCode::Timeout,
                 draft::DraftErrorCode::MalformedOutput => ReplyDraftErrorCode::MalformedOutput,
                 draft::DraftErrorCode::InvocationFailed => ReplyDraftErrorCode::InvocationFailed,
@@ -1870,6 +1898,8 @@ fn map_draft_check_failure(outcome: draft::DraftOutcome) -> ReplyDraftOutcome {
                 title,
                 message,
                 hint,
+                can_switch_to_fallback,
+                can_switch_to_free,
             }
         }
         draft::DraftOutcome::Invalid { field, message } => {
@@ -1949,6 +1979,7 @@ mod tests {
             injection_flagged: false,
             injection_warning: None,
             detected_language: reply::ReplyLanguage::En,
+            recipient_alias: Some("rcpt_sender_a".to_string()),
             analysis: reply::ReplyAnalysis {
                 text: "analysis".to_string(),
                 sender_category: "client".to_string(),

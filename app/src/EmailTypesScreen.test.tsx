@@ -503,6 +503,50 @@ describe("EmailTypesScreen", () => {
     expect(screen.queryByTestId("email-types-error")).not.toBeInTheDocument();
   });
 
+  it("offers one-click switch to the NVIDIA NIM fallback on free-limit and retries on NIM", async () => {
+    const user = userEvent.setup();
+    const snapshot = makeSnapshot();
+    const analyzed = analyzedOutcome(snapshot, {
+      composerCalls: 1,
+      labelsStatus: "applied",
+    });
+    const analyze = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "failure",
+        code: "composer_limit",
+        title: "Free usage limit reached",
+        message: "OpenCode's free model usage limit was reached while labeling email types.",
+        hint: "Switch to the NVIDIA NIM fallback profile with one click.",
+        canSwitchToFallback: true,
+      } satisfies EmailTypesOutcome)
+      .mockResolvedValueOnce(analyzed);
+    invokeMock.mockResolvedValueOnce({
+      profiles: [],
+      activeProfileId: "nvidia-nim",
+      nimKeySaved: true,
+    });
+    const api: EmailTypesApi = {
+      getSnapshot: vi.fn().mockResolvedValue(snapshot),
+      analyze,
+    };
+    render(<EmailTypesScreen api={api} />);
+    await screen.findByTestId("email-types-table");
+    await user.click(screen.getByTestId("email-types-use-composer"));
+    await user.click(screen.getByRole("button", { name: "Re-analyze email types" }));
+    await screen.findByTestId("email-types-error");
+    await user.click(screen.getByRole("button", { name: "Switch to NVIDIA NIM fallback" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("set_active_profile", {
+        profileId: "nvidia-nim",
+      }),
+    );
+    expect(screen.queryByTestId("email-types-error")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Re-analyze email types" }));
+    expect(await screen.findByTestId("email-types-result")).toBeInTheDocument();
+    expect(analyze).toHaveBeenCalledTimes(2);
+  });
+
   it("shows an explicit empty signature message when no real signature exists", async () => {
     const snapshot = makeSnapshot({
       signatures: {
