@@ -1738,3 +1738,77 @@ export type DraftOutcome =
   | { status: "generated"; draft: DraftView; snapshot: DraftSnapshot }
   | { status: "invalid"; field: string; message: string }
   | ({ status: "failure" } & DraftFailure);
+
+export interface DraftHistoryExchangeView {
+  date: string;
+  topic: string;
+  answerPattern: string;
+  emailId: string;
+  sourceId: string;
+  sensitivity: string;
+}
+
+export interface DraftSuggestionsView {
+  language: string;
+  recipient: string;
+  suggestions: AnswerSuggestionView[];
+  historyLine: string | null;
+  history: DraftHistoryExchangeView[];
+  note: string | null;
+}
+
+export type DraftSuggestionsOutcome =
+  | { status: "suggested"; view: DraftSuggestionsView }
+  | { status: "invalid"; field: string; message: string }
+  | {
+      status: "failure";
+      code: string;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export interface CustomSuggestionAnswer {
+  topic: string;
+  text: string;
+}
+
+export interface SuggestionAnswersInput {
+  language: string;
+  recipient: string;
+  selected: AcceptedSuggestion[];
+  custom: CustomSuggestionAnswer[];
+}
+
+export interface RejectedSuggestionAnswer {
+  topic: string;
+  reason: string;
+}
+
+export interface SuggestionLearningEvent {
+  kind: string;
+  entryId: string;
+  topic: string;
+  sensitivity: string;
+  value: string | null;
+  source: string;
+  recipient: string;
+}
+
+export type SuggestionAnswersOutcome =
+  | {
+      status: "applied";
+      acceptedSuggestions: AcceptedSuggestion[];
+      customAnswers: AcceptedSuggestion[];
+      rejected: RejectedSuggestionAnswer[];
+      events: SuggestionLearningEvent[];
+      pendingPath: string;
+    }
+  | { status: "invalid"; field: string; message: string }
+  | {
+      status: "failure";
+      code: string;
+      title: string;
+      message: string;
+      hint: string;
+    };

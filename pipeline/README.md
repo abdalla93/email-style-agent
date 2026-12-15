@@ -39,6 +39,7 @@ pipeline/
 
 │   ├── redact_incoming.py    # Stage 7: Private Zone inbox -> sanitize, injection-scan, redact, audit, wrapped preview
 │   ├── redact_field.py       # Stage 6: typed Draft Request context local redaction + audit
+│   ├── suggestion_answers.py # Stage 6: custom Suggestion answer redaction + LOW/MASKED/NEVER STORE classification
 │   ├── voice_check.py        # Stage 6: deterministic Voice Check for Draft Options
 │   ├── fact_check.py         # Stage 6: deterministic Fact Check + untraced-fact placeholders
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
@@ -65,6 +66,7 @@ pipeline/
 │   ├── test_voice_check.py        # Stage 6 Voice Check: length, greetings, avoid/signature phrases, 8-word copy, habits, option differences, placeholders
 │   ├── test_fact_check.py         # Stage 6 Fact Check: numbers/dates/durations/commitments tracing, placeholders, Arabic, suggestions seam
 │   ├── test_redact_field.py       # Stage 6 typed context redaction, Private Zone mapping, audit/no-leak
+│   ├── test_suggestion_picker.py  # Stage 6 undetermined-only suggestions + custom answer classification/no-leak
 
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
@@ -801,7 +803,81 @@ pipeline\vendor\python\python.exe pipeline\scripts\answer_bank.py `
   never generated, placeholders, fact tracing/placeholders for
   numbers/dates/durations/commitments, accepted-suggestion sources,
   extrapolation length skip, stable Private Zone mapping, and safe error
-  output (159 pipeline tests total).
+  output (159 pipeline tests total before ticket 15).
+
+## Stage 6 suggestion picker + custom answers (ticket 15)
+
+- **Undetermined-only rule (`suggest.py --request <context>`)**: `suggest.py`
+  accepts an optional redacted Draft Request context and returns only
+  Suggestions for facts the request leaves undetermined. Concrete request facts
+  (duration, relative date, absolute date, money amount, business quantity,
+  contact/placeholder of that kind) suppress the corresponding scalar topics;
+  LOW values whose wording/normalized content tokens or duration equivalent
+  already appear in the request are filtered; MASKED entries are suppressed by
+  same-kind placeholders/literal facts. Newest-first values and change notes
+  are recomputed after filtering; `suppressed` reports filtered entries.
+- **Custom answer redaction + classification (`suggestion_answers.py`)**: reads
+  a Private Zone JSON payload (`language`, `recipient`, `answers: [{topic,
+  text}]`) and runs the shared local redactor (same stable private placeholder
+  map/candidates). NEVER STORE material (IBAN, Luhn card, 9–14 digit IDs,
+  passwords/tokens/secret keywords) is rejected before redaction and never
+  persisted or echoed (`reason: "never_store"`). Answers containing MASKED
+  placeholders (money amounts, absolute dates, business quantities, person/org/
+  email/phone/url, any remaining raw masked span) are stored in the Safe Zone
+  only as placeholders and their real values are written to
+  `data/private/facts.json` under
+  `customSuggestions[<entryId>][<recipient_alias>][<placeholder>] = {value,
+  kind, count, firstUsed, lastUsed, source: "custom"}`; LOW answers keep only
+  redacted text. Accepted answers return safe `learningEvent` records (MASKED
+  values are placeholders only) as the seam for ticket 20 without modifying the
+  Answer Bank. Output is safe JSON via `safe_print.run_safely`.
+- **Rust workflow seam (`src-tauri/src/draft_suggestions.rs`)**:
+  `get_draft_suggestions` validates the Draft Request, redacts typed context
+  locally through `redact_field.py` (private mapping kept locally), runs
+  `suggest.py` (with `--request`) + `history.py`, caps to 5 Suggestions,
+  defensively drops MASKED/cross-recipient or non-placeholder MASKED values,
+  and returns the one-line `Previous with this recipient: ...` history line
+  only when history exists; a missing Answer Bank degrades to empty
+  suggestions/history with a note. `apply_suggestion_answers` validates
+  selected Suggestions (MASKED must be placeholder-only and same-recipient),
+  runs `suggestion_answers.py` for custom answers, writes normalized accepted/
+  custom values plus rejected reasons and learning-event seam to
+  `feedback/pending.json` (`mode: "suggestions"`), and returns the accepted list
+  for `DraftRequestInput.acceptedSuggestions`. Thin Tauri commands
+  `preview_draft_suggestions` and `apply_draft_suggestion_answers` wrap these
+  functions; `pipeline::verify_bundle`/`build.rs` also require
+  `scripts/suggestion_answers.py`.
+- **Draft integration + UI:** `src/SuggestionPicker.tsx` (with
+  `src/suggestionPickerModel.ts`, `src/suggestionApi.ts`,
+  `src/suggestionPicker.css`) plugs into `DraftScreen`'s `renderSuggestions`
+  seam in `App.tsx`: Find suggestions, history line, at most 3 topic question
+  groups / 5 value options with value label + provenance description (LOW
+  counts, MASKED placeholder-only note, same/from other recipients, may be
+  outdated, change note), single-select radios for scalar topics and
+  multi-select checkboxes for policy/reason/commitment/availability/payment-
+  term topics, always-present custom answer input per group, Apply answers
+  with loading/applied/rejected-never-store/error states. Accepted/custom
+  values go into the Draft Request and prompts, which explicitly instruct using
+  them in all 3 Options; Fact Check accepts them as sources. Custom MASKED real
+  values never enter prompts, pending.json, Options, or Safe Zone files.
+- **Tests:** `tests/test_suggestion_picker.py` adds 5 synthetic tests
+  (164 pipeline tests total) covering undetermined-only suppression (duration,
+  placeholder/literal amount, LOW policy), ≤5 cap, MASKED same-alias and
+  placeholder-only, cross-recipient LOW labeling/alias hiding, outdated flag,
+  newest-first change note, language separation, custom LOW/MASKED/Arabic
+  redaction/classification, private facts, NEVER STORE rejection, stable custom
+  ids/counts, and safe error/no-leak output. Rust
+  `tests/suggestion_picker_contract.rs` (3 workflow tests with temp Workspace,
+  real embedded interpreter, FakeComposer, Private Zone sentinels) covers the
+  preview rules/history/no-leak/graceful-missing-bank and error states,
+  apply + pending.json + private facts + Draft generation with accepted/custom
+  values in prompts and all 3 Options (Fact Check traced, MASKED real never in
+  prompts/Safe Zone), and validation/error rejection. Vitest
+  `src/SuggestionPicker.test.tsx` adds 5 UI tests (135 total) covering question
+  groups/option caps, multi-select vs single-select, provenance/MASKED/
+  cross-recipient/outdated/change labels, custom answer + apply + rejected
+  notice, DraftScreen seam generation call, empty/error states, and App
+  navigation/wiring.
 
 ## No-leak contract
 

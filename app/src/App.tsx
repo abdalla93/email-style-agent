@@ -14,6 +14,7 @@ import ProviderProfilesPanel from "./ProviderProfiles";
 import RecipientsScreen from "./RecipientsScreen";
 import RedactionReview from "./RedactionReview";
 import ReplyScreen from "./ReplyScreen";
+import SuggestionPicker from "./SuggestionPicker";
 import { useProviderProfiles } from "./useProviderProfiles";
 import type { FreeModelProfile, FreeModelTestOutcome, SetupSnapshot } from "./types";
 import WorkspaceSetup from "./WorkspaceSetup";
@@ -511,7 +512,9 @@ function App() {
           )
         ) : section === "draft" ? (
           workspace?.setupComplete ? (
-            <DraftScreen />
+            <DraftScreen
+              renderSuggestions={(seam) => <SuggestionPicker seam={seam} />}
+            />
           ) : (
             <section className="card sources-empty" data-testid="draft-workspace-required">
               <div className="sources-empty-copy">
