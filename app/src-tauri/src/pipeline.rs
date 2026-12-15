@@ -42,6 +42,10 @@ pub const RECIPIENTS_SCRIPT_REL: &str = "scripts/recipients.py";
 pub const PEOPLE_SCRIPT_REL: &str = "scripts/people.py";
 pub const RECIPIENT_COMMON_SCRIPT_REL: &str = "scripts/recipient_common.py";
 pub const REDACT_INCOMING_SCRIPT_REL: &str = "scripts/redact_incoming.py";
+pub const ANSWER_BANK_SCRIPT_REL: &str = "scripts/answer_bank.py";
+pub const ANSWER_BANK_COMMON_SCRIPT_REL: &str = "scripts/answer_bank_common.py";
+pub const HISTORY_SCRIPT_REL: &str = "scripts/history.py";
+pub const SUGGEST_SCRIPT_REL: &str = "scripts/suggest.py";
 pub const EMBEDDING_SMOKE_SCRIPT_REL: &str = "scripts/embedding_smoke.py";
 pub const EMBEDDING_CATALOG_REL: &str = "embedding_models.json";
 pub const TESTS_DIR_REL: &str = "tests";
@@ -190,6 +194,18 @@ impl PipelinePaths {
         self.pipeline_root
             .join("scripts")
             .join("redact_incoming.py")
+    }
+
+    pub fn answer_bank_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("answer_bank.py")
+    }
+
+    pub fn history_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("history.py")
+    }
+
+    pub fn suggest_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("suggest.py")
     }
 
     pub fn embedding_smoke_script(&self) -> PathBuf {
@@ -494,6 +510,10 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         PEOPLE_SCRIPT_REL,
         RECIPIENT_COMMON_SCRIPT_REL,
         REDACT_INCOMING_SCRIPT_REL,
+        ANSWER_BANK_SCRIPT_REL,
+        ANSWER_BANK_COMMON_SCRIPT_REL,
+        HISTORY_SCRIPT_REL,
+        SUGGEST_SCRIPT_REL,
         EMBEDDING_SMOKE_SCRIPT_REL,
         EMBEDDING_CATALOG_REL,
     ] {

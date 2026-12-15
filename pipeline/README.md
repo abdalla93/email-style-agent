@@ -32,6 +32,10 @@ pipeline/
 │   ├── recipient_common.py   # Stage 4: shared category inference/domain-type/style/pattern helpers
 │   ├── recipients.py         # Stage 4: recipient category inference, state, recipients.md, index tags
 │   ├── people.py             # Stage 4: per-Recipient-Alias people notes (local identity resolution only)
+│   ├── answer_bank_common.py # Stage 4: Answer Bank policy, placeholders, extraction/query helpers
+│   ├── answer_bank.py        # Stage 4: Answer Bank extraction + sensitivity-class editor + private facts
+│   ├── history.py            # Stage 4: redacted last ~5 exchanges per Recipient Alias
+│   ├── suggest.py            # Stage 4: up to 5 suggestions with provenance and privacy rules
 
 │   ├── redact_incoming.py    # Stage 7: Private Zone inbox -> sanitize, injection-scan, redact, audit, wrapped preview
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
@@ -54,6 +58,7 @@ pipeline/
 │   ├── test_stats.py              # Stage 4 aggregates, Arabic habits, thin noise, seeded stratified sampling
 │   ├── test_email_types.py        # Stage 4 email types/variations, thin <8, weights, avoid seeding, signatures, index tags
 │   ├── test_recipients.py         # Stage 4 recipient categories, confirm/rename, index tags, people notes, no-leak
+│   ├── test_answer_bank.py        # Stage 4 Answer Bank extraction/classes/facts/history/suggest/class editor/no-leak
 
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
@@ -641,6 +646,90 @@ pipeline\vendor\python\python.exe pipeline\scripts\people.py --workspace <Worksp
   one-line warnings, HTML hidden injection drop, residual audit gating,
   missing workspace/unknown-argument safe failures, and no raw leak to
   stdout/stderr or Safe Zone files.
+
+## Stage 4 Answer Bank + history + suggestion engine (ticket 13)
+
+`scripts/answer_bank.py` (with shared rules in `scripts/answer_bank_common.py`)
+extracts candidate answers/commitments from **Safe Zone learning** emails
+(`data/safe/emails_redacted.jsonl`; holdout and Private Zone raw mail are never
+read as input) and writes `profile/answer_bank.jsonl` +
+`profile/answer_bank_state.json`. Deterministic rules label fixed topics
+(`durations`, `relative_dates`, `availability`, `policies`, `payment_terms`,
+`quotes_prices`, `reasons`, `commitments`, `deadlines`, `quantities`,
+`contacts`) per language (`en`, `ar`, `mixed` strictly separate; never mixed).
+Entries carry `id, topic, lang, answer_pattern, values_seen` (with counts and
+per-value provenance), `last_used, first_used, recipient_categories,
+recipient_aliases, source_ids, sensitivity` plus additive `count`,
+`occurrences` (redacted email ids/dates/values), `classSource`, and
+`sensitivityHistory`:
+
+```powershell
+# Extract / re-extract the Answer Bank (Safe Zone input, fixed sensitivity policy)
+pipeline\vendor\python\python.exe pipeline\scripts\answer_bank.py `
+  --workspace <Workspace> --action extract --now 2026-12-15T00:00:00Z
+
+# Move one entry between LOW and MASKED with private fact migration/removal
+pipeline\vendor\python\python.exe pipeline\scripts\answer_bank.py `
+  --workspace <Workspace> --action set-class --entry-id <id> `
+  --sensitivity LOW|MASKED --now 2026-12-15T00:00:00Z
+```
+
+- **Fixed sensitivity policy (assigned by script):** LOW = durations, policies,
+  availability habits, standard reasons/phrases, relative dates — concrete
+  values live in the Safe Zone with counts. MASKED = money amounts, absolute
+  dates/deadlines, quantities with business meaning, people/org names — the
+  Safe Zone holds only placeholders (`<AMOUNT_1>`, `<DATE_1>`, `<PERSON_1>`,
+  generated `<QUANTITY_n>`/`<MASKED_n>` tokens) and the script writes real
+  values from the private placeholder map (or generated business quantities)
+  into `data/private/facts.json` under
+  `answerBank[<entry id>][<recipient_alias>][<placeholder>] = {value, kind,
+  count, firstUsed, lastUsed, source}` (existing unrelated facts are
+  preserved). NEVER STORE = IBAN, card numbers, IDs, passwords — detected via
+  never-store placeholder kinds and raw IBAN/Luhn/ID/secret patterns; those
+  clauses are skipped and never persisted in the bank, state, facts, stdout, or
+  stderr (`neverStoreSkipped` records the clause count).
+- **Class editor migration:** `set-class LOW→MASKED` replaces values in the
+  entry (pattern, values, occurrences) with `<MASKED_n>` placeholders and
+  writes the real values to private facts for each alias that used them;
+  `set-class MASKED→LOW` removes that entry's private facts and keeps
+  placeholders in the Safe Zone (real values are never copied into the Safe
+  Zone). Unknown entries / invalid classes return safe error codes without
+  changing files.
+- **`scripts/history.py`** reads only `profile/answer_bank.jsonl` and returns
+  a redacted summary of the last ~5 exchanges (newest first; one per email)
+  for a Recipient Alias — `date`, `topic`, `answer_pattern`, `email_id`,
+  `source_id`, `sensitivity` — plus a one-line `summary`
+  (`Previous with this recipient: ...`) or a clear empty state:
+
+  ```powershell
+  pipeline\vendor\python\python.exe pipeline\scripts\history.py `
+    --workspace <Workspace> --alias <recipient_alias> [--limit 5] [--now ISO]
+  ```
+
+- **`scripts/suggest.py`** (`--workspace --lang --query --recipient [--k 5]
+  [--now ISO]`) returns up to 5 relevant same-language entries with provenance
+  (times used, last used, recipient categories/aliases, source ids, score) and
+  enforces the suggestion rules: hard `--lang` filter; MASKED suggestions
+  require the same Recipient Alias (cross-alias MASKED entries are rejected
+  completely; only the requesting alias's values/dates/counts are shown); LOW
+  entries may be suggested cross-recipient only at pattern level, labeled
+  `"from other recipients"` (`source: "other_recipients"`), hiding other
+  recipients' aliases and recipient-specific values; entries last used more
+  than 12 months before `--now` carry `outdated: true` and
+  `"may be outdated"`; values are ordered most recent first and a change over
+  time yields `changed: true`, `change: {from, to, date}`, and a `changeNote`.
+  Same-recipient LOW suggestions only reveal the requesting alias's own
+  values/provenance. Reads only the Safe Zone bank; never reads private facts.
+- **Tests:** `tests/test_answer_bank.py` adds 12 synthetic-fixture tests
+  (138 pipeline tests total) covering extraction/counting/required fields,
+  per-language separation, LOW values with counts, MASKED placeholder-only
+  values with private facts keyed by (entry id, alias), generated business
+  quantities, NEVER STORE exclusion (placeholder and raw patterns), existing
+  facts preservation, deterministic re-runs, class editor migration/removal
+  and errors, history last-5/empty/error states, suggestion provenance, MASKED
+  same-recipient rejection, cross-recipient LOW labeling/alias hiding,
+  outdated flag, newest-first change notes, language filtering, k cap, and
+  no-leak assertions on Safe Zone files and stdout/stderr.
 
 ## No-leak contract
 
