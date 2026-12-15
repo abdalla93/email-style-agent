@@ -9,6 +9,7 @@ pub mod email_types;
 pub mod free_model;
 pub mod index;
 pub mod learning;
+pub mod lessons;
 pub mod nim;
 pub mod pilot;
 pub mod pipeline;
@@ -20,6 +21,7 @@ pub mod reply_draft;
 pub mod restore;
 pub mod review;
 pub mod sources;
+pub mod suggestion_feedback;
 pub mod testing;
 pub mod workspace;
 
@@ -1655,6 +1657,90 @@ async fn finalize_draft(
     }
 }
 
+/// Thin Tauri adapter: record suggestion feedback (accept/custom/reject/change)
+/// against the Answer Bank. Every change snapshots profile state first, appends
+/// CHANGELOG, and keeps raw MASKED/NEVER STORE values out of Safe Zone files.
+#[tauri::command]
+async fn record_suggestion_feedback(
+    app: tauri::AppHandle,
+    input: suggestion_feedback::SuggestionFeedbackInput,
+) -> suggestion_feedback::SuggestionFeedbackOutcome {
+    let workspace = match learning_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return suggestion_feedback::SuggestionFeedbackOutcome::Failure {
+                code: suggestion_feedback::SuggestionFeedbackErrorCode::WorkspaceMissing,
+                title: "Workspace not ready".to_string(),
+                message,
+                hint: "Complete the Workspace setup steps, then open the feedback panel again."
+                    .to_string(),
+            }
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        suggestion_feedback::record_suggestion_feedback(&paths, &workspace, &input, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => suggestion_feedback::unexpected_failure(),
+    }
+}
+
+/// Thin Tauri adapter: Lessons view (active rules with provenance, pending
+/// "Should I remember this as a general preference?" questions, log).
+#[tauri::command]
+async fn get_lessons_snapshot(app: tauri::AppHandle) -> lessons::LessonsSnapshotOutcome {
+    let workspace = match learning_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return lessons::snapshot_failure_with_message(
+                lessons::LessonsErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        lessons::get_lessons_snapshot(&paths, &workspace)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => lessons::unexpected_snapshot_failure(),
+    }
+}
+
+/// Thin Tauri adapter: accept/decline a pending Lesson confirmation question
+/// (rule or log-only), with snapshot + CHANGELOG.
+#[tauri::command]
+async fn confirm_lesson_question(
+    app: tauri::AppHandle,
+    input: lessons::LessonConfirmInput,
+) -> lessons::LessonConfirmOutcome {
+    let workspace = match learning_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(message) => {
+            return lessons::confirm_failure_with_message(
+                lessons::LessonsErrorCode::WorkspaceMissing,
+                message,
+            )
+        }
+    };
+    let paths = pipeline_paths(&app);
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        lessons::confirm_lesson_question(&paths, &workspace, &input, &now)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => lessons::unexpected_confirm_failure(),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1717,7 +1803,10 @@ pub fn run() {
             generate_reply_draft,
             pick_draft_option,
             apply_draft_edit,
-            finalize_draft
+            finalize_draft,
+            record_suggestion_feedback,
+            get_lessons_snapshot,
+            confirm_lesson_question
         ])
         .run(tauri::generate_context!())
         .expect("error while running Email Style Agent");

@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::draft::{self, Draft};
+use crate::lessons::LearningLessonView;
 use crate::pipeline::{self, PipelinePaths, RunError, ScriptRunOutput, VENDOR_HINT};
 
 pub const PRIVATE_LEARNING_REL: &str = "data/private/learning";
@@ -370,6 +371,8 @@ pub struct LearningResult {
     pub avoided_phrases_added: Vec<String>,
     #[serde(default)]
     pub weights: LearningWeightsView,
+    #[serde(default)]
+    pub lesson: Option<LearningLessonView>,
     #[serde(default)]
     pub edit: Option<LearningEditResult>,
     #[serde(default)]

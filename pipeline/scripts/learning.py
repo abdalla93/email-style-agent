@@ -1199,6 +1199,28 @@ def run_edit(workspace: Path, payload: dict[str, Any], *, now: str) -> dict[str,
     _append_jsonl(workspace / EDITS_REL, feedback_row)
     _append_changelog(workspace, now, f"Edit: {summary}")
 
+    # Ticket 20: derive Lessons from this redacted Edit pair into
+    # profile/lessons.md (or log only / ask the confirmation question).
+    import lessons as lessons_lib  # local import avoids a module cycle
+
+    explicit_marker_kind = lessons_lib.detect_explicit_marker(common["critique"])
+    lesson_result = lessons_lib.derive_from_edit(
+        workspace,
+        {
+            "editId": edit_id,
+            "mode": common["mode"],
+            "language": common["language"],
+            "type": common["type"],
+            "critique": critique_redacted,
+            "explicitMarkerKind": explicit_marker_kind,
+            "diff": diff,
+            "original": {"subject": original_subject, "body": original_body},
+            "final": {"subject": final_subject, "body": final_body},
+            "snapshotPath": snapshot_path,
+        },
+        now=now,
+    )
+
     result = {
         "action": "edit",
         "summary": summary,
@@ -1222,6 +1244,7 @@ def run_edit(workspace: Path, payload: dict[str, Any], *, now: str) -> dict[str,
             "changes": [],
             "categoryPreference": None,
         },
+        "lesson": lesson_result,
         "edit": {
             "editId": edit_id,
             "privatePath": private_rel,

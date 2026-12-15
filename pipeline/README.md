@@ -42,6 +42,8 @@ pipeline/
 │   ├── redact_field.py       # Stage 6: typed Draft Request context local redaction + audit
 │   ├── suggestion_answers.py # Stage 6: custom Suggestion answer redaction + LOW/MASKED/NEVER STORE classification
 │   ├── learning.py           # Stage 8: Pick/Edit/Final learning loop (choices/edits/finals, weights, avoid, approved_draft promotion, snapshots, CHANGELOG)
+│   ├── suggestion_feedback.py # Stage 8: accept/custom/reject/change suggestion feedback -> Answer Bank
+│   ├── lessons.py            # Stage 8: Edit-derived Lessons, pending confirmations, conflicts, lessons.md
 │   ├── voice_check.py        # Stage 6: deterministic Voice Check for Draft Options
 │   ├── fact_check.py         # Stage 6: deterministic Fact Check + untraced-fact placeholders
 │   ├── embedding_smoke.py    # manual one-time real-model smoke (never run by run_tests.py)
@@ -71,6 +73,7 @@ pipeline/
 │   ├── test_suggestion_picker.py  # Stage 6 undetermined-only suggestions + custom answer classification/no-leak
 
 │   ├── test_learning.py           # Stage 8 Pick/Edit/Final weights/floor, category preference, two-zone raw-vs-redacted split, avoid phrases, approved_draft promotion/cap, snapshots/CHANGELOG
+│   ├── test_suggestion_feedback_lessons.py # Stage 8 suggestion feedback counts/rejections/changes/2+ rules/Lessons/pending/conflicts/snapshots/no-leak
 │   ├── test_reply_intake.py       # Stage 7 incoming sanitize/injection/redaction/audit/eml/empty/no-leak tests
 │   └── test_*.py
 └── vendor/                   # gitignored build output
@@ -1015,6 +1018,63 @@ learning action per call with a Private Zone JSON payload (`--action pick|edit|f
   edit diff (length/phrases/greeting/sign-off), raw-vs-redacted split across all
   actions, final redaction + approved_draft promotion + rebuild survival +
   40% retrieval cap, snapshots/CHANGELOG, one-line summaries, and safe errors.
+
+## Stage 8 Suggestion feedback + Lessons + snapshots (ticket 20)
+
+- **Suggestion feedback (`scripts/suggestion_feedback.py`):** consumes the ticket 15
+  `SuggestionLearningEvent` seam (`events`: `suggestion_accepted` / `custom_answer` /
+  `value_change`) plus optional raw `custom` answers, `rejected` topics, and `changes`
+  (`entryId`, `topic`, `from`, `toText`). Accepting a Suggestion raises that value's `count`
+  and `last_used`/`first_used` (plus `feedbackCount`/`lastFeedbackAt` and an `app_feedback`
+  occurrence); a custom answer runs through the shared `suggestion_answers.py` redaction +
+  classification (LOW stays in the Safe Zone, MASKED real values go only to
+  `data/private/facts.json` under `answerBank[entryId][recipient]`/`customSuggestions`,
+  NEVER STORE is rejected and never persisted); rejecting a topic increments
+  `profile/answer_bank_state.json` `topicRejections` and at 3+ rejections sets
+  `rankPenalty` (0.25 on the 3rd, +0.25 per further rejection up to 0.75) on that
+  language/topic's entries, which `suggest.py` subtracts from the ranking score; a newer
+  value replacing an older one records the change (`valueChanges`, `change` =
+  `{from, to, date}`) and `suggest.py` returns values newest-first with the change date.
+  Every call snapshots `profile/` (and a current index copy) into
+  `profile/history/<timestamp>/` BEFORE changing anything, appends one line to
+  `profile/CHANGELOG.md`, logs a redacted row to `feedback/suggestion_feedback.jsonl`, and
+  returns a one-line `summary`. `--action` is not needed; the CLI takes `--workspace`,
+  `--input-file` (Private Zone JSON), and `--now`.
+- **Re-extraction reconciliation (`scripts/answer_bank.py`):** re-extracting now preserves
+  user class overrides (`classSource: "user"` + `sensitivityHistory`, keeping placeholder
+  values/facts when the user moved an entry between LOW and MASKED), feedback-adjusted
+  counts/recency (`feedbackCount`, `lastFeedbackAt`, feedback occurrences), feedback-added
+  or custom entries/values, recorded value-change history, and topic rejection rank
+  penalties (`topicRejections` in state + `rejectionCount`/`rankPenalty`/`rankLowered` on
+  entries). Fresh extraction still reconciles new email counts with stored feedback counts;
+  entries whose user override changed class keep the user's class representation. Facts for
+  preserved MASKED/custom entries are merged instead of replaced, and `customSuggestions`
+  entries remain private.
+- **Lessons (`scripts/lessons.py` + Edit hook):** `learning.py --action edit` additionally
+  derives a candidate Lesson from the redacted Edit pair (Draft or Reply mode) and critique:
+  explicit `always` / `never` / `from now on` markers (including Arabic equivalents) or the
+  same pattern appearing 2+ times in `profile/lessons_state.json` generalize into a rule in
+  `profile/lessons.md`; a clear first-time pattern is logged only and creates a pending
+  question "Should I remember this as a general preference?" (does not alter `lessons.md`);
+  edits with no general pattern are log-only. Pending questions are resolved via
+  `lessons.py --action confirm --input-file <json>` (`decision: accept|decline`) ->
+  accept adds a rule with `user_confirmed` provenance + conflict resolution, decline is the
+  explicit log-only path (returns the same snapshot/CHANGELOG behavior but never touches
+  `lessons.md`). Conflicting rules share a `topicKey` (sign-off/greeting per language,
+  phrase key, or explicit directive subject); the newer rule wins, the older rule is marked
+  inactive with `supersededBy`/`supersededAt`, and `profile/CHANGELOG.md` records
+  `Lesson conflict: "<old>" superseded by "<new>" (newer rule wins).` Every confirmation
+  snapshots `profile/` first and appends CHANGELOG; `lessons.py --action show` returns the
+  safe Lessons view (active rules with provenance, pending questions, log, markdown).
+  Regression gating (`regress.py`) is v1.1 and intentionally not implemented here.
+- **Tests:** `tests/test_suggestion_feedback_lessons.py` adds 12 synthetic tests (196
+  pipeline tests total) covering accept count/recency + change date + snapshot/CHANGELOG,
+  custom LOW/MASKED/NEVER STORE classification + private facts + no-leak, rank drop after 3
+  topic rejections (scores/ordering), explicit value change with redaction + newest-first,
+  re-extraction reconciliation of user overrides/feedback/custom/rejection state, safe
+  errors, explicit always/never/from now on rules, 2+ pattern generalization after a pending
+  first occurrence, pending accept/decline flows, conflict supersession + CHANGELOG,
+  log-only no-pattern edits + reply-mode provenance, and Lessons error/no-leak checks.
 
 ## No-leak contract
 

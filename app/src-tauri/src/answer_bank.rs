@@ -467,6 +467,12 @@ pub struct AnswerSuggestionView {
     pub values: Vec<SuggestionValueView>,
     #[serde(default)]
     pub score: f64,
+    #[serde(default)]
+    pub rank_penalty: f64,
+    #[serde(default)]
+    pub rank_lowered: bool,
+    #[serde(default)]
+    pub rejection_count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1073,6 +1079,12 @@ struct RawSuggestion {
     values: Vec<RawSuggestionValue>,
     #[serde(default)]
     score: f64,
+    #[serde(default)]
+    rank_penalty: f64,
+    #[serde(default)]
+    rank_lowered: bool,
+    #[serde(default)]
+    rejection_count: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -1213,6 +1225,9 @@ pub fn preview_answer_suggestions(
                 })
                 .collect(),
             score: item.score,
+            rank_penalty: item.rank_penalty,
+            rank_lowered: item.rank_lowered,
+            rejection_count: item.rejection_count,
         })
         .collect();
     SuggestionOutcome::Suggested {

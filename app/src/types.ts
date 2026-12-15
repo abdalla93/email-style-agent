@@ -1530,6 +1530,9 @@ export interface AnswerSuggestionView {
   changeNote: string | null;
   values: SuggestionValueView[];
   score: number;
+  rankPenalty?: number;
+  rankLowered?: boolean;
+  rejectionCount?: number;
 }
 
 export interface SuggestionResult {
@@ -2107,6 +2110,7 @@ export interface LearningResultView {
   finalsPath: string | null;
   avoidedPhrasesAdded: string[];
   weights: LearningWeightsView;
+  lesson?: LearningLessonView | null;
   edit: LearningEditResultView | null;
   final: LearningFinalResultView | null;
 }
@@ -2137,3 +2141,246 @@ export type LearningOutcome =
   | { status: "completed"; result: LearningResultView }
   | { status: "invalid"; field: string; message: string }
   | ({ status: "failure" } & LearningFailureView);
+
+// ---------------------------------------------------------------------------
+// Ticket 20: suggestion feedback + Lessons
+// ---------------------------------------------------------------------------
+
+export interface SuggestionRejectionInput {
+  entryId: string;
+  topic: string;
+  lang?: string | null;
+}
+
+export interface SuggestionChangeInput {
+  entryId: string;
+  topic: string;
+  from: string;
+  toText: string;
+}
+
+export interface SuggestionFeedbackInput {
+  language: string;
+  recipient: string;
+  recipientCategory?: string | null;
+  events?: SuggestionLearningEvent[];
+  selected?: AcceptedSuggestion[];
+  custom?: CustomSuggestionAnswer[];
+  rejected?: SuggestionRejectionInput[];
+  changes?: SuggestionChangeInput[];
+}
+
+export interface SuggestionFeedbackCountsView {
+  accepted: number;
+  custom: number;
+  changes: number;
+  totalAccepted: number;
+  rejections: number;
+  neverStoreRejected: number;
+  rejectedCustom: number;
+  entriesUpdated: number;
+}
+
+export interface SuggestionFeedbackValueView {
+  entryId: string;
+  topic: string;
+  lang: string;
+  kind: string;
+  sensitivity: string;
+  value: string;
+  count: number;
+  lastUsed: string;
+}
+
+export interface SuggestionFeedbackChangeView {
+  entryId: string;
+  topic: string;
+  from: string;
+  to: string;
+  date: string;
+}
+
+export interface SuggestionFeedbackRejectionView {
+  topic: string;
+  lang: string;
+  count: number;
+  lastRejectedAt: string;
+  rankPenalty: number;
+  rankLowered: boolean;
+}
+
+export interface SuggestionFeedbackRejectedCustomView {
+  topic: string;
+  reason: string;
+  source: string;
+}
+
+export interface SuggestionFeedbackResultView {
+  action: string;
+  summary: string;
+  snapshotPath: string;
+  changelogPath: string;
+  feedbackPath: string;
+  language: string;
+  recipient: string;
+  counts: SuggestionFeedbackCountsView;
+  acceptedValues: SuggestionFeedbackValueView[];
+  changes: SuggestionFeedbackChangeView[];
+  rejections: SuggestionFeedbackRejectionView[];
+  rejectedCustom: SuggestionFeedbackRejectedCustomView[];
+}
+
+export type SuggestionFeedbackOutcome =
+  | {
+      status: "applied";
+      result: SuggestionFeedbackResultView;
+      snapshot: AnswerBankSnapshot;
+    }
+  | { status: "invalid"; field: string; message: string }
+  | {
+      status: "failure";
+      code: string;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export interface LessonProvenanceView {
+  source: string;
+  editId: string;
+  mode: string;
+  reason: string;
+  occurrences: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  explicitMarker: boolean;
+  editIds: string[];
+}
+
+export interface LessonRuleView {
+  id: string;
+  text: string;
+  kind: string;
+  lang: string;
+  topicKey: string;
+  patternKey: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  provenance: LessonProvenanceView;
+  supersedes: string[];
+  supersededBy: string | null;
+  supersededAt: string | null;
+}
+
+export interface LessonPendingQuestionView {
+  id: string;
+  question: string;
+  proposedRule: string;
+  kind: string;
+  lang: string;
+  topicKey: string;
+  patternKey: string;
+  editId: string;
+  mode: string;
+  createdAt: string;
+  occurrences: number;
+  status: string;
+}
+
+export interface LessonLogEntryView {
+  at: string;
+  editId: string;
+  mode: string;
+  outcome: string;
+  reason?: string | null;
+  patternKey?: string | null;
+  proposedRule?: string | null;
+  ruleId?: string | null;
+  questionId?: string | null;
+  conflicts?: string[];
+  summary: string;
+}
+
+export interface LessonConflictSupersededView {
+  id: string;
+  text: string;
+}
+
+export interface LessonConflictView {
+  superseded: LessonConflictSupersededView[];
+  newerWins: boolean;
+}
+
+export interface LearningLessonView {
+  action: string;
+  outcome: string;
+  summary: string;
+  rule: LessonRuleView | null;
+  pendingQuestion: LessonPendingQuestionView | null;
+  conflict: LessonConflictView | null;
+  loggedOnly: boolean;
+  snapshotPath: string;
+  logPath: string;
+  lessonsPath: string;
+  stateError?: boolean;
+}
+
+export interface LessonsSnapshot {
+  workspacePath: string;
+  hasState: boolean;
+  updatedAt: string;
+  rules: LessonRuleView[];
+  inactiveRules: LessonRuleView[];
+  pending: LessonPendingQuestionView[];
+  log: LessonLogEntryView[];
+  markdown: string;
+  questionText: string;
+  counts: { activeRules: number; pending: number; logged: number };
+  paths: { lessons: string; state: string; changelog: string };
+  problem: string | null;
+}
+
+export type LessonsSnapshotOutcome =
+  | { status: "snapshot"; snapshot: LessonsSnapshot }
+  | {
+      status: "failure";
+      code: string;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export interface LessonConfirmInput {
+  questionId: string;
+  decision: "accept" | "decline";
+}
+
+export interface LessonConfirmResultView {
+  action: string;
+  decision: string;
+  outcome: string;
+  summary: string;
+  rule: LessonRuleView | null;
+  pendingQuestion: LessonPendingQuestionView | null;
+  conflict: LessonConflictView | null;
+  snapshotPath: string;
+  changelogPath: string;
+  lessonsPath: string;
+  logPath: string;
+}
+
+export type LessonConfirmOutcome =
+  | {
+      status: "completed";
+      result: LessonConfirmResultView;
+      snapshot: LessonsSnapshot;
+    }
+  | { status: "invalid"; field: string; message: string }
+  | {
+      status: "failure";
+      code: string;
+      title: string;
+      message: string;
+      hint: string;
+    };

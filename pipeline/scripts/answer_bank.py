@@ -34,6 +34,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from safe_print import run_safely, safe_print  # noqa: E402
 import answer_bank_common as common  # noqa: E402
+from hybrid_common import parse_timestamp  # noqa: E402
 
 LOW = common.SENSITIVITY_LOW
 MASKED = common.SENSITIVITY_MASKED
@@ -600,12 +601,13 @@ def _state_payload(
     updated_at: str,
     entries: list[dict[str, Any]],
     never_store_skipped: int,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     languages: dict[str, int] = {}
     for entry in entries:
         lang = str(entry.get("lang") or "")
         languages[lang] = int(languages.get(lang, 0)) + 1
-    return {
+    payload: dict[str, Any] = {
         "schema": common.SCHEMA_VERSION,
         "generatedAt": generated_at,
         "updatedAt": updated_at,
@@ -616,6 +618,328 @@ def _state_payload(
         "factsPath": common.FACTS_REL,
         "policy": common.SENSITIVITY_POLICY,
     }
+    if isinstance(extra, dict):
+        for key, value in extra.items():
+            if value is not None:
+                payload[key] = value
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# Re-extraction reconciliation (ticket 20)
+#
+# User sensitivity overrides, suggestion-feedback counts/recency, custom
+# values/entries, value-change history, and topic rejection rank penalties are
+# preserved across re-extraction instead of being reset.
+# ---------------------------------------------------------------------------
+
+
+def _clone(value: Any) -> Any:
+    return json.loads(json.dumps(value)) if value is not None else None
+
+
+def _value_key_text(value: Any) -> str:
+    return common.normalize_arabic_search(str(value or ""))
+
+
+def _sort_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(
+        entries,
+        key=lambda entry: (
+            common.language_sort_key(str(entry.get("lang") or "")),
+            common.topic_sort_key(str(entry.get("topic") or "")),
+            str(entry.get("sensitivity") or ""),
+            str(entry.get("id") or ""),
+        ),
+    )
+
+
+def _normalize_topic_rejections(raw: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    if not isinstance(raw, dict):
+        return result
+    for key, value in raw.items():
+        if isinstance(value, dict) and str(key):
+            result[str(key)] = _clone(value)
+    return result
+
+
+def _apply_rejection_fields(entry: dict[str, Any], topic_rejections: dict[str, Any]) -> None:
+    key = f"{entry.get('lang')}|{entry.get('topic')}"
+    record = topic_rejections.get(key)
+    if not isinstance(record, dict):
+        return
+    try:
+        count = int(record.get("count") or 0)
+    except (TypeError, ValueError):
+        count = 0
+    if count <= 0:
+        return
+    lowered = count >= 3
+    try:
+        penalty = float(record.get("rankPenalty") or 0.0)
+    except (TypeError, ValueError):
+        penalty = 0.0
+    if lowered and penalty <= 0:
+        penalty = min(0.75, 0.25 * (count - 2))
+    entry["rejectionCount"] = count
+    entry["rankPenalty"] = round(penalty, 4) if lowered else 0.0
+    entry["rankLowered"] = lowered
+    entry["lastRejectedAt"] = str(record.get("lastRejectedAt") or "")
+
+
+def recalculate_entry(entry: dict[str, Any]) -> None:
+    """Recompute aggregate counts/recency/provenance from values_seen."""
+    values = [value for value in (entry.get("values_seen") or []) if isinstance(value, dict)]
+    total = 0
+    aliases = {str(a) for a in (entry.get("recipient_aliases") or []) if isinstance(a, str) and a}
+    categories = {
+        str(c) for c in (entry.get("recipient_categories") or []) if isinstance(c, str) and c
+    }
+    sources = {str(s) for s in (entry.get("source_ids") or []) if isinstance(s, str) and s}
+    first_used = ""
+    last_used = ""
+    for value in values:
+        try:
+            total += int(value.get("count") or 0)
+        except (TypeError, ValueError):
+            pass
+        for alias in value.get("recipient_aliases") or []:
+            if isinstance(alias, str) and alias:
+                aliases.add(alias)
+        for category in value.get("recipient_categories") or []:
+            if isinstance(category, str) and category:
+                categories.add(category)
+        for source in value.get("source_ids") or []:
+            if isinstance(source, str) and source:
+                sources.add(source)
+        first_used = common.iso_min(first_used, str(value.get("first_used") or ""))
+        last_used = common.iso_max(last_used, str(value.get("last_used") or ""))
+    entry["count"] = total
+    entry["recipient_aliases"] = sorted(aliases)
+    entry["recipient_categories"] = sorted(categories)
+    entry["source_ids"] = sorted(sources)
+    if first_used:
+        entry["first_used"] = common.iso_min(str(entry.get("first_used") or ""), first_used)
+    if last_used:
+        entry["last_used"] = common.iso_max(str(entry.get("last_used") or ""), last_used)
+
+
+def _merge_values(
+    fresh_values: list[Any], existing_values: list[Any]
+) -> list[dict[str, Any]]:
+    existing_by_key = {
+        _value_key_text(value.get("value")): value
+        for value in existing_values
+        if isinstance(value, dict) and str(value.get("value") or "")
+    }
+    fresh_keys: set[str] = set()
+    merged: list[dict[str, Any]] = []
+    for raw in fresh_values:
+        if not isinstance(raw, dict):
+            continue
+        item = _clone(raw)
+        key = _value_key_text(item.get("value"))
+        fresh_keys.add(key)
+        old = existing_by_key.get(key)
+        if isinstance(old, dict):
+            try:
+                feedback_count = int(old.get("feedbackCount") or 0)
+            except (TypeError, ValueError):
+                feedback_count = 0
+            if feedback_count > 0:
+                item["feedbackCount"] = feedback_count
+                item["count"] = int(item.get("count") or 0) + feedback_count
+                item["first_used"] = common.iso_min(
+                    str(item.get("first_used") or ""), str(old.get("first_used") or "")
+                )
+                item["last_used"] = common.iso_max(
+                    common.iso_max(
+                        str(item.get("last_used") or ""), str(old.get("last_used") or "")
+                    ),
+                    str(old.get("lastFeedbackAt") or ""),
+                )
+                if old.get("lastFeedbackAt"):
+                    item["lastFeedbackAt"] = old.get("lastFeedbackAt")
+                for field in ("recipient_aliases", "recipient_categories", "source_ids"):
+                    current = [str(v) for v in (item.get(field) or []) if isinstance(v, str)]
+                    for extra in old.get(field) or []:
+                        if isinstance(extra, str) and extra and extra not in current:
+                            current.append(extra)
+                    item[field] = sorted(current)
+            if old.get("source") in ("custom", "change"):
+                item["source"] = old.get("source")
+        merged.append(item)
+    for raw in existing_values:
+        if not isinstance(raw, dict):
+            continue
+        key = _value_key_text(raw.get("value"))
+        if key in fresh_keys or not key:
+            continue
+        if (
+            raw.get("feedbackAdded")
+            or raw.get("source") in ("custom", "change")
+            or int(raw.get("feedbackCount") or 0) > 0
+        ):
+            merged.append(_clone(raw))
+    return merged
+
+
+def _merge_occurrences(
+    fresh_occurrences: list[Any], existing_occurrences: list[Any]
+) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str]] = set()
+    merged: list[dict[str, Any]] = []
+    for raw in fresh_occurrences:
+        if not isinstance(raw, dict):
+            continue
+        item = _clone(raw)
+        key = (str(item.get("email_id") or ""), str(item.get("value") or ""))
+        seen.add(key)
+        merged.append(item)
+    for raw in existing_occurrences:
+        if not isinstance(raw, dict):
+            continue
+        item = _clone(raw)
+        key = (str(item.get("email_id") or ""), str(item.get("value") or ""))
+        if key in seen:
+            continue
+        is_feedback = str(item.get("email_id") or "").startswith("fb_") or str(
+            item.get("source_id") or ""
+        ) == "app_feedback"
+        if is_feedback:
+            merged.append(item)
+    merged.sort(
+        key=lambda occ: (
+            str(occ.get("date") or ""),
+            str(occ.get("email_id") or ""),
+            str(occ.get("value") or ""),
+        )
+    )
+    return merged
+
+
+def reconcile_entries(
+    fresh_entries: list[dict[str, Any]],
+    existing_entries: list[dict[str, Any]],
+    *,
+    topic_rejections: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    existing_by_id = {
+        str(entry.get("id")): entry
+        for entry in existing_entries
+        if isinstance(entry, dict) and entry.get("id")
+    }
+    fresh_ids = {str(entry.get("id")) for entry in fresh_entries}
+    result: list[dict[str, Any]] = []
+    for fresh in fresh_entries:
+        merged = _clone(fresh)
+        old = existing_by_id.get(str(fresh.get("id") or ""))
+        if not isinstance(old, dict):
+            result.append(merged)
+            continue
+        old_sens = str(old.get("sensitivity") or "")
+        new_sens = str(merged.get("sensitivity") or "")
+        if old.get("classSource") == "user" and old_sens != new_sens:
+            # Preserve the user's class override (and its placeholder values /
+            # migrated facts) exactly across re-extraction.
+            result.append(_clone(old))
+            continue
+        if old.get("classSource"):
+            merged["classSource"] = old.get("classSource")
+        if old.get("sensitivityHistory"):
+            merged["sensitivityHistory"] = _clone(old.get("sensitivityHistory"))
+        merged["values_seen"] = _merge_values(
+            merged.get("values_seen") or [], old.get("values_seen") or []
+        )
+        merged["occurrences"] = _merge_occurrences(
+            merged.get("occurrences") or [], old.get("occurrences") or []
+        )
+        for key in ("valueChanges", "change", "origin"):
+            if old.get(key):
+                merged[key] = _clone(old.get(key))
+        if old.get("feedbackCount"):
+            merged["feedbackCount"] = int(old.get("feedbackCount") or 0)
+        recalculate_entry(merged)
+        result.append(merged)
+    for old in existing_entries:
+        if not isinstance(old, dict):
+            continue
+        oid = str(old.get("id") or "")
+        if oid in fresh_ids or not oid:
+            continue
+        preserve = (
+            oid.startswith("custom_")
+            or old.get("classSource") in ("user", "custom")
+            or old.get("origin") == "feedback"
+            or bool(old.get("feedbackCount"))
+        )
+        if preserve:
+            result.append(_clone(old))
+    rejections = topic_rejections or {}
+    for entry in result:
+        _apply_rejection_fields(entry, rejections)
+    return _sort_entries(result)
+
+
+def reconcile_answer_bank_facts(
+    entries: list[dict[str, Any]],
+    fresh_facts: dict[str, Any],
+    existing_facts: dict[str, Any],
+) -> dict[str, Any]:
+    old_bank = existing_facts.get("answerBank") if isinstance(existing_facts, dict) else None
+    if not isinstance(old_bank, dict):
+        old_bank = {}
+    result: dict[str, Any] = {}
+    for entry in entries:
+        if str(entry.get("sensitivity") or "") != MASKED:
+            continue
+        entry_id = str(entry.get("id") or "")
+        if not entry_id:
+            continue
+        merged: dict[str, Any] = {}
+        old_entry = old_bank.get(entry_id)
+        if isinstance(old_entry, dict):
+            for alias, per_alias in old_entry.items():
+                if isinstance(per_alias, dict):
+                    merged[str(alias)] = {
+                        str(token): _clone(fact)
+                        for token, fact in per_alias.items()
+                        if isinstance(fact, dict)
+                    }
+        fresh_entry = fresh_facts.get(entry_id)
+        if isinstance(fresh_entry, dict):
+            for alias, per_alias in fresh_entry.items():
+                if not isinstance(per_alias, dict):
+                    continue
+                target = merged.setdefault(str(alias), {})
+                for token, fact in per_alias.items():
+                    if not isinstance(fact, dict):
+                        continue
+                    previous = target.get(str(token))
+                    combined = _clone(fact)
+                    if isinstance(previous, dict):
+                        if previous.get("source") == "custom" and previous.get("value") != fact.get("value"):
+                            continue
+                        try:
+                            combined["count"] = max(
+                                int(fact.get("count") or 0),
+                                int(previous.get("count") or 0),
+                            )
+                        except (TypeError, ValueError):
+                            pass
+                        combined["firstUsed"] = common.iso_min(
+                            str(fact.get("firstUsed") or ""),
+                            str(previous.get("firstUsed") or ""),
+                        )
+                        combined["lastUsed"] = common.iso_max(
+                            str(fact.get("lastUsed") or ""),
+                            str(previous.get("lastUsed") or ""),
+                        )
+                    target[str(token)] = combined
+        if merged:
+            result[entry_id] = merged
+    return result
 
 
 def _merge_facts(existing: Any, answer_bank: dict[str, Any]) -> dict[str, Any]:
@@ -683,21 +1007,36 @@ def extract_workspace(workspace: Path, *, now: str) -> dict[str, Any]:
     if not (workspace / common.REDACTED_REL).is_file():
         return {"status": "error", "code": "no_emails"}
     try:
-        entries, fact_candidates, never_store_skipped, _meta = extract_entries(workspace)
+        fresh_entries, fact_candidates, never_store_skipped, _meta = extract_entries(workspace)
     except OSError:
         return {"status": "error", "code": "read_failed"}
-    if not entries:
+    if not fresh_entries:
         # Still write empty state so the UI can show an explicit empty result.
-        entries = []
+        fresh_entries = []
+
+    existing_entries = common.load_answer_bank(workspace) or []
+    existing_state = common.read_json(workspace / common.STATE_REL, {})
+    if not isinstance(existing_state, dict):
+        existing_state = {}
+    existing_facts = common.read_json(workspace / common.FACTS_REL, {})
+    if not isinstance(existing_facts, dict):
+        existing_facts = {}
+    topic_rejections = _normalize_topic_rejections(existing_state.get("topicRejections"))
+    entries = reconcile_entries(
+        fresh_entries, existing_entries, topic_rejections=topic_rejections
+    )
 
     state = _state_payload(
         generated_at=now,
         updated_at=now,
         entries=entries,
         never_store_skipped=never_store_skipped,
+        extra={"topicRejections": topic_rejections},
     )
-    existing_facts = common.read_json(workspace / common.FACTS_REL, {})
-    facts = _merge_facts(existing_facts, fact_candidates)
+    reconciled_facts = reconcile_answer_bank_facts(
+        entries, fact_candidates, dict(existing_facts)
+    )
+    facts = _merge_facts(existing_facts, reconciled_facts)
     try:
         common.write_jsonl(workspace / common.ANSWER_BANK_REL, entries)
         common.write_json(workspace / common.STATE_REL, state)
@@ -918,6 +1257,7 @@ def set_class_workspace(
         updated_at=now,
         entries=updated_entries,
         never_store_skipped=never_store_skipped,
+        extra={"topicRejections": _normalize_topic_rejections(state.get("topicRejections"))},
     )
     try:
         common.write_jsonl(workspace / common.ANSWER_BANK_REL, updated_entries)

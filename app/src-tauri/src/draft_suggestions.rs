@@ -638,6 +638,12 @@ struct RawSuggestion {
     values: Vec<RawSuggestionValue>,
     #[serde(default)]
     score: f64,
+    #[serde(default)]
+    rank_penalty: f64,
+    #[serde(default)]
+    rank_lowered: bool,
+    #[serde(default)]
+    rejection_count: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -742,6 +748,9 @@ fn to_answer_suggestion(raw: RawSuggestion) -> Option<AnswerSuggestionView> {
         change_note: raw.change_note,
         values,
         score: raw.score,
+        rank_penalty: raw.rank_penalty,
+        rank_lowered: raw.rank_lowered,
+        rejection_count: raw.rejection_count,
     })
 }
 
