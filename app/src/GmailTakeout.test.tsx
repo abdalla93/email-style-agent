@@ -169,6 +169,8 @@ function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
     previewSource: vi.fn(),
     importSource: vi.fn(),
     reimportSource: vi.fn(),
+    getSourceCredentialsStatus: vi.fn(),
+    forgetSourceCredentials: vi.fn(),
     ...overrides,
   };
 }

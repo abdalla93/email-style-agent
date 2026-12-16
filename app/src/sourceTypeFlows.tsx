@@ -1,6 +1,8 @@
 import EmlFilesForm from "./EmlFilesForm";
 import GmailTakeoutForm from "./GmailTakeoutForm";
+import ImapSourceForm from "./ImapForm";
 import OutlookPstForm from "./OutlookPstForm";
+import { IMAP_SOURCE_TYPE, buildImapOptions } from "./imapPresets";
 import type {
   SourceFlowMode,
   SourceFormStepProps,
@@ -12,6 +14,7 @@ export const OUTLOOK_CLASSIC_SOURCE_TYPE = "outlook_pst";
 export const OUTLOOK_NEW_SOURCE_TYPE = "outlook_new_pst";
 export const EML_FILES_SOURCE_TYPE = "eml_files";
 export const GMAIL_TAKEOUT_SOURCE_TYPE = "gmail_takeout";
+export { IMAP_SOURCE_TYPE };
 
 function OutlookClassicFormStep(props: SourceFormStepProps) {
   return <OutlookPstForm variant="classic" {...props} />;
@@ -19,6 +22,14 @@ function OutlookClassicFormStep(props: SourceFormStepProps) {
 
 function OutlookNewFormStep(props: SourceFormStepProps) {
   return <OutlookPstForm variant="new" {...props} />;
+}
+
+function ImapAddFormStep(props: SourceFormStepProps) {
+  return <ImapSourceForm variant="add" {...props} />;
+}
+
+function ImapReimportFormStep(props: SourceFormStepProps) {
+  return <ImapSourceForm variant="reimport" {...props} />;
 }
 
 function pstOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
@@ -95,6 +106,19 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     previewHeading: "Confirm Sent mail files",
     originalNote: "The original Takeout export was not modified.",
     previewKind: "files",
+  },
+  [IMAP_SOURCE_TYPE]: {
+    id: IMAP_SOURCE_TYPE,
+    addActionLabel: "Add IMAP source",
+    missingInputMessage:
+      "Enter the mail server settings, username, and app password.",
+    reimportMissingInputMessage:
+      "This source needs its saved credentials; enter a new app password to reconnect.",
+    buildOptions: buildImapOptions,
+    FormStep: ImapAddFormStep,
+    ReimportStep: ImapReimportFormStep,
+    originalNote:
+      "Your mailbox was read read-only; no messages, flags, folders, or labels were changed.",
   },
 };
 

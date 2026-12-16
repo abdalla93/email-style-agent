@@ -285,7 +285,34 @@ export interface SourceView {
   lastImportedAt: string | null;
   emlDirectory: string | null;
   manifestPath: string | null;
+  /** Network Sources only: whether Source Credentials are saved; never the secret. */
+  credentialsSaved?: boolean | null;
 }
+
+export interface SourceCredentialsStatus {
+  sourceId: string;
+  saved: boolean;
+}
+
+export type SourceCredentialsStatusOutcome =
+  | { kind: "status"; status: SourceCredentialsStatus }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type ForgetCredentialsOutcome =
+  | { kind: "forgotten"; sourceId: string; view: SourcesView }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
 
 export interface SourcesView {
   providers: SourceProviderOption[];
@@ -362,7 +389,20 @@ export type SourceErrorCode =
   | "store_failed"
   | "replace_failed"
   | "invalid_label"
-  | "sources_store_corrupt";
+  | "sources_store_corrupt"
+  | "auth_failed"
+  | "imap_access_disabled"
+  | "missing_credentials"
+  | "invalid_settings"
+  | "network_failed"
+  | "network_timeout"
+  | "tls_failed"
+  | "no_sent_candidates"
+  | "credential_store_failed"
+  | "profile_missing"
+  | "profile_invalid"
+  | "profile_write_failed"
+  | "not_network_source";
 
 export type SourcePreviewOutcome =
   | { kind: "ready"; preview: SourcePreview }

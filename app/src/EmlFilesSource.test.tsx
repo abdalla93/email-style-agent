@@ -67,8 +67,8 @@ const providers: SourceProviderOption[] = [
     id: "imap",
     label: "IMAP (read-only)",
     description: "Read-only IMAP Sent folder with an app password.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "microsoft_graph",
@@ -156,6 +156,8 @@ function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
     previewSource: vi.fn(),
     importSource: vi.fn(),
     reimportSource: vi.fn(),
+    getSourceCredentialsStatus: vi.fn(),
+    forgetSourceCredentials: vi.fn(),
     ...overrides,
   };
 }
