@@ -55,9 +55,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "eml_files",
     label: "EML files",
-    description: "Folder or .zip of .eml files.",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "thunderbird",
@@ -70,8 +71,8 @@ const providers: SourceProviderOption[] = [
     id: "imap",
     label: "IMAP (read-only)",
     description: "Read-only IMAP Sent folder with an app password.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "microsoft_graph",
@@ -84,9 +85,7 @@ const providers: SourceProviderOption[] = [
 
 const comingLaterIds = [
   "mbox_file",
-  "eml_files",
   "thunderbird",
-  "imap",
   "microsoft_graph",
 ];
 
@@ -171,6 +170,8 @@ function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
     previewSource: vi.fn(),
     importSource: vi.fn(),
     reimportSource: vi.fn(),
+    getSourceCredentialsStatus: vi.fn(),
+    forgetSourceCredentials: vi.fn(),
     ...overrides,
   };
 }
@@ -340,7 +341,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers Outlook classic, new Outlook, and Gmail enabled and lists the other five as coming later in catalog order", async () => {
+  it("offers Outlook classic, new Outlook, Gmail / Google Workspace, EML files, and IMAP enabled and lists the other three as coming later in catalog order", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -382,6 +383,17 @@ describe("Add source flow", () => {
     expect(gmailCard).toHaveTextContent(/\.mbox, \.zip, or \.tgz archive/i);
     expect(
       screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+    ).toBeEnabled();
+    const imapCard = screen.getByTestId("provider-imap");
+    expect(imapCard).toHaveTextContent("IMAP (read-only)");
+    expect(imapCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add IMAP source" }),
+    ).toBeEnabled();
+    const emlCard = screen.getByTestId("provider-eml_files");
+    expect(emlCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add EML files source" }),
     ).toBeEnabled();
 
     for (const id of comingLaterIds) {

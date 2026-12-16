@@ -32,6 +32,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         pipeline_root.join("run_tests.py"),
         pipeline_root.join("scripts").join("smoke.py"),
         pipeline_root.join("scripts").join("pst_adapter.py"),
+        pipeline_root.join("scripts").join("imap_adapter.py"),
         pipeline_root.join("scripts").join("eml_adapter.py"),
         pipeline_root
             .join("scripts")
@@ -149,6 +150,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         "run_tests.py",
         "scripts/smoke.py",
         "scripts/pst_adapter.py",
+        "scripts/imap_adapter.py",
         "scripts/eml_adapter.py",
         "scripts/gmail_takeout_adapter.py",
         "scripts/thunderbird_adapter.py",

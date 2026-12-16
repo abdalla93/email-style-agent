@@ -22,6 +22,7 @@ pub mod reply_draft;
 pub mod restore;
 pub mod review;
 mod script_helpers;
+pub mod source_profiles;
 pub mod sources;
 pub mod suggestion_feedback;
 pub mod testing;
@@ -49,7 +50,8 @@ use provider_profiles::{
 use provider_routing::RoutedComposer;
 use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
 use sources::{
-    AddSourceOutcome, SourceErrorCode, SourceImportOutcome, SourcePreviewOutcome, SourcesView,
+    AddSourceOutcome, ForgetCredentialsOutcome, SourceCredentialsStatusOutcome, SourceErrorCode,
+    SourceImportOutcome, SourcePreviewOutcome, SourcesView,
 };
 use tauri::Emitter;
 use tauri::Manager;
@@ -220,7 +222,7 @@ fn app_settings_store(app: &tauri::AppHandle) -> FileSettingsStore {
 #[tauri::command]
 fn get_provider_profiles(app: tauri::AppHandle) -> ProviderProfilesView {
     let settings = app_settings_store(&app);
-    let credentials = WindowsCredentialStore::default();
+    let credentials = WindowsCredentialStore::new();
     provider_profiles_view(&settings, &credentials)
 }
 
@@ -231,7 +233,7 @@ fn set_active_profile(
     app: tauri::AppHandle,
 ) -> Result<ProviderProfilesView, String> {
     let settings = app_settings_store(&app);
-    let credentials = WindowsCredentialStore::default();
+    let credentials = WindowsCredentialStore::new();
     activate_provider_profile(&profile_id, &settings, &credentials).map_err(|err| err.to_string())
 }
 
@@ -239,14 +241,14 @@ fn set_active_profile(
 /// The response never echoes the key.
 #[tauri::command]
 fn save_nim_api_key(api_key: String) -> Result<NimKeyStatus, String> {
-    let credentials = WindowsCredentialStore::default();
+    let credentials = WindowsCredentialStore::new();
     save_nim_key(&credentials, &api_key).map_err(|err| err.message)
 }
 
 /// Thin Tauri adapter: remove the saved NVIDIA NIM key.
 #[tauri::command]
 fn clear_nim_api_key() -> Result<NimKeyStatus, String> {
-    let credentials = WindowsCredentialStore::default();
+    let credentials = WindowsCredentialStore::new();
     clear_nim_key(&credentials).map_err(|err| err.message)
 }
 
@@ -258,7 +260,7 @@ fn clear_nim_api_key() -> Result<NimKeyStatus, String> {
 async fn test_nim_model() -> NimTestOutcome {
     let result = tauri::async_runtime::spawn_blocking(|| {
         let http = UreqHttpTransport::new();
-        let credentials = WindowsCredentialStore::default();
+        let credentials = WindowsCredentialStore::new();
         run_nim_test_call(&http, &credentials, FREE_MODEL_TEST_PROMPT)
     })
     .await;
@@ -527,7 +529,10 @@ fn import_setup_failure() -> SourceImportOutcome {
 #[tauri::command]
 fn get_sources(app: tauri::AppHandle) -> SourcesView {
     match source_workspace_from_app(&app) {
-        Ok(workspace) => sources::sources_view(&workspace),
+        Ok(workspace) => {
+            let credentials = WindowsCredentialStore::new();
+            sources::sources_view_with_credentials(&workspace, &credentials)
+        }
         Err(message) => SourcesView {
             providers: sources::provider_catalog(),
             sources: Vec::new(),
@@ -569,8 +574,15 @@ async fn preview_source(
         Err(_) => return preview_setup_failure(),
     };
     let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
+    let credentials = WindowsCredentialStore::new();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        sources::preview_source(&workspace, &adapters, &source_type, &options)
+        sources::preview_source_with_credentials(
+            &workspace,
+            &adapters,
+            &credentials,
+            &source_type,
+            &options,
+        )
     })
     .await;
     match result {
@@ -601,10 +613,17 @@ async fn import_source(
         Err(_) => return import_setup_failure(),
     };
     let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
+    let credentials = WindowsCredentialStore::new();
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        sources::import_source(
-            &workspace, &adapters, &now, &source_id, &options, &selection,
+        sources::import_source_with_credentials(
+            &workspace,
+            &adapters,
+            &credentials,
+            &now,
+            &source_id,
+            &options,
+            &selection,
         )
     })
     .await;
@@ -630,10 +649,18 @@ async fn reimport_source(
         Err(_) => return import_setup_failure(),
     };
     let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
+    let credentials = WindowsCredentialStore::new();
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        sources::reimport_source(
-            &workspace, &adapters, &now, &source_id, &label, &options, &selection,
+        sources::reimport_source_with_credentials(
+            &workspace,
+            &adapters,
+            &credentials,
+            &now,
+            &source_id,
+            &label,
+            &options,
+            &selection,
         )
     })
     .await;
@@ -641,6 +668,58 @@ async fn reimport_source(
         Ok(outcome) => outcome,
         Err(_) => import_setup_failure(),
     }
+}
+
+fn source_credentials_setup_error() -> (SourceErrorCode, String, String, String) {
+    let code = SourceErrorCode::SetupMissing;
+    let (title, message, hint) = code.presentation();
+    (
+        code,
+        title.to_string(),
+        message.to_string(),
+        hint.to_string(),
+    )
+}
+
+/// Thin Tauri adapter: report whether a Network Source has saved credentials.
+#[tauri::command]
+fn get_source_credentials_status(
+    app: tauri::AppHandle,
+    source_id: String,
+) -> SourceCredentialsStatusOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(workspace) => workspace,
+        Err(_) => {
+            let (code, title, message, hint) = source_credentials_setup_error();
+            return SourceCredentialsStatusOutcome::Error {
+                code,
+                title,
+                message,
+                hint,
+            };
+        }
+    };
+    let credentials = WindowsCredentialStore::new();
+    sources::source_credentials_status(&workspace, &credentials, &source_id)
+}
+
+/// Thin Tauri adapter: Forget credentials for a Network Source (idempotent).
+#[tauri::command]
+fn forget_source_credentials(app: tauri::AppHandle, source_id: String) -> ForgetCredentialsOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(workspace) => workspace,
+        Err(_) => {
+            let (code, title, message, hint) = source_credentials_setup_error();
+            return ForgetCredentialsOutcome::Error {
+                code,
+                title,
+                message,
+                hint,
+            };
+        }
+    };
+    let credentials = WindowsCredentialStore::new();
+    sources::forget_source_credentials(&workspace, &credentials, &source_id)
 }
 
 fn index_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -865,7 +944,7 @@ async fn run_analysis(app: tauri::AppHandle, mode: String, seed: Option<u64>) ->
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let free = OpenCodeComposer::default();
-        let credentials = WindowsCredentialStore::default();
+        let credentials = WindowsCredentialStore::new();
         let http = UreqHttpTransport::new();
         let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         analysis::run_analysis(&composer, &paths, &workspace, mode, seed, &now)
@@ -1070,7 +1149,7 @@ async fn run_email_types(
     let use_composer = use_composer.unwrap_or(false);
     let result = tauri::async_runtime::spawn_blocking(move || {
         let free = OpenCodeComposer::default();
-        let credentials = WindowsCredentialStore::default();
+        let credentials = WindowsCredentialStore::new();
         let http = UreqHttpTransport::new();
         let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         email_types::run_email_types(&composer, &paths, &workspace, use_composer, &now)
@@ -1253,7 +1332,7 @@ async fn generate_draft(
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let free = OpenCodeComposer::default();
-        let credentials = WindowsCredentialStore::default();
+        let credentials = WindowsCredentialStore::new();
         let http = UreqHttpTransport::new();
         let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         draft::generate_draft(
@@ -1488,7 +1567,7 @@ async fn submit_reply(app: tauri::AppHandle, text: String) -> reply::ReplyOutcom
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let free = OpenCodeComposer::default();
-        let credentials = WindowsCredentialStore::default();
+        let credentials = WindowsCredentialStore::new();
         let http = UreqHttpTransport::new();
         let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         reply::submit_reply(
@@ -1565,7 +1644,7 @@ async fn generate_reply_draft(
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let free = OpenCodeComposer::default();
-        let credentials = WindowsCredentialStore::default();
+        let credentials = WindowsCredentialStore::new();
         let http = UreqHttpTransport::new();
         let composer = RoutedComposer::new(&settings, &credentials, &http, &free);
         reply_draft::generate_reply_draft(
@@ -1802,6 +1881,8 @@ pub fn run() {
             preview_source,
             import_source,
             reimport_source,
+            get_source_credentials_status,
+            forget_source_credentials,
             run_pilot,
             get_redaction_review,
             add_private_name,

@@ -1,18 +1,30 @@
-//! Credential storage seam for paid fallback Provider keys.
+//! Credential storage seam for Provider keys and Network Source credentials.
 //!
-//! Only the NVIDIA NIM fallback needs a secret. The real implementation stores
-//! the key in Windows Credential Manager (generic credential, current user
-//! persist scope) and never writes it to app settings, the Workspace, logs, or
-//! any Tauri response. Headless tests use `InMemoryCredentialStore`.
+//! Secrets live only in Windows Credential Manager (generic credentials,
+//! current-user local-machine persist scope), keyed by a stable target name:
+//! the NVIDIA NIM fallback uses [`NIM_CREDENTIAL_TARGET`], and each Network
+//! Source uses [`source_credential_target`] (`email-style-agent/source/<id>`).
+//! Secrets are never written to app settings, the Workspace, logs, Tauri
+//! outcomes, or error values. Headless tests inject
+//! [`InMemoryCredentialStore`].
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Mutex;
 
 /// Target name of the NVIDIA NIM API key in Windows Credential Manager.
 pub const NIM_CREDENTIAL_TARGET: &str = "email-style-agent/nvidia-nim-api-key";
 
-/// Human-readable storage label reported to Settings (never the key itself).
+/// Prefix for per-Source secret targets in Windows Credential Manager.
+pub const SOURCE_CREDENTIAL_TARGET_PREFIX: &str = "email-style-agent/source/";
+
+/// Human-readable storage label reported to Settings (never the secret itself).
 pub const CREDENTIAL_STORAGE_LABEL: &str = "Windows Credential Manager";
+
+/// Windows Credential Manager target name for one Network Source's secret.
+pub fn source_credential_target(source_id: &str) -> String {
+    format!("{SOURCE_CREDENTIAL_TARGET_PREFIX}{source_id}")
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialError(pub String);
@@ -27,17 +39,19 @@ impl std::error::Error for CredentialError {}
 
 /// The seam tests use to stand in for Windows Credential Manager.
 ///
-/// Implementations must never include the secret in error values.
-pub trait CredentialStore {
-    fn save(&self, secret: &str) -> Result<(), CredentialError>;
-    fn load(&self) -> Result<Option<String>, CredentialError>;
-    fn delete(&self) -> Result<(), CredentialError>;
+/// Operations are keyed by a stable target name so the NIM API key and each
+/// Network Source credential have independent entries. Implementations must
+/// never include the secret in error values.
+pub trait CredentialStore: Send + Sync {
+    fn save(&self, target: &str, secret: &str) -> Result<(), CredentialError>;
+    fn load(&self, target: &str) -> Result<Option<String>, CredentialError>;
+    fn delete(&self, target: &str) -> Result<(), CredentialError>;
 }
 
 /// In-memory test double for headless workflow tests.
 #[derive(Default)]
 pub struct InMemoryCredentialStore {
-    secret: Mutex<Option<String>>,
+    secrets: Mutex<BTreeMap<String, String>>,
 }
 
 impl InMemoryCredentialStore {
@@ -45,52 +59,57 @@ impl InMemoryCredentialStore {
         Self::default()
     }
 
+    /// Seed the NVIDIA NIM target (compatibility helper for Provider tests).
     pub fn with_secret(secret: impl Into<String>) -> Self {
-        Self {
-            secret: Mutex::new(Some(secret.into())),
-        }
+        Self::with_target_secret(NIM_CREDENTIAL_TARGET, secret)
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<String>> {
-        self.secret.lock().unwrap_or_else(|err| err.into_inner())
+    /// Seed an arbitrary target.
+    pub fn with_target_secret(target: impl Into<String>, secret: impl Into<String>) -> Self {
+        let store = Self::new();
+        store
+            .secrets
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(target.into(), secret.into());
+        store
+    }
+
+    /// Seed one Network Source's credential under its Credential Manager target.
+    pub fn with_source_secret(source_id: &str, secret: impl Into<String>) -> Self {
+        Self::with_target_secret(source_credential_target(source_id), secret)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, String>> {
+        self.secrets.lock().unwrap_or_else(|err| err.into_inner())
     }
 }
 
 impl CredentialStore for InMemoryCredentialStore {
-    fn save(&self, secret: &str) -> Result<(), CredentialError> {
-        *self.lock() = Some(secret.to_string());
+    fn save(&self, target: &str, secret: &str) -> Result<(), CredentialError> {
+        self.lock().insert(target.to_string(), secret.to_string());
         Ok(())
     }
 
-    fn load(&self) -> Result<Option<String>, CredentialError> {
-        Ok(self.lock().clone())
+    fn load(&self, target: &str) -> Result<Option<String>, CredentialError> {
+        Ok(self.lock().get(target).cloned())
     }
 
-    fn delete(&self) -> Result<(), CredentialError> {
-        *self.lock() = None;
+    fn delete(&self, target: &str) -> Result<(), CredentialError> {
+        self.lock().remove(target);
         Ok(())
     }
 }
 
 /// Real Windows Credential Manager implementation.
 #[cfg(windows)]
-pub struct WindowsCredentialStore {
-    target: String,
-}
-
-#[cfg(windows)]
-impl Default for WindowsCredentialStore {
-    fn default() -> Self {
-        Self::with_target(NIM_CREDENTIAL_TARGET)
-    }
-}
+#[derive(Debug, Default, Clone, Copy)]
+pub struct WindowsCredentialStore;
 
 #[cfg(windows)]
 impl WindowsCredentialStore {
-    pub fn with_target(target: impl Into<String>) -> Self {
-        Self {
-            target: target.into(),
-        }
+    pub fn new() -> Self {
+        Self
     }
 }
 
@@ -166,7 +185,7 @@ mod wincred {
     pub(super) fn save(target: &str, secret: &str) -> Result<(), CredentialError> {
         if secret.is_empty() {
             return Err(CredentialError(
-                "The API key is empty and was not saved.".to_string(),
+                "The credential is empty and was not saved.".to_string(),
             ));
         }
         let target_wide = wide(target);
@@ -191,7 +210,7 @@ mod wincred {
         let ok = unsafe { cred_write_w(&credential, 0) };
         blob.fill(0);
         if ok == 0 {
-            return Err(last_error("Windows could not save the API key"));
+            return Err(last_error("Windows could not save the credential"));
         }
         Ok(())
     }
@@ -212,7 +231,7 @@ mod wincred {
             if error.raw_os_error() == Some(ERROR_NOT_FOUND) {
                 return Ok(None);
             }
-            return Err(last_error("Windows could not read the API key"));
+            return Err(last_error("Windows could not read the credential"));
         }
         if credential_ptr.is_null() {
             return Ok(None);
@@ -227,7 +246,7 @@ mod wincred {
                 match String::from_utf8(bytes) {
                     Ok(secret) => Ok(Some(secret)),
                     Err(_) => Err(CredentialError(
-                        "The stored API key could not be decoded. Replace the key in Settings."
+                        "The stored credential could not be decoded. Replace it and try again."
                             .to_string(),
                     )),
                 }
@@ -245,7 +264,7 @@ mod wincred {
             if error.raw_os_error() == Some(ERROR_NOT_FOUND) {
                 return Ok(());
             }
-            return Err(last_error("Windows could not remove the API key"));
+            return Err(last_error("Windows could not remove the credential"));
         }
         Ok(())
     }
@@ -253,39 +272,46 @@ mod wincred {
 
 #[cfg(windows)]
 impl CredentialStore for WindowsCredentialStore {
-    fn save(&self, secret: &str) -> Result<(), CredentialError> {
-        wincred::save(&self.target, secret)
+    fn save(&self, target: &str, secret: &str) -> Result<(), CredentialError> {
+        wincred::save(target, secret)
     }
 
-    fn load(&self) -> Result<Option<String>, CredentialError> {
-        wincred::load(&self.target)
+    fn load(&self, target: &str) -> Result<Option<String>, CredentialError> {
+        wincred::load(target)
     }
 
-    fn delete(&self) -> Result<(), CredentialError> {
-        wincred::delete(&self.target)
+    fn delete(&self, target: &str) -> Result<(), CredentialError> {
+        wincred::delete(target)
     }
 }
 
 /// Non-Windows stub so the crate still compiles for tooling on other hosts.
 #[cfg(not(windows))]
-#[derive(Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct WindowsCredentialStore;
 
 #[cfg(not(windows))]
+impl WindowsCredentialStore {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[cfg(not(windows))]
 impl CredentialStore for WindowsCredentialStore {
-    fn save(&self, _secret: &str) -> Result<(), CredentialError> {
+    fn save(&self, _target: &str, _secret: &str) -> Result<(), CredentialError> {
         Err(CredentialError(
             "Windows Credential Manager is only available on Windows.".to_string(),
         ))
     }
 
-    fn load(&self) -> Result<Option<String>, CredentialError> {
+    fn load(&self, _target: &str) -> Result<Option<String>, CredentialError> {
         Err(CredentialError(
             "Windows Credential Manager is only available on Windows.".to_string(),
         ))
     }
 
-    fn delete(&self) -> Result<(), CredentialError> {
+    fn delete(&self, _target: &str) -> Result<(), CredentialError> {
         Err(CredentialError(
             "Windows Credential Manager is only available on Windows.".to_string(),
         ))

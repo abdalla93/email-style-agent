@@ -26,6 +26,7 @@ pub const VENDOR_MANIFEST_REL: &str = "vendor/python/Lib/site-packages/.vendor-m
 pub const RUN_TESTS_REL: &str = "run_tests.py";
 pub const SMOKE_SCRIPT_REL: &str = "scripts/smoke.py";
 pub const PST_ADAPTER_SCRIPT_REL: &str = "scripts/pst_adapter.py";
+pub const IMAP_ADAPTER_SCRIPT_REL: &str = "scripts/imap_adapter.py";
 pub const EML_ADAPTER_SCRIPT_REL: &str = "scripts/eml_adapter.py";
 pub const GMAIL_TAKEOUT_ADAPTER_SCRIPT_REL: &str = "scripts/gmail_takeout_adapter.py";
 pub const THUNDERBIRD_ADAPTER_SCRIPT_REL: &str = "scripts/thunderbird_adapter.py";
@@ -148,6 +149,10 @@ impl PipelinePaths {
 
     pub fn pst_adapter_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("pst_adapter.py")
+    }
+
+    pub fn imap_adapter_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("imap_adapter.py")
     }
 
     pub fn eml_adapter_script(&self) -> PathBuf {
@@ -562,6 +567,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         RUN_TESTS_REL,
         SMOKE_SCRIPT_REL,
         PST_ADAPTER_SCRIPT_REL,
+        IMAP_ADAPTER_SCRIPT_REL,
         EML_ADAPTER_SCRIPT_REL,
         GMAIL_TAKEOUT_ADAPTER_SCRIPT_REL,
         THUNDERBIRD_ADAPTER_SCRIPT_REL,
@@ -1043,6 +1049,25 @@ pub fn run_pipeline_script(
     timeout: Duration,
 ) -> Result<ScriptRunOutput, RunError> {
     let output = run_python_script(paths, script, args, None, workspace, timeout)?;
+    Ok(ScriptRunOutput {
+        exit_code: output.status_code,
+        stdout: output.stdout,
+        stderr: output.stderr,
+        timed_out: output.timed_out,
+    })
+}
+
+/// Like [`run_pipeline_script`], but feeds `stdin_data` to the script over a
+/// pipe (used to hand network credentials to an Adapter without argv/env).
+pub fn run_pipeline_script_with_stdin(
+    paths: &PipelinePaths,
+    script: &Path,
+    args: &[OsString],
+    stdin_data: &str,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<ScriptRunOutput, RunError> {
+    let output = run_python_script(paths, script, args, Some(stdin_data), workspace, timeout)?;
     Ok(ScriptRunOutput {
         exit_code: output.status_code,
         stdout: output.stdout,

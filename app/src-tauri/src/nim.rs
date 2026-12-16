@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::composer::ComposerInvocation;
-use crate::credential_store::{CREDENTIAL_STORAGE_LABEL, CredentialStore};
+use crate::credential_store::{CREDENTIAL_STORAGE_LABEL, CredentialStore, NIM_CREDENTIAL_TARGET};
 use crate::free_model::TokenUsage;
 
 /// Direct OpenAI-compatible NVIDIA NIM chat completions endpoint.
@@ -250,7 +250,7 @@ pub fn validate_nim_key(key: &str) -> Result<String, NimKeyError> {
 /// True when a non-empty key exists in the credential store.
 pub fn nim_key_saved(credentials: &dyn CredentialStore) -> bool {
     credentials
-        .load()
+        .load(NIM_CREDENTIAL_TARGET)
         .ok()
         .flatten()
         .map(|secret| !secret.trim().is_empty())
@@ -264,19 +264,21 @@ pub fn save_nim_key(
     key: &str,
 ) -> Result<NimKeyStatus, NimKeyError> {
     let normalized = validate_nim_key(key)?;
-    credentials.save(&normalized).map_err(|err| {
-        NimKeyError::store(scrub_secret(
-            &format!("Could not save the key: {err}"),
-            &normalized,
-        ))
-    })?;
+    credentials
+        .save(NIM_CREDENTIAL_TARGET, &normalized)
+        .map_err(|err| {
+            NimKeyError::store(scrub_secret(
+                &format!("Could not save the key: {err}"),
+                &normalized,
+            ))
+        })?;
     Ok(NimKeyStatus::from_store(credentials))
 }
 
 /// Remove the saved key from the credential store.
 pub fn clear_nim_key(credentials: &dyn CredentialStore) -> Result<NimKeyStatus, NimKeyError> {
     credentials
-        .delete()
+        .delete(NIM_CREDENTIAL_TARGET)
         .map_err(|err| NimKeyError::store(format!("Could not remove the key: {err}")))?;
     Ok(NimKeyStatus::from_store(credentials))
 }
@@ -342,7 +344,7 @@ fn run_nim_call(
     invocation: &ComposerInvocation,
     max_tokens: u32,
 ) -> NimTestOutcome {
-    let api_key = match credentials.load() {
+    let api_key = match credentials.load(NIM_CREDENTIAL_TARGET) {
         Ok(Some(secret)) if !secret.trim().is_empty() => secret,
         Ok(_) => return failure(missing_key_failure()),
         Err(err) => {

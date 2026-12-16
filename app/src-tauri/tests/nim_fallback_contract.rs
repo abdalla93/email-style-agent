@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::composer::{ComposerInvocation, FREE_MODEL_ID, WriterAgentSpec};
 use email_style_agent_lib::credential_store::{
-    CredentialError, CredentialStore, InMemoryCredentialStore,
+    CredentialError, CredentialStore, InMemoryCredentialStore, NIM_CREDENTIAL_TARGET,
 };
 use email_style_agent_lib::free_model::FREE_MODEL_TEST_PROMPT;
 use email_style_agent_lib::nim::{
@@ -462,7 +462,10 @@ fn saving_key_stores_it_in_the_credential_store_and_never_writes_it_to_settings(
     assert!(!status_json.contains(TEST_KEY));
 
     assert_eq!(
-        credentials.load().expect("load works").as_deref(),
+        credentials
+            .load(NIM_CREDENTIAL_TARGET)
+            .expect("load works")
+            .as_deref(),
         Some(TEST_KEY)
     );
     let after = provider_profiles_view(&settings, &credentials);
@@ -494,7 +497,10 @@ fn saving_key_stores_it_in_the_credential_store_and_never_writes_it_to_settings(
 
     let cleared = clear_nim_key(&credentials).expect("clear key");
     assert!(!cleared.saved);
-    assert_eq!(credentials.load().expect("load works"), None);
+    assert_eq!(
+        credentials.load(NIM_CREDENTIAL_TARGET).expect("load works"),
+        None
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -605,13 +611,13 @@ fn unknown_profile_in_settings_file_falls_back_to_free_default() {
 struct FailingCredentialStore;
 
 impl CredentialStore for FailingCredentialStore {
-    fn save(&self, _secret: &str) -> Result<(), CredentialError> {
+    fn save(&self, _target: &str, _secret: &str) -> Result<(), CredentialError> {
         Err(CredentialError("credential store unavailable".to_string()))
     }
-    fn load(&self) -> Result<Option<String>, CredentialError> {
+    fn load(&self, _target: &str) -> Result<Option<String>, CredentialError> {
         Err(CredentialError("credential store unavailable".to_string()))
     }
-    fn delete(&self) -> Result<(), CredentialError> {
+    fn delete(&self, _target: &str) -> Result<(), CredentialError> {
         Err(CredentialError("credential store unavailable".to_string()))
     }
 }
@@ -644,18 +650,18 @@ fn windows_credential_manager_round_trips_an_isolated_test_target() {
         std::process::id(),
         TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
     );
-    let store = WindowsCredentialStore::with_target(target);
-    let _ = store.delete();
-    assert_eq!(store.load().expect("initial load"), None);
+    let store = WindowsCredentialStore::new();
+    let _ = store.delete(&target);
+    assert_eq!(store.load(&target).expect("initial load"), None);
 
     let secret = "nvapi-windows-roundtrip-test-123456";
     store
-        .save(secret)
+        .save(&target, secret)
         .expect("save to Windows Credential Manager");
     assert_eq!(
-        store.load().expect("load after save").as_deref(),
+        store.load(&target).expect("load after save").as_deref(),
         Some(secret)
     );
-    store.delete().expect("delete test credential");
-    assert_eq!(store.load().expect("load after delete"), None);
+    store.delete(&target).expect("delete test credential");
+    assert_eq!(store.load(&target).expect("load after delete"), None);
 }
