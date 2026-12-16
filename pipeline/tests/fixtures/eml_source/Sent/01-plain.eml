@@ -1,0 +1,18 @@
+From: Mira Hanna <mira@example.com>
+To: Friend One <friend@example.net>
+Date: Mon, 05 Jan 2026 09:30:00 +0000
+Message-ID: <plain-001@example.com>
+Subject: Synthetic plain sent message
+Cc: colleague@example.net
+X-Synthetic-Test: header-value-123
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hello Friend,
+
+This is the synthetic plain-text sent message used by the PST adapter tests.
+It has no attachment and no HTML body.
+
+Best,
+Mira

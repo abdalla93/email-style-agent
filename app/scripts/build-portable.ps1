@@ -30,8 +30,9 @@
   only after explicit approval in the Index screen.
 
 .EXAMPLE
-  $env:CARGO_TARGET_DIR = "H:\work\email-target\ticket-21"
   powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination H:\work\email-portable\v1 -Zip
+  # A per-worktree CARGO_TARGET_DIR under H:\work\email-target\cargo\<worktree-leaf> is used by default;
+  # set $env:CARGO_TARGET_DIR (or pass -TargetDir) to override it.
 #>
 [CmdletBinding()]
 param(
@@ -111,17 +112,9 @@ if ((Test-Path $cargoBin) -and (($env:PATH -split ';') -notcontains $cargoBin)) 
     $env:PATH = "$cargoBin;$env:PATH"
 }
 
+. (Join-Path $repoRoot "scripts\worktree-env.ps1")
 if ([string]::IsNullOrWhiteSpace($TargetDir)) {
-    $cargoConfig = Join-Path $repoRoot ".cargo\config.toml"
-    if (Test-Path -LiteralPath $cargoConfig -PathType Leaf) {
-        $cargoLine = Select-String -LiteralPath $cargoConfig -Pattern '^\s*target-dir\s*=\s*"([^"]+)"' | Select-Object -First 1
-        if ($cargoLine) {
-            $TargetDir = $cargoLine.Matches[0].Groups[1].Value
-        }
-    }
-}
-if ([string]::IsNullOrWhiteSpace($TargetDir)) {
-    $TargetDir = Join-Path $appDir "src-tauri\target"
+    $TargetDir = Get-WorktreeCargoTargetDir $repoRoot
 }
 $env:CARGO_TARGET_DIR = $TargetDir
 

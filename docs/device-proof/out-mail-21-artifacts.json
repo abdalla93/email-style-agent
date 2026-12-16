@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 1,
+  "registry": {
+    "schema": 1,
+    "sourceCount": 9,
+    "sourceIds": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001",
+      "src_gmail_0002",
+      "src_mbox_0001",
+      "src_eml_0001",
+      "src_eml_0002",
+      "src_thunderbird_0001",
+      "src_imap_0001"
+    ],
+    "rawSourcesJsonSha256": "21cb9a81fc71e3e54688091f8d4463b7a72b2a4b354b1bc51955ef89f8aa0f16"
+  },
+  "sources": [
+    {
+      "sourceId": "src_outlook_0001",
+      "type": "outlook_pst",
+      "label": "Synthetic Classic PST",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:26Z",
+      "lastImportedAt": "2026-12-16T17:59:26Z",
+      "counts": {
+        "imported": 3,
+        "skipped": 1,
+        "dropped": 0
+      },
+      "emlDirectory": "data/private/eml/src_outlook_0001",
+      "manifestPath": "data/private/eml/src_outlook_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 500,
+          "sha256": "527f5bb76db02b3672dda16f8fbb91eec8906d08b06a2cbaa93169351b9307b0"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 499,
+          "sha256": "bd088c7e40ed6fb49b8ca3dd429712471be1f1a5a9b49aabe578680479aa8a92"
+        },
+        {
+          "file": "msg-0002.eml",
+          "bytes": 1273,
+          "sha256": "77294cddb7e6f24e232a00d74dac1f365f23a73c80fdeeb9afb63cf5d9861b0f"
+        },
+        {
+          "file": "msg-0003.eml",
+          "bytes": 896,
+          "sha256": "f4ad6b7a1f24bce6cdab6f8dd8392db890f47d4d50f927b6a894a9f12a0d77e2"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 4,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 3,
+          "skipped": 1
+        },
+        "reasons": {
+          "from_mismatch": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_outlook_new_0001",
+      "type": "outlook_new_pst",
+      "label": "Synthetic New Outlook PST",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:29Z",
+      "lastImportedAt": "2026-12-16T17:59:29Z",
+      "counts": {
+        "imported": 3,
+        "skipped": 1,
+        "dropped": 0
+      },
+      "emlDirectory": "data/private/eml/src_outlook_new_0001",
+      "manifestPath": "data/private/eml/src_outlook_new_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 516,
+          "sha256": "35a3d8f5fe2a1d523bba058a6e0d41c94fd0efd5da547afa6c5aabd02bd56956"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 499,
+          "sha256": "bd088c7e40ed6fb49b8ca3dd429712471be1f1a5a9b49aabe578680479aa8a92"
+        },
+        {
+          "file": "msg-0002.eml",
+          "bytes": 1273,
+          "sha256": "ffbc4d2ad05c8cade41eb69d58948f4e68425f72dadccde467d9654db440f06d"
+        },
+        {
+          "file": "msg-0003.eml",
+          "bytes": 896,
+          "sha256": "3852514470fc36a574a383cbebebf6e84aef0b0b0a56d318a8a3bfab0311414d"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 4,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 3,
+          "skipped": 1
+        },
+        "reasons": {
+          "from_mismatch": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_gmail_0001",
+      "type": "gmail_takeout",
+      "label": "Synthetic Gmail Takeout archive",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:37Z",
+      "lastImportedAt": "2026-12-16T18:00:09Z",
+      "counts": {
+        "imported": 1,
+        "skipped": 1,
+        "dropped": 0
+      },
+      "emlDirectory": "data/private/eml/src_gmail_0001",
+      "manifestPath": "data/private/eml/src_gmail_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 314,
+          "sha256": "7bd59c3df655839327ea5797e0dea954a9a529d0ebd38df7e722948cbd910b84"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 258,
+          "sha256": "7cbf1f683049d978d405cbf2b4e6f108c297a2715b2995031ac3befd7e4fcf7b"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 2,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 1,
+          "skipped": 1
+        },
+        "reasons": {
+          "from_mismatch": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_gmail_0002",
+      "type": "gmail_takeout",
+      "label": "Synthetic Gmail Takeout split files",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:40Z",
+      "lastImportedAt": "2026-12-16T17:59:40Z",
+      "counts": {
+        "imported": 2,
+        "skipped": 6,
+        "dropped": 0
+      },
+      "emlDirectory": "data/private/eml/src_gmail_0002",
+      "manifestPath": "data/private/eml/src_gmail_0002/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 1000,
+          "sha256": "26a6f5747aa6a8d106ed93b46c27cfe29b10d490780dcc09c4f45bc63c397066"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 884,
+          "sha256": "b4461b121802abbec27f5ceceee373a847b23f8293d9a7e52b7e44f1e496ffb7"
+        },
+        {
+          "file": "msg-0002.eml",
+          "bytes": 220,
+          "sha256": "823b35b36ee3e77f5cb39d3ed2014fc4b8bb4bd1fdbc16ccd5dbfecdb11bafed"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 8,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 2,
+          "skipped": 6
+        },
+        "reasons": {
+          "from_mismatch": 2,
+          "sent_label_mismatch": 2,
+          "duplicate_message": 2
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_mbox_0001",
+      "type": "mbox_file",
+      "label": "Synthetic MBOX files",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:48Z",
+      "lastImportedAt": "2026-12-16T18:00:11Z",
+      "counts": {
+        "imported": 1,
+        "skipped": 1,
+        "dropped": 0
+      },
+      "emlDirectory": "data/private/eml/src_mbox_0001",
+      "manifestPath": "data/private/eml/src_mbox_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 250,
+          "sha256": "5cd99bad92cf583f388a560b8b563b095464c3f42bd16a2c43749a3cbdc43e91"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 234,
+          "sha256": "e4c517c3f74ea1126896c372a6031a036c25f819a86c21d8432caa3f617b05e8"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 2,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 1,
+          "skipped": 1
+        },
+        "reasons": {
+          "from_mismatch": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_eml_0001",
+      "type": "eml_files",
+      "label": "Synthetic EML folder",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:50Z",
+      "lastImportedAt": "2026-12-16T17:59:50Z",
+      "counts": {
+        "imported": 3,
+        "skipped": 2,
+        "dropped": 2
+      },
+      "emlDirectory": "data/private/eml/src_eml_0001",
+      "manifestPath": "data/private/eml/src_eml_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 812,
+          "sha256": "09e7d2eddbb16d076e7a84e0337e4fa011f10adea7cea3b123ded65c29c44569"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 499,
+          "sha256": "55dbb227ef78e7d8a9dcb31f0c1c7a363c940a097d39d2f5341fe474486e9163"
+        },
+        {
+          "file": "msg-0002.eml",
+          "bytes": 1258,
+          "sha256": "1b2743b5f60f710995b6645c4b1f8f80225199c59fb895ed2ddab580105cf838"
+        },
+        {
+          "file": "msg-0003.eml",
+          "bytes": 896,
+          "sha256": "0698d69089a72c106c53ba840302e322d39c74d9e8f6ee3e7ee286c5adf0e975"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 7,
+        "malformedRows": 0,
+        "statuses": {
+          "skipped": 2,
+          "imported": 3,
+          "dropped": 2
+        },
+        "reasons": {
+          "from_mismatch": 2,
+          "no_body": 1,
+          "message_unreadable": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_eml_0002",
+      "type": "eml_files",
+      "label": "Synthetic EML zip",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:53Z",
+      "lastImportedAt": "2026-12-16T17:59:53Z",
+      "counts": {
+        "imported": 3,
+        "skipped": 2,
+        "dropped": 2
+      },
+      "emlDirectory": "data/private/eml/src_eml_0002",
+      "manifestPath": "data/private/eml/src_eml_0002/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 889,
+          "sha256": "08557c517badfcc7f4455ffb044db69d74bd90f913344a572503476a47de3c1e"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 499,
+          "sha256": "55dbb227ef78e7d8a9dcb31f0c1c7a363c940a097d39d2f5341fe474486e9163"
+        },
+        {
+          "file": "msg-0002.eml",
+          "bytes": 1258,
+          "sha256": "1b2743b5f60f710995b6645c4b1f8f80225199c59fb895ed2ddab580105cf838"
+        },
+        {
+          "file": "msg-0003.eml",
+          "bytes": 896,
+          "sha256": "0698d69089a72c106c53ba840302e322d39c74d9e8f6ee3e7ee286c5adf0e975"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 7,
+        "malformedRows": 0,
+        "statuses": {
+          "skipped": 2,
+          "imported": 3,
+          "dropped": 2
+        },
+        "reasons": {
+          "from_mismatch": 2,
+          "no_body": 1,
+          "message_unreadable": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_thunderbird_0001",
+      "type": "thunderbird",
+      "label": "Synthetic Thunderbird profile",
+      "status": "imported",
+      "createdAt": "2026-12-16T17:59:55Z",
+      "lastImportedAt": "2026-12-16T17:59:55Z",
+      "counts": {
+        "imported": 2,
+        "skipped": 2,
+        "dropped": 1
+      },
+      "emlDirectory": "data/private/eml/src_thunderbird_0001",
+      "manifestPath": "data/private/eml/src_thunderbird_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 725,
+          "sha256": "082857efb24f9a229b35b857c8a40e4be2072466dca8c19c2bb6b543b30ae47f"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 225,
+          "sha256": "3d1abbf7bd475ca8a74c807b5431bf87b1902499882a8ce43d82671c8381595b"
+        },
+        {
+          "file": "msg-0002.eml",
+          "bytes": 838,
+          "sha256": "ac0cc5fb88358d72605753b42805dc2b6eac1009429a13830d2464daa97882d3"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 5,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 2,
+          "skipped": 2,
+          "dropped": 1
+        },
+        "reasons": {
+          "from_mismatch": 2,
+          "no_body": 1
+        },
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    },
+    {
+      "sourceId": "src_imap_0001",
+      "type": "imap",
+      "label": "SYNTHETIC PROOF IMAP (no live account)",
+      "status": "imported",
+      "createdAt": "2026-12-16T12:00:00Z",
+      "lastImportedAt": "2026-12-16T12:05:00Z",
+      "counts": {
+        "imported": 1,
+        "skipped": 0,
+        "dropped": 0
+      },
+      "emlDirectory": "data/private/eml/src_imap_0001",
+      "manifestPath": "data/private/eml/src_imap_0001/import_manifest.jsonl",
+      "files": [
+        {
+          "file": "import_manifest.jsonl",
+          "bytes": 125,
+          "sha256": "93fca55222fca05f4a6195300fa11adaea9b07de1d805a0a73ade4d8edf261fb"
+        },
+        {
+          "file": "msg-0001.eml",
+          "bytes": 283,
+          "sha256": "df75e9eed666b48167c4109c95672c30513c96317ae1a9d3b13701d8fb9f14d8"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "rowCount": 1,
+        "malformedRows": 0,
+        "statuses": {
+          "imported": 1
+        },
+        "reasons": {},
+        "sourceIdConsistent": true,
+        "requiredFieldsPresent": true
+      }
+    }
+  ],
+  "checks": {
+    "schemaIs1": true,
+    "uniqueSourceIds": true,
+    "allSourceIdPrefixesMatchType": true,
+    "allManifestsValid": true,
+    "fixtureOriginalsUntouched": {
+      "checked": 38,
+      "changed": [],
+      "missing": [],
+      "untouched": true
+    },
+    "seededNetworkSourceKept": {
+      "present": true,
+      "sourceId": "src_imap_0001",
+      "recordKept": true,
+      "labelKept": true,
+      "emlKept": true,
+      "manifestKept": true,
+      "profileKept": true,
+      "importedFileCount": 1
+    },
+    "profileDecoyNotImported": {
+      "foundInWorkspace": false
+    },
+    "forbiddenSecrets": {
+      "checked": true,
+      "filesScanned": 43,
+      "found": false
+    }
+  }
+}

@@ -1,0 +1,163 @@
+{
+  "phase": "10-pst",
+  "classic": {
+    "variant": "classic",
+    "label": "Synthetic Classic PST",
+    "form": {
+      "eyebrow": "OUTLOOK (CLASSIC DESKTOP)",
+      "heading": "Add Outlook source",
+      "instructionsTitle": "Export Sent Items to a .pst file",
+      "instructions": "Export Sent Items to a .pst file\nIn Outlook classic, open File > Open & Export > Import/Export.\nChoose Export to a file, then Outlook Data File (.pst).\nSelect the Sent Items folder (include subfolders if you use them).\nFinish the export, then enter the name and exported .pst path below.",
+      "pathLabel": "Exported PST file",
+      "pathInputType": "text",
+      "pathEditable": true,
+      "pickerButtons": [
+        "Choose file"
+      ],
+      "pathHint": "Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched."
+    },
+    "missingFileError": {
+      "code": "pst_not_found",
+      "title": "PST file not found",
+      "message": "The selected .pst file was not found. It may have been moved or renamed.",
+      "hint": "Export Sent Items from Outlook classic to a .pst file, then choose that file.",
+      "text": "PST file not found\n\nThe selected .pst file was not found. It may have been moved or renamed.\n\nExport Sent Items from Outlook classic to a .pst file, then choose that file."
+    },
+    "pathFieldRetainedAfterError": true,
+    "noPreviewCardOnError": true,
+    "previewError": null,
+    "preview": {
+      "heading": "Confirm Sent mail folders",
+      "summary": "synthetic_sent.pst · 2 configured sending addresses · 1 Sent folder candidate · 3 messages match your addresses.",
+      "folderRows": [
+        {
+          "testid": "folder-row-Sent Items",
+          "text": "Sent Items\nSent folder candidate\n4 messages · 3 from your addresses",
+          "checked": true
+        }
+      ],
+      "otherFolders": [
+        {
+          "testid": "other-folder-Inbox",
+          "text": "Inbox\n1 message · 0 from your addresses\nNot a Sent folder"
+        },
+        {
+          "testid": "other-folder-Archive",
+          "text": "Archive\n1 message · 1 from your addresses\nNot a Sent folder"
+        }
+      ],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true,
+        "candidateChecks": [
+          true
+        ]
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "3",
+      "skipped": "1",
+      "dropped": "0",
+      "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 1",
+      "dropReasons": null,
+      "text": "IMPORT COMPLETE\n\nSynthetic Classic PST\nIMPORTED\n3\nSKIPPED\n1\nDROPPED\n0\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\nFOLDERS\nSent Items\nCONVERTED MAIL\ndata/private/eml/src_outlook_0001\nIMPORT MANIFEST\ndata/private/eml/src_outlook_0001/import_manifest.jsonl\nSOURCE ID\nsrc_outlook_0001\n\nThe original .pst file was not modified.",
+      "codes": [
+        "data/private/eml/src_outlook_0001",
+        "data/private/eml/src_outlook_0001/import_manifest.jsonl",
+        "src_outlook_0001"
+      ],
+      "sourceId": "src_outlook_0001",
+      "error": null
+    },
+    "sourceId": "src_outlook_0001",
+    "originalNotePresent": true,
+    "sourceCardAfter": "Synthetic Classic PST\n\nOutlook (classic desktop)\n\nImported\nImport again\nSOURCE ID\nsrc_outlook_0001\nADDED\n2026-12-16T17:59:26Z\nLAST IMPORT\n3 imported · 1 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_outlook_0001\nMANIFEST\ndata/private/eml/src_outlook_0001/import_manifest.jsonl",
+    "sourceIdsAfter": [
+      "src_outlook_0001"
+    ]
+  },
+  "newOutlook": {
+    "variant": "new",
+    "label": "Synthetic New Outlook PST",
+    "form": {
+      "eyebrow": "OUTLOOK (NEW FOR WINDOWS)",
+      "heading": "Add Outlook (new for Windows) source",
+      "instructionsTitle": "Export mail to a .pst file in new Outlook",
+      "instructions": "Export mail to a .pst file in new Outlook\nIn Outlook (new for Windows), open Settings → Files → Export → Get started.\nChoose the mail-only .pst export. Calendar and contacts are not included in this export.\nWait for the export to finish, then enter the name and exported .pst path below.",
+      "pathLabel": "Exported PST file",
+      "pathInputType": "text",
+      "pathEditable": true,
+      "pickerButtons": [
+        "Choose file"
+      ],
+      "pathHint": "Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched."
+    },
+    "previewError": null,
+    "preview": {
+      "heading": "Confirm Sent mail folders",
+      "summary": "synthetic_sent.pst · 2 configured sending addresses · 1 Sent folder candidate · 3 messages match your addresses.",
+      "folderRows": [
+        {
+          "testid": "folder-row-Sent Items",
+          "text": "Sent Items\nSent folder candidate\n4 messages · 3 from your addresses",
+          "checked": true
+        }
+      ],
+      "otherFolders": [
+        {
+          "testid": "other-folder-Inbox",
+          "text": "Inbox\n1 message · 0 from your addresses\nNot a Sent folder"
+        },
+        {
+          "testid": "other-folder-Archive",
+          "text": "Archive\n1 message · 1 from your addresses\nNot a Sent folder"
+        }
+      ],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true,
+        "candidateChecks": [
+          true
+        ]
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "3",
+      "skipped": "1",
+      "dropped": "0",
+      "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 1",
+      "dropReasons": null,
+      "text": "IMPORT COMPLETE\n\nSynthetic New Outlook PST\nIMPORTED\n3\nSKIPPED\n1\nDROPPED\n0\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\nFOLDERS\nSent Items\nCONVERTED MAIL\ndata/private/eml/src_outlook_new_0001\nIMPORT MANIFEST\ndata/private/eml/src_outlook_new_0001/import_manifest.jsonl\nSOURCE ID\nsrc_outlook_new_0001\n\nThe original .pst file was not modified.",
+      "codes": [
+        "data/private/eml/src_outlook_new_0001",
+        "data/private/eml/src_outlook_new_0001/import_manifest.jsonl",
+        "src_outlook_new_0001"
+      ],
+      "sourceId": "src_outlook_new_0001",
+      "error": null
+    },
+    "sourceId": "src_outlook_new_0001",
+    "originalNotePresent": true,
+    "sourceCardAfter": "Synthetic New Outlook PST\n\nOutlook (new for Windows)\n\nImported\nImport again\nSOURCE ID\nsrc_outlook_new_0001\nADDED\n2026-12-16T17:59:29Z\nLAST IMPORT\n3 imported · 1 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_outlook_new_0001\nMANIFEST\ndata/private/eml/src_outlook_new_0001/import_manifest.jsonl",
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001"
+    ]
+  }
+}

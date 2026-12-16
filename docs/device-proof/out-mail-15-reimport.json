@@ -1,0 +1,146 @@
+{
+  "phase": "15-reimport",
+  "sourceIdsBefore": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_thunderbird_0001"
+  ],
+  "gmailCardBefore": "Synthetic Gmail Takeout archive\n\nGmail / Google Workspace\n\nImported\nImport again\nSOURCE ID\nsrc_gmail_0001\nADDED\n2026-12-16T17:59:37Z\nLAST IMPORT\n2 imported · 6 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_gmail_0001\nMANIFEST\ndata/private/eml/src_gmail_0001/import_manifest.jsonl",
+  "gmail": {
+    "form": {
+      "heading": "Import again",
+      "existingSourceHint": "Existing source id src_gmail_0001 · Gmail / Google Workspace",
+      "prefilledLabel": "Synthetic Gmail Takeout archive",
+      "intro": "GMAIL / GOOGLE WORKSPACE\n\nImport again\n\nChoose a fresh Google Takeout export for this source. Your previous .eml files stay in place until the new import succeeds; original .mbox files and archives are not modified.\n\nExisting source id src_gmail_0001 · Gmail / Google Workspace"
+    },
+    "previewError": null,
+    "preview": {
+      "summary": "gmail_refresh.tgz · 2 configured sending addresses · 2 total messages · 2 with the Gmail Sent label · 1 from your addresses · 1 candidate file · 1 Sent candidate.",
+      "folderRows": [
+        {
+          "testid": "folder-row-gmail_refresh.tgz/Takeout/Mail/FreshSent.mbox",
+          "text": "gmail_refresh.tgz/Takeout/Mail/FreshSent.mbox\nSent mail candidate\n2 messages · 2 Sent label · 1 from your addresses · 1 Sent candidate"
+        }
+      ],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "1",
+      "skipped": "1",
+      "dropped": "0",
+      "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 1",
+      "dropReasons": null,
+      "text": "IMPORT COMPLETE\n\nSynthetic Gmail Takeout archive\nIMPORTED\n1\nSKIPPED\n1\nDROPPED\n0\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\nENTRIES\ngmail_refresh.tgz/Takeout/Mail/FreshSent.mbox\nCONVERTED MAIL\ndata/private/eml/src_gmail_0001\nIMPORT MANIFEST\ndata/private/eml/src_gmail_0001/import_manifest.jsonl\nSOURCE ID\nsrc_gmail_0001\n\nThe original Takeout export was not modified. The previous converted mail was replaced only after this import succeeded.",
+      "codes": [
+        "data/private/eml/src_gmail_0001",
+        "data/private/eml/src_gmail_0001/import_manifest.jsonl",
+        "src_gmail_0001"
+      ],
+      "sourceId": "src_gmail_0001",
+      "error": null
+    },
+    "sourceCardAfter": "Synthetic Gmail Takeout archive\n\nGmail / Google Workspace\n\nImported\nImport again\nSOURCE ID\nsrc_gmail_0001\nADDED\n2026-12-16T17:59:37Z\nLAST IMPORT\n1 imported · 1 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_gmail_0001\nMANIFEST\ndata/private/eml/src_gmail_0001/import_manifest.jsonl",
+    "sourceIdPreserved": true,
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001",
+      "src_gmail_0002",
+      "src_mbox_0001",
+      "src_eml_0001",
+      "src_eml_0002",
+      "src_thunderbird_0001"
+    ],
+    "sourceCountBefore": 8,
+    "sourceCountAfter": 8,
+    "noDuplicateSource": true
+  },
+  "mboxCardBefore": "Synthetic MBOX files\n\nMBOX file\n\nImported\nImport again\nSOURCE ID\nsrc_mbox_0001\nADDED\n2026-12-16T17:59:48Z\nLAST IMPORT\n3 imported · 1 skipped · 2 dropped\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nMANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl",
+  "sourceIdsBeforeMbox": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_thunderbird_0001"
+  ],
+  "mbox": {
+    "form": {
+      "heading": "Import again",
+      "existingSourceHint": "Existing source id src_mbox_0001 · MBOX file",
+      "prefilledLabel": "Synthetic MBOX files",
+      "intro": "MBOX FILE\n\nImport again\n\nChoose fresh .mbox files or a folder for this source. Your previous .eml files stay in place until the new import succeeds; original .mbox files are not modified.\n\nExisting source id src_mbox_0001 · MBOX file"
+    },
+    "previewError": null,
+    "preview": {
+      "summary": "mbox_refresh · 2 configured sending addresses · 2 total messages · 1 from your addresses · 1 Sent-named file · 1 Sent candidate.",
+      "folderRows": [
+        {
+          "testid": "folder-row-FreshSent.mbox",
+          "text": "FreshSent.mbox\nSent-named .mbox candidate\n2 messages · 1 from your addresses · 1 Sent candidate"
+        }
+      ],
+      "otherFolders": [],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "1",
+      "skipped": "1",
+      "dropped": "0",
+      "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 1",
+      "dropReasons": null,
+      "text": "IMPORT COMPLETE\n\nSynthetic MBOX files\nIMPORTED\n1\nSKIPPED\n1\nDROPPED\n0\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\nFILES\nFreshSent.mbox\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nIMPORT MANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl\nSOURCE ID\nsrc_mbox_0001\n\nThe original .mbox files were not modified. The previous converted mail was replaced only after this import succeeded.",
+      "codes": [
+        "data/private/eml/src_mbox_0001",
+        "data/private/eml/src_mbox_0001/import_manifest.jsonl",
+        "src_mbox_0001"
+      ],
+      "sourceId": "src_mbox_0001",
+      "error": null
+    },
+    "sourceCardAfter": "Synthetic MBOX files\n\nMBOX file\n\nImported\nImport again\nSOURCE ID\nsrc_mbox_0001\nADDED\n2026-12-16T17:59:48Z\nLAST IMPORT\n1 imported · 1 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nMANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl",
+    "sourceIdPreserved": true,
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001",
+      "src_gmail_0002",
+      "src_mbox_0001",
+      "src_eml_0001",
+      "src_eml_0002",
+      "src_thunderbird_0001"
+    ],
+    "sourceCountBefore": 8,
+    "sourceCountAfter": 8,
+    "noDuplicateSource": true
+  }
+}

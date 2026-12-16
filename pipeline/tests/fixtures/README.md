@@ -1,4 +1,6 @@
-# Synthetic PST fixture
+# Synthetic fixtures
+
+## Synthetic PST fixture
 
 `synthetic_sent.pst` is a **100% synthetic** Outlook Personal Storage Table file used by
 `pipeline/tests/test_pst_adapter.py` and the Rust contract tests in
@@ -49,3 +51,46 @@ real bundled interpreter by the Rust workflow-seam tests.
 The synthetic message contents and the generated `.pst` are original test data created for
 this project (no third-party mail data). pstsmith is used under its MIT License to write
 the standard PST container; its source code is not included here.
+
+# Synthetic EML files fixture
+
+`eml_source/` is a **100% synthetic** folder of `.eml` files (fake names, `example.*`
+addresses) used by `pipeline/tests/test_eml_adapter.py` and the Rust contract tests in
+`app/src-tauri/tests/eml_files_contract.rs`. Tests also package it into temporary `.zip`
+archives (no archive is committed).
+
+| Folder | File | Message |
+|---|---|---|
+| `Sent/` | `01-plain.eml` | From `mira@example.com`; plain text; headers, body. |
+| `Sent/` | `02-html-attachment.eml` | From `mira@example.com`; plain + HTML bodies; `synthetic-attachment.txt` attachment. |
+| `Sent/` | `03-not-user.eml` | From `delegate@example.net`; skipped by the From filter. |
+| `Sent/2025/` | `04-arabic.eml` | From `mira.ar@example.org`; UTF-8 Arabic subject/body; `synthetic.bin` attachment. |
+| `Sent/` | `05-bodyless.eml` | From `mira@example.com`; headers only; dropped as `no_body`. |
+| `Sent/` | `06-malformed.eml` | Not an RFC 5322 message; dropped as `message_unreadable`. |
+| `NoMatch/` | `01-foreign.eml` | From `friend@example.net`; skipped by the From filter. |
+| `Sent/notes.txt`, `Metadata/metadata.json` | Non-`.eml` entries | Ignored safely. |
+
+With configured addresses `mira@example.com` and `mira.ar@example.org`, preview reports
+7 `.eml` files / 4 From matches. Importing the folder or a zip of it writes 3 matching
+messages as raw-byte-preserving `.eml` copies, skips 2 (`from_mismatch`), and drops 2
+(`no_body`, `message_unreadable`). Rust tests write zip fixtures with the standard library
+(including a traversal entry that must be ignored without extraction).
+
+# Synthetic MBOX file fixtures
+
+`mbox_file/` is a **100% synthetic** generic MBOX export (fake names, `example.*`
+addresses) used by `pipeline/tests/test_mbox_file_adapter.py` and the Rust contract tests
+in `app/src-tauri/tests/mbox_file_contract.rs`. It is generated deterministically by
+`generate_mbox_file_fixtures.py`.
+
+| File | Contents |
+|---|---|
+| `Sent.mbox` | 5 messages: From `mira@example.com` multipart with Arabic/HTML body, `From ` escaped lines, and `synthetic-attachment.txt`; From `mira@example.com` plain; From `friend@example.net` (skipped); From `mira@example.com` bodyless (dropped); malformed block (dropped). |
+| `Sent-2.mbox` | 1 From `mira.ar@example.org` message with Unicode display name, encoded Subject, and Arabic body (split part). |
+| `Inbox.mbox` | 2 messages in a non-Sent-named file: one From `mira@example.com`, one From `friend@example.net` (not candidates). |
+
+With configured addresses `mira@example.com` and `mira.ar@example.org`, folder preview
+reports 8 total messages / 5 From matches, 2 Sent-named candidates (`Sent.mbox`,
+`Sent-2.mbox`), and 4 candidate messages. Confirming both candidates imports 3 messages,
+skips 1 (`from_mismatch`), and drops 2 (`no_body`, `message_unreadable`). Original files
+are never modified.

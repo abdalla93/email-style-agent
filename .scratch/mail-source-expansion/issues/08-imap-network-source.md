@@ -1,0 +1,22 @@
+﻿# 08: IMAP (read-only) Network Source, credentials, and Forget credentials
+
+**What to build:** Enable the **IMAP (read-only)** Network Source Type with Gmail, iCloud, Yahoo, Zoho, and Fastmail presets plus custom host/port/TLS (implicit TLS or STARTTLS; certificate verification always on), username + masked app password, `\Sent` special-use discovery, folder-candidate preview with total/From-match counts and explicit confirmation, read-only `EXAMINE`/`BODY.PEEK[]` import to `.eml` + manifest, Import again using the stored profile/credentials, and **Forget credentials**. Introduce per-Source Windows Credential Manager targets, Private Zone connection profiles, the injectable network transport seam, and secret-safe views/errors.
+
+**Blocked by:** 02, 03
+
+**Decision refs:** Q26, Q29, Q33, Q34, Q35, Q36 Â· ADR 0004, ADR 0005
+
+**Status:** done
+
+- [x] The catalog enables **IMAP (read-only)** in order with instructions for the five presets (correct host/port, Gmail app-password/Two-Step-Verification/admin/Advanced-Protection caveats, iCloud app-specific password), custom host/port/TLS mode, and username/app password entry; adding a Source uses type `imap` and `src_imap_0001`-style ids; TLS certificate verification is always enabled with no bypass option.
+- [x] The app password is a masked input and is never returned by Tauri views/outcomes, logged, written to Safe Zone/`sources.json`, or included in error strings; it is stored only in Windows Credential Manager under a per-Source target. Non-secret connection profile data (host, port, security, username) lives in the Private Zone; the Source view exposes only whether credentials are saved.
+- [x] Preview connects read-only and lists Sent folder candidates discovered via the `\Sent` special-use flag (never by name alone), shows each candidate's total and From-match counts, and requires explicit confirmation; cancel or preview failure stores no Source/credentials/`.eml` files.
+- [x] On confirmation the Source is registered and credentials saved before conversion; import selects folders read-only with `EXAMINE`, fetches full messages with `BODY.PEEK[]`, never issues STORE/EXPUNGE/APPEND/COPY/MOVE or changes flags, filters From matches, writes `.eml` + manifest with `source_id`, reports counts/reasons, and logs out cleanly.
+- [x] Import again reuses the stored profile/credentials (or prompts to update the password/sign in if missing or expired), previews/confirms, and atomically replaces the same Source's `.eml` set/manifest while preserving the previous import on failure; auth failures, rejected app passwords, missing IMAP access, timeouts, and network errors have clear secret-free hints.
+- [x] **Forget credentials** appears for Network Sources with saved credentials, deletes the stored secret idempotently, keeps the Source record and imported `.eml` files, updates the saved-status indicator, and never returns secret material; Sources list status remains usable for re-import/re-auth.
+- [x] Network transport is an injectable seam: production uses real TLS-verifying IMAP via standard-library Python; tests inject a deterministic fake transport that records protocol calls and asserts read-only usage with no socket/DNS access; Python adapter tests cover presets, protocol flow, errors, and parsing. Rust workflow-seam contract tests use the real embedded Python + fake transport + injected in-memory credential store for add/preview/confirm/import/re-import/forget/failures and secret non-leak; Vitest covers the tile, preset/custom form, masked password, preview/confirm/result, re-import/forget, saved-status display, and errors with no secret rendering.
+- [x] `scripts/check.ps1` passes on the ticket branch; no new wheels or third-party notices.
+
+## Comments
+
+Closed 2026-12-16. Merged `t3/imap-readonly-network-source` (aad0803) into `feat/mail-source-expansion` at f351504; verified with isolated Cargo target dir: pipeline, rust fmt/clippy/tests, build, lints passed; frontend 215/217 passed with two concurrent CPU timeout flakes, which passed on targeted rerun (23/23 incl. ImapSource). Added IMAP read-only Source Type with five presets + custom TLS/STARTTLS, per-Source Credential Manager targets and Private Zone profiles, read-only EXAMINE/BODY.PEEK[] transport seam with scripted fake tests, masked secret-safe UI, Import again using stored profile/credentials, Forget credentials action/status, NIM regression updates, and portable verify script entries.

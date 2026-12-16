@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "comparedToSnapshot": true,
+  "preserved": true,
+  "diffs": [],
+  "sourceCountBefore": 8,
+  "sourceCountAfter": 8,
+  "emlSourceDirs": [
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_thunderbird_0001"
+  ],
+  "sourcesJsonSha256Before": "8abadb99d03f0f115851d6b743c19a5548675e76ee5c98e8823283feae74c5a6",
+  "sourcesJsonSha256After": "8abadb99d03f0f115851d6b743c19a5548675e76ee5c98e8823283feae74c5a6"
+}

@@ -3,7 +3,11 @@
 Tickets 01–20: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
-Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
+2026-12-16 Mail Source expansion (tickets 01–09: eight Source Types, generalized
+Source-Type-driven workflow/registry, native Windows file/folder picker with editable
+path fallback, Import again with atomic replacement, optional read-only Network Sources
+with per-Source Windows Credential Manager credentials, Private Zone connection profiles,
+and Forget credentials), the Stage 2
 parse/redaction pilot with a "Run pilot" action and safe pilot report, the native redaction
 review + Checkpoint 1 pass/full run (side-by-side viewer, unknown-name candidates with
 add-name re-run, Checkpoint gate, seeded ~10% thread holdout), the Stage 3 hybrid index
@@ -68,13 +72,14 @@ Build on the build machine (once per checkout, from the repository root):
 ```powershell
 python pipeline/scripts/vendor_python.py
 python pipeline/scripts/vendor_wheels.py
-$env:CARGO_TARGET_DIR = "H:\work\email-target\ticket-21"
 powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination H:\work\email-portable\v1 -Zip
 ```
 
 `build-portable.ps1` runs `npm run build` (skip with `-SkipFrontend`), runs
-`cargo build --release --features tauri/custom-protocol` with `CARGO_TARGET_DIR`
-(the `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain
+`cargo build --release --features tauri/custom-protocol` with the per-worktree
+`CARGO_TARGET_DIR` under `H:\work\email-target\cargo\<worktree-leaf>` by default
+(or an explicit `CARGO_TARGET_DIR` / `-TargetDir`);
+the `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain
 `cargo build --release` would leave WebView2 pointing at the Vite dev URL), and
 assembles the folder. Tauri's
 build script copies the `pipeline` resources into the release target directory; the
@@ -150,10 +155,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (170 tests: free profile, provider profiles/NIM, Workspace setup, Diagnostics, prompt editor, Mail sources/Add source, Pilot report, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
+npm test                    # frontend Vitest UI tests (255 tests across 33 files: free/Provider profiles, Workspace setup, Diagnostics, prompts, Mail sources + Add source + picker/path fallback + Import again + Gmail/Thunderbird/MBOX/EML/IMAP/Graph Source Types, Pilot, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (26 unit + 134 contract, incl. the real embedded interpreter, libpff-python PST adapter, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
+cargo test                  # headless core/workflow-contract tests (26 unit + 186 contract = 212, incl. the real embedded interpreter, libpff-python PST classic/new adapters, generalized Source workflow/Import again/atomic replacement, stdlib Gmail Takeout/Thunderbird/MBOX/EML/IMAP/Graph adapters with injected fake transports and credential store, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -161,8 +166,10 @@ For dev runs that use the real embedding model, point the model cache outside th
 is a `model-cache` folder in the app local-data directory. The cache inside the Workspace or
 repository is rejected before any download.
 
-Keep Rust build output off the tight C: drive if needed by setting
-`CARGO_TARGET_DIR` (for example `H:\work\email-target\ticket-02`).
+Rust tests need the MSVC linker (`link.exe`) and Windows SDK libs; if Rust is not on `PATH`
+for the shell, prepend `%USERPROFILE%\.cargo\bin`. The verification/build scripts default
+Cargo output to this worktree's `H:\work\email-target\cargo\<worktree-leaf>` directory;
+set `CARGO_TARGET_DIR` explicitly to override it.
 
 Rust tests need the MSVC linker (`link.exe`) and Windows SDK libs; if Rust is not on `PATH`
 for the shell, prepend `%USERPROFILE%\.cargo\bin`.
@@ -244,20 +251,29 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
 - `src/WorkspaceStatus.tsx` — sidebar indicator for the active Workspace.
 - `src/workspaceApi.ts` — small adapter around the Tauri setup commands; the UI takes a path
   input so headless tests inject paths.
-- `src-tauri/src/sources.rs` — Source Adapter workflow seam: provider catalog (Outlook enabled,
-  Gmail/IMAP/Thunderbird coming later), Workspace Source registry (`data/safe/sources.json`,
-  stable `source_id`s, multiple Sources additive), the `SourceAdapter` trait, the production
-  `PstSourceAdapter` that runs `pipeline/scripts/pst_adapter.py` through the embedded
-  interpreter, preview/import confirmation workflow, and error presentation.
-- `src-tauri/tests/outlook_pst_contract.rs` — 6 workflow-seam tests through the real embedded
-  interpreter + libpff-python on a temporary Workspace with the synthetic PST fixture: provider
+- `src-tauri/src/sources.rs` — generalized Source-Type-driven workflow seam: the eight-item
+  Source Type catalog (all available) with stable per-type `source_id` prefixes, Workspace Source
+  registry (`data/safe/sources.json` schema v1, multiple Sources additive), the `SourceAdapter`
+  trait + `SourceAdapterRegistry` dispatch, shared preview/confirmation/import/Import again/
+  Forget-credentials workflow with atomic staged replacement, and Source-Type-aware error
+  presentation. Production Adapters run the embedded Python `pst_adapter.py`, `eml_adapter.py`,
+  `gmail_takeout_adapter.py`, `mbox_file_adapter.py`, `thunderbird_adapter.py`,
+  `imap_adapter.py`, and `graph_adapter.py` (see "Mail Source expansion" below).
+- `src-tauri/tests/outlook_pst_contract.rs` — 7 workflow-seam tests through the real embedded
+  interpreter + libpff-python on a temporary Workspace with the synthetic PST fixture: Source Type
   catalog, add source registry/rejections, preview folder candidates/counts and PST errors,
   confirmation requirement, import counts/manifest rows with `source_id`, untouched original
-  PST, and second-source readiness.
-- `src/MailSources.tsx`, `src/AddSource.tsx`, `src/MailSources.test.tsx`, `src/sourceApi.ts`,
-  `src/sources.css` — Mail sources list (status, stable id, counts, paths) and Add source flow
-  (provider list with coming-later providers, Outlook export steps + label/path form, PST
-  preview with folder candidate counts, explicit confirmation checkbox, import result with
+  PST, classic error presentations, and second-source readiness.
+- `src-tauri/tests/outlook_new_pst_contract.rs` — 5 workflow-seam tests for the new Outlook Source
+  Type and generalized workflow: catalog order/availability/prefixes, `src_outlook_new_NNNN`
+  ids and schema v1, preview counts, shared safe errors, confirmation gating, import
+  artifacts/manifest with `source_id`, untouched original PST, and timeout/malformed mappings.
+- `src/MailSources.tsx`, `src/AddSource.tsx`, `src/OutlookPstForm.tsx`, `src/sourceTypeFlows.tsx`,
+  `src/SourceErrorAlert.tsx`, `src/SourcePathField.tsx`, `src/sourceApi.ts`, `src/sourcePicker.ts`,
+  `src/MailSources.test.tsx`, `src/sources.css` — Mail sources list (status, stable id, counts,
+  paths) and generalized Add source flow with pluggable Source-Type form slots (classic and new
+  Outlook export instructions + label/path form with native picker/path fallback, PST preview
+  with folder candidate counts, explicit confirmation checkbox, import result with
   imported/skipped/dropped counts and reasons, error states) with Vitest UI tests.
 - `src-tauri/src/pilot.rs` — Stage 2 pilot workflow seam: verifies the bundle, checks for
   imported `.eml` files, gates on the pipeline test suite, runs `pipeline/scripts/run_pilot.py`
@@ -494,48 +510,61 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   in this session; the Tauri commands are thin wrappers over the tested workflow functions.
   TUI parity is explicitly out of scope (compatibility escape hatch only).
 
-## Outlook PST source (ticket 06)
+## Outlook PST sources (ticket 06, generalized in ticket 02; expanded 2026-12-16)
 
 - **Add source flow:** the sidebar "Mail sources" section lists registered Sources and opens the
-  "Add source" flow. Outlook (classic desktop) is enabled with export steps; Gmail / Google
-  Workspace, IMAP (read-only), and Thunderbird are listed as coming later (backend rejects them
-  with `unsupported_provider`). Adding a Source records its type, label, created timestamp, and
-  a stable `source_id` (`src_outlook_0001`, `src_outlook_0002`, ...) in the Safe Zone at
-  `data/safe/sources.json`. This store carries metadata only — no mail content or addresses.
-- **Preview and confirmation:** `preview_pst_source` validates the chosen `.pst` path and runs
-  `preview` through the embedded Python interpreter. The UI shows every non-empty folder with
-  total and From-match counts, marks Sent-folder candidates (by Sent-style folder name), lists
-  other folders as not imported, and requires ticking an explicit confirmation checkbox before
-  "Confirm and import" enables. Import rejects selections that are empty, unknown, or not Sent
-  candidates (no silent import of Inbox/Archive).
-- **Conversion:** `add_source` registers the Source, then `import_pst_source` runs the Python
-  adapter which reads the configured sending addresses from `profile/setup_state.json`, filters
-  Sent candidates' messages by case-insensitive From match, and writes plain `.eml` files to
-  `data/private/eml/<source_id>/msg-0001.eml` ... plus `import_manifest.jsonl`. Every manifest
-  row carries `"source_id"` plus safe fields (`eml_file`, `folder`, `status`, `reason`). The
-  original `.pst` is read-only and never modified. The UI reports imported/skipped/dropped counts
-  with reason breakdowns and updates the Sources list; the Source record stores counts, folders,
-  and relative eml/manifest paths.
-- **Adapter contract:** `SourceAdapter` in `sources.rs` is the seam (`inspect` + `import`).
-  `PstSourceAdapter` is the only implementation today. A future Adapter (Gmail Takeout, IMAP,
-  Thunderbird) only needs to produce the same `.eml` layout + manifest rows with its
-  `source_id`; downstream stages and the Workspace schema do not change.
+  "Add source" flow. The catalog now lists all eight Source Types in agreed order, all available:
+  Outlook (classic desktop), Outlook (new for Windows), Gmail / Google Workspace, MBOX file, EML
+  files, Thunderbird, IMAP (read-only), and Microsoft 365 / Outlook.com (read-only). All eight
+  tiles are available; adding a Source records its type, label, created timestamp, and a
+  stable per-type `source_id` (`src_outlook_0001` for classic, `src_outlook_new_0001` for new
+  Outlook, `src_gmail_0001`, `src_mbox_0001`, `src_eml_0001`, `src_thunderbird_0001`,
+  `src_imap_0001`, `src_graph_0001`) in the Safe Zone at `data/safe/sources.json` (schema version
+  1). This store carries metadata only — no mail content or addresses.
+- **Preview and confirmation:** the Tauri command `preview_source` dispatches by Source Type
+  through `SourceAdapterRegistry`, validates the chosen input (`.pst` path, EML folder/zip, Gmail
+  Takeout paths, Thunderbird profile/folder/mbox, MBOX paths, or IMAP/Graph connection options), and
+  runs `preview` through the embedded Python interpreter. The UI shows every non-empty folder/file
+  with total and From-match counts, marks Sent candidates, lists other candidates as not imported,
+  and requires ticking an explicit confirmation checkbox before "Confirm and import" enables.
+  Import rejects selections that are empty, unknown, or not Sent candidates (no silent import of
+  Inbox/Archive). Preview never creates a Source, writes `.eml` files, or persists credentials.
+- **Conversion:** `add_source` registers the Source after confirmation, then `import_source`
+  dispatches by the stored Source Type and runs the Python Adapter which reads the configured
+  sending addresses from `profile/setup_state.json`, filters Sent candidates' messages by
+  case-insensitive From match, and writes plain `.eml` files to a workflow-owned staging directory
+  that is atomically swapped into `data/private/eml/<source_id>/msg-0001.eml` ... plus
+  `import_manifest.jsonl`. Every manifest row carries `"source_id"` plus safe fields (`eml_file`,
+  `folder`, `status`, `reason`). Original exports/profiles are read-only and never modified. The UI
+  reports imported/skipped/dropped counts with reason breakdowns and updates the Sources list; the
+  Source record stores counts, folders, and relative eml/manifest paths. `reimport_source` performs
+  Import again under the same `source_id` with atomic replacement and rollback on failure.
+- **Adapter contract:** `SourceAdapter` in `sources.rs` is the Source-Type-driven seam
+  (`source_types`, `prepare_preview`, `prepare_import`, `preview`, `import`), with
+  `SourceAdapterRegistry` dispatching Source Types to Adapters. `PstSourceAdapter` serves both
+  Outlook Source Types; `EmlSourceAdapter`, `GmailTakeoutSourceAdapter`, `ThunderbirdSourceAdapter`,
+  `MboxFileSourceAdapter`, `ImapSourceAdapter`, and `GraphSourceAdapter` serve the other six. Each
+  Adapter only needs to produce the same `.eml` layout + manifest rows with its `source_id`;
+  downstream stages and the Workspace schema do not change. The frontend mirrors this with
+  pluggable Source-Type form slots in `sourceTypeFlows.tsx` shared by `AddSource.tsx`.
 - **Library decision:** `libpff-python` 20261030 (LGPL-3.0-or-later, alpha) is vendored into the
   embedded Python bundle (`pipeline/requirements.txt`, verified with
   `vendor_wheels.py --check` and `import pypff`). It successfully reconstructed faithful `.eml`
   files from the synthetic PST fixture (original transport headers, plain + HTML alternatives,
   text and binary attachments, Arabic UTF-8 bodies, malformed/empty PST errors), so the
   evaluated fallback (MIT Rust `outlook-pst` reader) was not needed. Fixture generation used
-  pstsmith 0.1.2 (MIT) at build time only; no Outlook or real user PST data is involved.
-- **Verification:** Python pipeline tests (29 total, including 9 PST adapter tests on the
-  synthetic fixture), Rust workflow-seam tests (6 new tests through the real embedded
-  interpreter), Vitest UI tests (10 new tests covering list, coming-later providers, folder
-  counts, confirmation, results, errors, retries, and sidebar navigation), `npm run build`, and the full `cargo test`
-  suite pass. A live desktop click-through and a real Outlook-exported PST were not exercised in
-  this session; adapter parsing was validated against the committed synthetic PST fixture only.
+  pstsmith 0.1.2 (MIT) at build time only; no Outlook or real user PST data is involved. The new
+  mail Adapters use Python standard-library modules only — no new wheels or notices.
+- **Verification:** pipeline tests (current total 280; see "Mail Source expansion" below),
+  Rust workflow-seam contract tests (7 classic + 5 new Outlook/generalized tests through the real
+  embedded interpreter and 50 further mail-expansion contract tests), Vitest UI tests, `npm run
+  build`, and the full `cargo test` suite pass. A live desktop click-through, a real
+  Outlook-exported PST, and a real new-Outlook `.pst` export were not exercised in this session;
+  adapter parsing was validated against the committed synthetic PST fixture only.
   Folder candidate detection is name-based (Sent Items / Sent / Sent Mail / Sent Messages and
   common locale names) and shown to the user for confirmation; a PST with an unusual localized
-  Sent folder name would list no candidate.
+  Sent folder name would list no candidate. New Outlook's export is mail-only (no calendar or
+  contacts).
 
 ## Stage 2 pilot (ticket 07)
 
@@ -1323,6 +1352,137 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   confirmation prompt/conflict notice, and sidebar Lessons navigation.
   `npm run build`, full `cargo test`, and pipeline tests pass; a live desktop
   click-through was not performed in this session.
+
+## Mail Source expansion (2026-12-16, tickets 01–09)
+
+Decision references: design review Q25–Q37, ADR 0003/0004, and
+[ADR 0005 read-only Network Sources](../docs/adr/0005-readonly-network-sources.md). Pointers:
+[mail expansion spec](../.scratch/mail-source-expansion/spec.md),
+[design review 2026-12-16](../docs/design-review-2026-12-16.md),
+[GLOSSARY.md](../GLOSSARY.md) (Source Type, File Source, Network Source, Source Credentials,
+Adapter; Provider remains the model service), and [pipeline/README.md](../pipeline/README.md).
+
+- **Catalog and registry (`src-tauri/src/sources.rs`):** `SOURCE_TYPE_CATALOG` lists all eight
+  Source Types in agreed order, all available — `outlook_pst` Outlook (classic desktop),
+  `outlook_new_pst` Outlook (new for Windows), `gmail_takeout` Gmail / Google Workspace,
+  `mbox_file` MBOX file, `eml_files` EML files, `thunderbird` Thunderbird, `imap` IMAP
+  (read-only), and `microsoft_graph` Microsoft 365 / Outlook.com (read-only) — with stable
+  `source_id` prefixes (`outlook`, `outlook_new`, `gmail`, `mbox`, `eml`, `thunderbird`, `imap`,
+  `graph`). `data/safe/sources.json` remains schema version 1 with additive Source Types;
+  `SourceView` exposes `typeLabel`, status/counts/paths, and for Network Sources only a
+  `credentialsSaved` boolean. `SourceAdapterRegistry::with_builtin_adapters_with_graph_auth`
+  registers all seven Adapter structs serving the eight Source Types; the shared workflow owns
+  catalog, add, preview, confirm/import, Import again, Forget credentials, and safe outcomes.
+  Tauri commands in `lib.rs` are thin wrappers: `get_sources`, `discover_thunderbird_profiles`,
+  `add_source`, `preview_source`, `import_source`, `reimport_source`,
+  `get_source_credentials_status`, `forget_source_credentials`, `start_graph_sign_in`,
+  `start_graph_reauth`, `poll_graph_sign_in`, and `cancel_graph_sign_in`.
+- **Shared Adapter contract and atomic staging:** `SourceAdapter` defines `source_types`,
+  optional `prepare_preview` / `prepare_import`, `preview`, and `import`. Adapters write only into
+  the workflow-provided `output_dir` staging directory and return safe counts + a
+  `import_manifest.jsonl` carrying `source_id` on every row; the Rust workflow verifies the
+  manifest, swaps staging into `data/private/eml/<source_id>/` atomically, updates registry
+  counts/timestamps, and rolls back/cleans up on any failure. Import again reuses the same Source
+  record and `source_id`; a failed Import again leaves prior `.eml` files, manifest, counts, and
+  timestamp untouched. Preview actions never register a Source, write `.eml`, or persist
+  credentials; credential/profile storage failures abort before conversion.
+- **Local-file Adapters (Python standard-library only except PST):**
+  - `PstSourceAdapter` (`scripts/pst_adapter.py`, libpff-python) serves both classic Outlook and
+    new Outlook (mail-only `.pst`); unchanged name-based Sent folder candidate preview,
+    From-match filtering, attachments/headers/Arabic fidelity, and safe error mappings.
+  - `EmlSourceAdapter` (`scripts/eml_adapter.py`) accepts a folder recursively or a `.zip` of
+    `.eml` files, ignores non-`.eml`/traversal entries, preserves raw message bytes for matching
+    `.eml` copies, and reports skip/drop reasons (`from_mismatch`, `no_body`,
+    `message_unreadable`).
+  - `GmailTakeoutSourceAdapter` (`scripts/gmail_takeout_adapter.py` + shared
+    `scripts/mbox_common.py`) accepts `.mbox`/`.zip`/`.tgz`/folder/multiple paths, extracts
+    archives into a temporary directory outside the Workspace (traversal/symlink-safe, cleaned
+    up), parses `X-Gmail-Labels` as CSV-aware labels, requires From match + `Sent` label (fallback
+    only when labels header is absent and export is Sent-named), and deduplicates split/label
+    mboxes by `Message-ID` with a stable fallback key.
+  - `MboxFileSourceAdapter` (`scripts/mbox_file_adapter.py` + `mbox_common.py`) accepts generic
+    `.mbox` files/folders/split parts, previews Sent-named candidates with total/From-match
+    counts, and imports only From-matching messages with mboxrd `From ` unescaping.
+  - `ThunderbirdSourceAdapter` (`scripts/thunderbird_adapter.py` + `mbox_common.py`) accepts a
+    profile folder, mail folder, or plain Sent mbox file; `ThunderbirdProfileDiscovery` discovers
+    default local profiles from injectable roots (`profiles.ini` / `Profiles` folder; production
+    uses the current user's Thunderbird roots, tests inject synthetic temp roots). Only plain
+    local Sent-named mbox files are read; `.msf`, password stores, and other profile data are
+    ignored and the profile is never modified.
+- **Optional read-only Network Source Adapters:**
+  - `ImapSourceAdapter` (`scripts/imap_adapter.py` + `src/imapPresets.ts` + `src/ImapForm.tsx`)
+    supports Gmail, iCloud, Yahoo, Zoho, Fastmail presets plus custom host/port/TLS (implicit TLS
+    or STARTTLS; certificate verification always on), username + masked app password, and
+    Private Zone `ImapConnectionProfile`. Discovery uses only the RFC 6154 `\Sent` special-use
+    flag; preview counts total/From-match messages; import uses `EXAMINE` and `BODY.PEEK[]` only
+    (no STORE/EXPUNGE/APPEND/COPY/MOVE) and logs out. `ImaplibTransport` is the production
+    transport; tests inject deterministic `ScriptedImapTransport` via the test-only
+    `--fake-transport` hook and never open a socket.
+  - `GraphSourceAdapter` (`scripts/graph_adapter.py` + `src/GraphForm.tsx` +
+    `src/graphClientId.ts`) validates a user-supplied free Entra client ID GUID, runs device-code
+    sign-in against `https://login.microsoftonline.com/common` with scopes `offline_access
+    Mail.Read User.Read` (UI shows verification URL/user code, copy/open-browser/cancel actions,
+    polls until approved/expired), and uses GET-only requests: paged `sentitems` metadata for
+    preview and `/me/messages/{id}/$value` raw MIME for import, with throttling retry/backoff.
+    Access tokens stay in memory in `GraphAuthState`; `UrllibGraphTransport` verifies TLS; tests
+    inject `ScriptedGraphTransport`. Error presentations cover `admin_consent_required`,
+    `credential_expired`, `rate_limited`, sign-in expiry/decline/cancel, invalid client, auth,
+    network/timeout, and TLS without leaking tokens or mail content.
+- **Source Credentials, Private Zone profiles, and Forget credentials:** `credential_store.rs`
+  generalizes the Windows Credential Manager seam to per-Source targets
+  (`email-style-agent/source/<source_id>`; NIM remains
+  `email-style-agent/nvidia-nim-api-key`) with `WindowsCredentialStore` and
+  `InMemoryCredentialStore` for tests. `source_profiles.rs` atomically reads/writes non-secret
+  connection profiles under `data/private/sources/<source_id>.json` (IMAP host/port/security/
+  username; Graph client ID/account), never in the Safe Zone registry. Secrets are masked in
+  inputs, `SourceOptions` Debug output redacts secret-like keys, secrets never appear in Tauri
+  responses/views/errors/logs/Safe Zone, and rollback restores/removes profiles if credential
+  storage fails. `forget_source_credentials` deletes one Network Source's secret idempotently
+  (succeeds harmlessly when absent), keeping the Source record, connection profile, and imported
+  `.eml` files; Network Sources prompt for an updated app password or fresh sign-in on Import
+  again when credentials are missing or expired. No background sync/scheduling exists.
+- **Native Windows file/folder picker + generalized UI:** `src/sourcePicker.ts` wraps `@tauri-apps/plugin-dialog`
+  (`open`, with a narrow `dialog:allow-open` permission in `src-tauri/capabilities/default.json`)
+  behind an injectable `SourcePicker` returning `null` on cancel; forms use it for file/folder
+  flows and keep `SourcePathField.tsx`/editable path inputs as fallback. `AddSource.tsx` +
+  `sourceTypeFlows.tsx` provide pluggable form slots and preview/confirmation/result screens for
+  all eight Source Types (`OutlookPstForm.tsx`, `GmailTakeoutForm.tsx`, `MboxFileForm.tsx`,
+  `EmlFilesForm.tsx`, `ThunderbirdForm.tsx`, `ImapForm.tsx`, `GraphForm.tsx`) with inline
+  instructions, busy/disabled states, safe `SourceErrorAlert` title/message/hint errors, and no
+  raw mail/secrets. `MailSources.tsx` lists Source Type labels/status/counts/paths, exposes
+  **Import again** for every Source and **Forget credentials** for Network Sources with saved
+  credentials, and shows only saved/not-saved credential status.
+- **Fixtures and pipeline scripts/tests:** new Adapter fixtures are 100% synthetic —
+  `pipeline/tests/fixtures/synthetic_sent.pst` (shared by classic/new PST), `eml_source/`
+  (nested `.eml`, HTML/attachment/Arabic/malformed/bodyless cases), `gmail_takeout/`
+  (`Sent.mbox`, `AllMail.mbox`, `SentNoLabels.mbox`, plus `generate_gmail_takeout_fixtures.py`),
+  and `mbox_file/` (`Sent.mbox`, `Sent-2.mbox`, `Inbox.mbox`, plus
+  `generate_mbox_file_fixtures.py`); Thunderbird discovery/import tests build synthetic temp
+  profiles; IMAP/Graph tests inject scripted fake transports. Pipeline tests total **282** now,
+  including `test_pst_adapter.py` (10), `test_eml_adapter.py` (12),
+  `test_gmail_takeout_adapter.py` (8), `test_mbox_common.py` (8),
+  `test_mbox_file_adapter.py` (6), `test_thunderbird_adapter.py` (7),
+  `test_imap_adapter.py` (16), and `test_graph_adapter.py` (25). New Rust workflow-seam contract
+  suites run the real embedded interpreter with temporary Workspaces, injected in-memory
+  credential store, and fake transports: `outlook_pst_contract.rs` (7),
+  `outlook_new_pst_contract.rs` (5), `import_again_contract.rs` (6),
+  `gmail_takeout_contract.rs` (5), `thunderbird_source_contract.rs` (6),
+  `mbox_file_contract.rs` (5), `eml_files_contract.rs` (4), `imap_contract.rs` (9), and
+  `graph_contract.rs` (10); the shared catalog contract test lives in
+  `source_catalog_contract.rs` (1) with fixtures/helpers in `tests/support/mod.rs` (per-adapter
+  suites assert only their own Source Type). Overall `cargo test` is 26 unit + 186 contract tests.
+  Frontend Vitest is 255 tests across 33 files; Source Type catalog fixtures live in
+  `src/sourceCatalogTestFixtures.ts`, and secret DOM assertions use
+  `src/test/secretAssertions.ts`. No test downloads models, opens a network socket, contacts a
+  live account, or reads real mail; a live desktop click-through and real account/new-Outlook
+  `.pst` validation remain manual follow-ups.
+- **Wheels/notices and deferred items:** no new Python wheels or third-party notices were added
+  (`pipeline/requirements.txt` still has the seven existing wheels; new Adapters use stdlib only).
+  Gmail OAuth, Outlook for Mac `.olm`, `/refresh` reconciliation, KPIs, `/unlearn`, Stage 5
+  evaluation/regression, export, installer/signing, and optional paid Provider UI remain deferred
+  or open per [PLAN.md](../PLAN.md); Microsoft Graph work/school tenants may require admin
+  consent; live IMAP/Graph sign-in/fetch and real new-Outlook `.pst` import are manual validation
+  follow-ups.
 
 ## Notes
 

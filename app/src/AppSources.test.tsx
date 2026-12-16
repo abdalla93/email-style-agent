@@ -7,9 +7,10 @@ import App from "./App";
 import type {
   FreeModelProfile,
   SetupSnapshot,
-  SourceProviderOption,
   SourcesView,
 } from "./types";
+
+import { sourceTypeCatalogFixture } from "./sourceCatalogTestFixtures";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -28,22 +29,7 @@ const profile: FreeModelProfile = {
   isDefault: true,
 };
 
-const providers: SourceProviderOption[] = [
-  {
-    id: "outlook_pst",
-    label: "Outlook (classic desktop)",
-    description: "Export Sent Items to a .pst file.",
-    available: true,
-    availabilityNote: null,
-  },
-  {
-    id: "gmail_takeout",
-    label: "Gmail / Google Workspace",
-    description: "Google Takeout Sent mail (.mbox).",
-    available: false,
-    availabilityNote: "Coming later",
-  },
-];
+const providers = sourceTypeCatalogFixture();
 
 const completedWorkspace: SetupSnapshot = {
   os: { id: "windows", label: "Windows" },
@@ -102,6 +88,9 @@ describe("App Mail sources navigation", () => {
     expect(
       await screen.findByRole("button", { name: "Add Outlook source" }),
     ).toBeEnabled();
-    expect(screen.getByTestId("provider-gmail_takeout")).toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+    ).toBeEnabled();
+    expect(screen.getByTestId("provider-gmail_takeout")).toHaveTextContent(/Google Takeout/i);
   });
 });

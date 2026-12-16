@@ -11,8 +11,15 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 const WORKFLOW_PATH = ".github/workflows/release.yml";
 const README_PATH = "README.md";
+const PLAN_PATH = "PLAN.md";
+const APP_README_PATH = "app/README.md";
+const PIPELINE_README_PATH = "pipeline/README.md";
 const DEV_GUIDE_PATH = "docs/DEVELOPMENT.md";
 const PORTABLE_GUIDE_PATH = "app/portable/README.md";
+const MAIL_EXPANSION_SPEC_PATH = ".scratch/mail-source-expansion/spec.md";
+const DESIGN_REVIEW_2026_12_16_PATH = "docs/design-review-2026-12-16.md";
+const ADR_0005_PATH = "docs/adr/0005-readonly-network-sources.md";
+const REQUIREMENTS_PATH = "pipeline/requirements.txt";
 const LICENSE_PATH = "LICENSE";
 const NOTICES_PATH = "THIRD_PARTY_NOTICES.md";
 const LGPL_PATH = "LICENSES/LGPL-3.0-or-later.txt";
@@ -28,6 +35,36 @@ const EXPECTED_SCREENSHOTS = [
   "first-run-workspace-wizard.png",
   "redaction-review.png",
   "answer-bank.png",
+];
+const PRIVACY_STATEMENT =
+  "Local exports stay offline; Network Sources connect read-only only when you add one.";
+const EXPECTED_SOURCE_TYPES = [
+  { id: "outlook_pst", label: "Outlook (classic desktop)" },
+  { id: "outlook_new_pst", label: "Outlook (new for Windows)" },
+  { id: "gmail_takeout", label: "Gmail / Google Workspace" },
+  { id: "mbox_file", label: "MBOX file" },
+  { id: "eml_files", label: "EML files" },
+  { id: "thunderbird", label: "Thunderbird" },
+  { id: "imap", label: "IMAP (read-only)" },
+  { id: "microsoft_graph", label: "Microsoft 365 / Outlook.com (read-only)" },
+];
+const EXPECTED_PIPELINE_WHEELS = [
+  "beautifulsoup4",
+  "fastembed",
+  "libpff-python",
+  "mail-parser-reply",
+  "numpy",
+  "onnxruntime",
+  "python-dateutil",
+];
+const EXPECTED_PIPELINE_IMPORTS = [
+  "bs4",
+  "dateutil",
+  "fastembed",
+  "mailparser_reply",
+  "numpy",
+  "onnxruntime",
+  "pypff",
 ];
 
 const REQUIRED_GITIGNORE_PATTERNS = [
@@ -76,6 +113,59 @@ function readRequired(relPath) {
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function collapseWhitespace(text) {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function assertIncludesAll(text, phrases, label, { caseInsensitive = true } = {}) {
+  const collapsed = collapseWhitespace(text);
+  const haystack = caseInsensitive ? collapsed.toLowerCase() : collapsed;
+  const missing = phrases.filter((phrase) => {
+    const needle = collapseWhitespace(phrase);
+    return !haystack.includes(caseInsensitive ? needle.toLowerCase() : needle);
+  });
+  assert(
+    missing.length === 0,
+    `${label}: missing required contract text: ${missing.map((phrase) => `"${phrase}"`).join("; ")}`,
+  );
+}
+
+function localMachinePathSamples(text) {
+  const pathRe = /(?<![A-Za-z0-9_])[A-Za-z]:[\\/](?![\\/])/g;
+  const lines = text.split("\n");
+  return [...text.matchAll(pathRe)].map((match) => {
+    const lineNo = text.slice(0, match.index).split("\n").length;
+    return `line ${lineNo} (${match[0]}): ${lines[lineNo - 1].trim().slice(0, 120)}`;
+  });
+}
+
+function assertLocalLinksResolve(relPath) {
+  const markdown = readRequired(relPath);
+  const baseDir = path.dirname(fullPath(relPath));
+  const missing = [];
+  for (const link of parseMarkdownLinks(markdown)) {
+    if (!link.isLocal) continue;
+    const resolved = path.resolve(baseDir, link.localTarget);
+    if (!isInside(repoRoot, resolved) || !fs.existsSync(resolved)) {
+      missing.push(link.target);
+    }
+  }
+  assert(
+    missing.length === 0,
+    `${relPath}: referenced local link(s) do not resolve: ${missing.join("; ")}`,
+  );
+}
+
+function assertSourceTypeIdentifiers(text, label) {
+  const missing = EXPECTED_SOURCE_TYPES.filter(({ id }) => !text.includes(id));
+  assert(
+    missing.length === 0,
+    `${label}: missing Source Type identifier(s): ${missing
+      .map(({ id, label: sourceLabel }) => `${id} (${sourceLabel})`)
+      .join("; ")}`,
+  );
 }
 
 function indentOf(line) {
@@ -464,6 +554,64 @@ check("README: mentions license and third-party notices", () => {
   assert(/\bnotices\b/i.test(readme), `${README_PATH}: must mention third-party notices`);
 });
 
+check("docs: state the required read-only Network Source privacy disclaimer", () => {
+  for (const relPath of [README_PATH, PORTABLE_GUIDE_PATH]) {
+    const collapsed = collapseWhitespace(readRequired(relPath));
+    assert(
+      collapsed.includes(PRIVACY_STATEMENT),
+      `${relPath}: missing required privacy disclaimer: "${PRIVACY_STATEMENT}"`,
+    );
+  }
+});
+
+check("docs: all eight Source Type stable identifiers are documented", () => {
+  for (const relPath of [README_PATH, PLAN_PATH, APP_README_PATH, PIPELINE_README_PATH]) {
+    assertSourceTypeIdentifiers(readRequired(relPath), relPath);
+  }
+});
+
+check("README: links to the portable guide, app/pipeline docs, and mail-expansion decisions", () => {
+  const readme = readRequired(README_PATH);
+  const links = parseMarkdownLinks(readme);
+  const required = [
+    PORTABLE_GUIDE_PATH,
+    DEV_GUIDE_PATH,
+    PLAN_PATH,
+    APP_README_PATH,
+    PIPELINE_README_PATH,
+    DESIGN_REVIEW_2026_12_16_PATH,
+    ADR_0005_PATH,
+  ];
+  const missing = required.filter((relPath) => {
+    const abs = fullPath(relPath);
+    return !links.some((link) => link.isLocal && samePath(path.resolve(repoRoot, link.localTarget), abs));
+  });
+  assert(missing.length === 0, `${README_PATH}: missing required link(s): ${missing.join("; ")}`);
+  assertLocalLinksResolve(README_PATH);
+});
+
+check("PLAN: links to the mail-expansion spec, design review, and ADR 0005", () => {
+  const plan = readRequired(PLAN_PATH);
+  for (const target of [
+    MAIL_EXPANSION_SPEC_PATH,
+    DESIGN_REVIEW_2026_12_16_PATH,
+    ADR_0005_PATH,
+  ]) {
+    assert(plan.includes(`](${target})`), `${PLAN_PATH}: missing pointer link to ${target}`);
+  }
+  assertLocalLinksResolve(PLAN_PATH);
+});
+
+check("docs: no local machine paths in README, PLAN, or the portable guide", () => {
+  for (const relPath of [README_PATH, PORTABLE_GUIDE_PATH, PLAN_PATH]) {
+    const pathSamples = localMachinePathSamples(readRequired(relPath));
+    assert(
+      pathSamples.length === 0,
+      `${relPath}: local machine path(s) found: ${pathSamples.slice(0, 5).join("; ")}`,
+    );
+  }
+});
+
 // --- License, notices, and portable guide -----------------------------------
 check("LICENSE: contains exact MIT copyright line", () => {
   const license = readRequired(LICENSE_PATH);
@@ -508,6 +656,76 @@ check("portable guide: mentions license and third-party notices", () => {
   );
 });
 
+check("app README: links to mail-expansion decisions and its local links resolve", () => {
+  const appReadme = readRequired(APP_README_PATH);
+  for (const target of [
+    "../.scratch/mail-source-expansion/spec.md",
+    "../docs/design-review-2026-12-16.md",
+    "../docs/adr/0005-readonly-network-sources.md",
+  ]) {
+    assert(appReadme.includes(`](${target})`), `${APP_README_PATH}: missing pointer link ${target}`);
+  }
+  assertLocalLinksResolve(APP_README_PATH);
+});
+
+check("pipeline README: links to mail-expansion decisions and its local links resolve", () => {
+  const pipelineReadme = readRequired(PIPELINE_README_PATH);
+  for (const target of [
+    "../.scratch/mail-source-expansion/spec.md",
+    "../docs/design-review-2026-12-16.md",
+    "../docs/adr/0005-readonly-network-sources.md",
+  ]) {
+    assert(
+      pipelineReadme.includes(`](${target})`),
+      `${PIPELINE_README_PATH}: missing pointer link ${target}`,
+    );
+  }
+  assertLocalLinksResolve(PIPELINE_README_PATH);
+});
+
+check("pipeline requirements: wheel and import set unchanged (stdlib-only mail expansion)", () => {
+  const requirements = readRequired(REQUIREMENTS_PATH);
+  const activeLines = requirements
+    .split("\n")
+    .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  const wheelNames = activeLines
+    .map((line) => line.replace(/\s+#.*$/, "").trim().split(/[=<>!~;[]/)[0].trim().toLowerCase())
+    .sort();
+  const expectedWheels = [...EXPECTED_PIPELINE_WHEELS].sort();
+  assert(
+    JSON.stringify(wheelNames) === JSON.stringify(expectedWheels),
+    `${REQUIREMENTS_PATH}: active wheel set changed (found: ${wheelNames.join(", ")}; expected: ${expectedWheels.join(", ")})`,
+  );
+  const imports = activeLines
+    .map((line) => /#\s*import:\s*([A-Za-z0-9_]+)/.exec(line)?.[1])
+    .filter(Boolean)
+    .sort();
+  const expectedImports = [...EXPECTED_PIPELINE_IMPORTS].sort();
+  assert(
+    JSON.stringify(imports) === JSON.stringify(expectedImports),
+    `${REQUIREMENTS_PATH}: verified import set changed (found: ${imports.join(", ")}; expected: ${expectedImports.join(", ")})`,
+  );
+});
+
+check("THIRD_PARTY_NOTICES.md: still covers the existing redistributed Python stack", () => {
+  assertIncludesAll(
+    readRequired(NOTICES_PATH),
+    [
+      "CPython",
+      "PSF-2.0",
+      "libpff-python",
+      "LGPL-3.0-or-later",
+      "mail-parser-reply",
+      "beautifulsoup4",
+      "python-dateutil",
+      "numpy",
+      "fastembed",
+      "onnxruntime",
+    ],
+    NOTICES_PATH,
+  );
+});
+
 // --- Repository hygiene ------------------------------------------------------
 check("repository: no executable, archive, model weights, or build outputs tracked", () => {
   const output = gitOutput(["ls-files", "-z"]);
@@ -523,6 +741,20 @@ check("repository: no executable, archive, model weights, or build outputs track
   assert(
     violations.length === 0,
     `git ls-files reports tracked binary/build artifact(s): ${violations.slice(0, 10).join(", ")}${violations.length > 10 ? ` (+${violations.length - 10} more)` : ""}`,
+  );
+});
+
+check("repository: only the documented synthetic PST fixture is tracked as a mail/binary fixture", () => {
+  const allowedPst = "pipeline/tests/fixtures/synthetic_sent.pst";
+  const tracked = gitOutput(["ls-files", "-z"]).split("\0").filter(Boolean);
+  const unexpected = tracked.filter(
+    (rel) =>
+      /\.(exe|dll|msi|zip|tgz|gz|tar|7z|onnx|safetensors|pt|pth|bin|db|sqlite|pst)$/i.test(rel) &&
+      rel !== allowedPst,
+  );
+  assert(
+    unexpected.length === 0,
+    `git ls-files reports unexpected tracked binary/mail fixture(s): ${unexpected.slice(0, 10).join(", ")}${unexpected.length > 10 ? ` (+${unexpected.length - 10} more)` : ""}`,
   );
 });
 

@@ -1,48 +1,27 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { open } from "@tauri-apps/plugin-dialog";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MailSources from "./MailSources";
 import type { SourceApi } from "./sourceApi";
+import type { SourcePicker } from "./sourcePicker";
+
+import { sourceTypeCatalogFixture } from "./sourceCatalogTestFixtures";
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+const openMock = vi.mocked(open);
 import type {
   AddSourceOutcome,
-  PstImportOutcome,
-  PstPreview,
-  SourceProviderOption,
+  SourceImportOutcome,
+  SourceImportResult,
+  SourcePreview,
   SourceView,
   SourcesView,
 } from "./types";
 
-const providers: SourceProviderOption[] = [
-  {
-    id: "outlook_pst",
-    label: "Outlook (classic desktop)",
-    description: "Export Sent Items to a .pst file.",
-    available: true,
-    availabilityNote: null,
-  },
-  {
-    id: "gmail_takeout",
-    label: "Gmail / Google Workspace",
-    description: "Google Takeout Sent mail (.mbox).",
-    available: false,
-    availabilityNote: "Coming later",
-  },
-  {
-    id: "imap",
-    label: "IMAP (read-only)",
-    description: "Read-only IMAP Sent folder.",
-    available: false,
-    availabilityNote: "Coming later",
-  },
-  {
-    id: "thunderbird",
-    label: "Thunderbird",
-    description: "Local Thunderbird Sent mbox file.",
-    available: false,
-    availabilityNote: "Coming later",
-  },
-];
+const providers = sourceTypeCatalogFixture();
 
 const emptyView: SourcesView = { providers, sources: [], problem: null };
 
@@ -62,7 +41,19 @@ function importedSource(overrides: Partial<SourceView> = {}): SourceView {
   };
 }
 
-const preview: PstPreview = {
+function newOutlookSource(overrides: Partial<SourceView> = {}): SourceView {
+  return importedSource({
+    sourceId: "src_outlook_new_0001",
+    type: "outlook_new_pst",
+    typeLabel: "Outlook (new for Windows)",
+    label: "New Outlook",
+    emlDirectory: "data/private/eml/src_outlook_new_0001",
+    manifestPath: "data/private/eml/src_outlook_new_0001/import_manifest.jsonl",
+    ...overrides,
+  });
+}
+
+const preview: SourcePreview = {
   pstFileName: "synthetic_sent.pst",
   configuredAddressCount: 2,
   folders: [
@@ -79,7 +70,7 @@ const preview: PstPreview = {
   candidateMessageCount: 3,
 };
 
-const importResult = {
+const importResult: SourceImportResult = {
   sourceId: "src_outlook_0001",
   imported: 3,
   skipped: 1,
@@ -91,44 +82,92 @@ const importResult = {
   manifestPath: "data/private/eml/src_outlook_0001/import_manifest.jsonl",
 };
 
+const newImportResult: SourceImportResult = {
+  ...importResult,
+  sourceId: "src_outlook_new_0001",
+  emlDirectory: "data/private/eml/src_outlook_new_0001",
+  manifestPath: "data/private/eml/src_outlook_new_0001/import_manifest.jsonl",
+};
+
+function makePicker(overrides: Partial<SourcePicker> = {}): SourcePicker {
+  return {
+    pickFile: vi.fn().mockResolvedValue(null),
+    pickFolder: vi.fn().mockResolvedValue(null),
+    ...overrides,
+  };
+}
+
 function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
   return {
     getSources: vi.fn().mockResolvedValue(emptyView),
     addSource: vi.fn(),
-    previewPst: vi.fn(),
-    importPst: vi.fn(),
+    previewSource: vi.fn(),
+    importSource: vi.fn(),
+    reimportSource: vi.fn(),
+    getSourceCredentialsStatus: vi.fn(),
+    forgetSourceCredentials: vi.fn(),
     ...overrides,
   };
 }
 
 function addedOutcome(source: SourceView = importedSource()): AddSourceOutcome {
+  const registered: SourceView = {
+    ...source,
+    status: "registered",
+    importCounts: null,
+    lastImportedAt: null,
+    emlDirectory: null,
+    manifestPath: null,
+  };
   return {
     kind: "added",
-    source: { ...source, status: "registered", importCounts: null, lastImportedAt: null, emlDirectory: null, manifestPath: null },
+    source: registered,
     view: {
       providers,
-      sources: [
-        { ...source, status: "registered", importCounts: null, lastImportedAt: null, emlDirectory: null, manifestPath: null },
-      ],
+      sources: [registered],
       problem: null,
     },
   };
 }
 
-function importedOutcome(source: SourceView = importedSource()): PstImportOutcome {
+function importedOutcome(
+  source: SourceView = importedSource(),
+  result: SourceImportResult = importResult,
+): SourceImportOutcome {
   return {
     kind: "imported",
-    result: importResult,
+    result,
     view: { providers, sources: [source], problem: null },
   };
 }
 
-async function openOutlookForm(user: ReturnType<typeof userEvent.setup>, api: SourceApi) {
-  render(<MailSources api={api} />);
+async function openOutlookForm(
+  user: ReturnType<typeof userEvent.setup>,
+  api: SourceApi,
+  picker: SourcePicker = makePicker(),
+) {
+  render(<MailSources api={api} picker={picker} />);
   await user.click(await screen.findByRole("button", { name: "Add source" }));
   await user.click(await screen.findByRole("button", { name: "Add Outlook source" }));
   await screen.findByRole("heading", { name: "Add Outlook source" });
 }
+
+async function openNewOutlookForm(
+  user: ReturnType<typeof userEvent.setup>,
+  api: SourceApi,
+  picker: SourcePicker = makePicker(),
+) {
+  render(<MailSources api={api} picker={picker} />);
+  await user.click(await screen.findByRole("button", { name: "Add source" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Add Outlook (new for Windows) source" }),
+  );
+  await screen.findByRole("heading", { name: "Add Outlook (new for Windows) source" });
+}
+
+beforeEach(() => {
+  openMock.mockReset();
+});
 
 async function fillOutlookForm(
   user: ReturnType<typeof userEvent.setup>,
@@ -153,10 +192,20 @@ async function advanceToFolders(
   await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
 }
 
+async function advanceNewToFolders(
+  user: ReturnType<typeof userEvent.setup>,
+  api: SourceApi,
+) {
+  await openNewOutlookForm(user, api);
+  await fillOutlookForm(user, "New Outlook", "C:\\Mail\\new_outlook.pst");
+  await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+  await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+}
+
 describe("Mail sources panel", () => {
   it("shows the empty state and lists added sources with type, id, status, and counts", async () => {
     const api = makeApi({ getSources: vi.fn().mockResolvedValue(emptyView) });
-    const { unmount } = render(<MailSources api={api} />);
+    const { unmount } = render(<MailSources api={api} picker={makePicker()} />);
     expect(await screen.findByTestId("sources-empty")).toHaveTextContent(
       /No mail sources yet/i,
     );
@@ -168,6 +217,7 @@ describe("Mail sources panel", () => {
         providers,
         sources: [
           importedSource(),
+          newOutlookSource(),
           importedSource({
             sourceId: "src_outlook_0002",
             label: "Personal Outlook",
@@ -182,7 +232,7 @@ describe("Mail sources panel", () => {
         problem: null,
       }),
     });
-    render(<MailSources api={withSources} />);
+    render(<MailSources api={withSources} picker={makePicker()} />);
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Work Outlook");
     expect(list).toHaveTextContent("Outlook (classic desktop)");
@@ -192,6 +242,9 @@ describe("Mail sources panel", () => {
     expect(list).toHaveTextContent("1 skipped");
     expect(list).toHaveTextContent("0 dropped");
     expect(list).toHaveTextContent("data/private/eml/src_outlook_0001");
+    expect(list).toHaveTextContent("New Outlook");
+    expect(list).toHaveTextContent("Outlook (new for Windows)");
+    expect(list).toHaveTextContent("src_outlook_new_0001");
     expect(list).toHaveTextContent("Personal Outlook");
     expect(list).toHaveTextContent("src_outlook_0002");
     expect(list).toHaveTextContent("Not imported");
@@ -205,7 +258,7 @@ describe("Mail sources panel", () => {
         problem: "data/safe/sources.json could not be read.",
       }),
     });
-    const { unmount } = render(<MailSources api={api} />);
+    const { unmount } = render(<MailSources api={api} picker={makePicker()} />);
     expect(await screen.findByTestId("sources-problem")).toHaveTextContent(
       "data/safe/sources.json could not be read.",
     );
@@ -214,7 +267,7 @@ describe("Mail sources panel", () => {
     const failing = makeApi({
       getSources: vi.fn().mockRejectedValueOnce(new Error("backend unavailable")),
     });
-    render(<MailSources api={failing} />);
+    render(<MailSources api={failing} picker={makePicker()} />);
     expect(await screen.findByTestId("sources-load-error")).toHaveTextContent(
       "backend unavailable",
     );
@@ -222,23 +275,87 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers Outlook as enabled and Gmail, IMAP, and Thunderbird as coming later", async () => {
+  it("offers all eight Source Types available in catalog order with no coming-later controls", async () => {
     const user = userEvent.setup();
     const api = makeApi();
-    render(<MailSources api={api} />);
+    render(<MailSources api={api} picker={makePicker()} />);
     await user.click(await screen.findByRole("button", { name: "Add source" }));
 
     expect(await screen.findByRole("heading", { name: "Add a source" })).toBeInTheDocument();
+    const cardIds = screen
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("data-testid"));
+    expect(cardIds).toEqual([
+      "provider-outlook_pst",
+      "provider-outlook_new_pst",
+      "provider-gmail_takeout",
+      "provider-mbox_file",
+      "provider-eml_files",
+      "provider-thunderbird",
+      "provider-imap",
+      "provider-microsoft_graph",
+    ]);
+
+    const classicCard = screen.getByTestId("provider-outlook_pst");
+    expect(classicCard).toHaveTextContent("Outlook (classic desktop)");
+    expect(classicCard).toHaveTextContent(/Export Sent Items to a \.pst file/i);
     expect(screen.getByRole("button", { name: "Add Outlook source" })).toBeEnabled();
-    for (const [id, label] of [
-      ["gmail_takeout", "Gmail / Google Workspace"],
-      ["imap", "IMAP (read-only)"],
-      ["thunderbird", "Thunderbird"],
-    ]) {
-      const card = screen.getByTestId(`provider-${id}`);
-      expect(card).toHaveTextContent(label);
-      expect(card).toHaveTextContent(/coming later/i);
-      expect(screen.getByTestId(`provider-coming-${id}`)).toBeDisabled();
+
+    const newCard = screen.getByTestId("provider-outlook_new_pst");
+    expect(newCard).toHaveTextContent("Outlook (new for Windows)");
+    expect(newCard).toHaveTextContent(/mail-only \.pst/i);
+    expect(newCard).toHaveTextContent(/Settings → Files → Export → Get started/);
+    expect(newCard).toHaveTextContent(/calendar and contacts are not included/i);
+    expect(
+      screen.getByRole("button", { name: "Add Outlook (new for Windows) source" }),
+    ).toBeEnabled();
+
+    const gmailCard = screen.getByTestId("provider-gmail_takeout");
+    expect(gmailCard).toHaveTextContent("Gmail / Google Workspace");
+    expect(gmailCard).toHaveTextContent(/Google Takeout/i);
+    expect(gmailCard).toHaveTextContent(/Takeout → Mail/i);
+    expect(gmailCard).toHaveTextContent(/\.mbox, \.zip, or \.tgz archive/i);
+    expect(
+      screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+    ).toBeEnabled();
+    const imapCard = screen.getByTestId("provider-imap");
+    expect(imapCard).toHaveTextContent("IMAP (read-only)");
+    expect(imapCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add IMAP source" }),
+    ).toBeEnabled();
+    const emlCard = screen.getByTestId("provider-eml_files");
+    expect(emlCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add EML files source" }),
+    ).toBeEnabled();
+    const graphCard = screen.getByTestId("provider-microsoft_graph");
+    expect(graphCard).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
+    expect(graphCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add Microsoft 365 / Outlook.com source" }),
+    ).toBeEnabled();
+
+    const mboxCard = screen.getByTestId("provider-mbox_file");
+    expect(mboxCard).toHaveTextContent("MBOX file");
+    expect(mboxCard).toHaveTextContent(/Apple Mail, Thunderbird/i);
+    expect(mboxCard).not.toHaveTextContent(/coming later/i);
+    expect(screen.queryByTestId("provider-coming-mbox_file")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Add MBOX file source" }),
+    ).toBeEnabled();
+
+    const thunderbirdCard = screen.getByTestId("provider-thunderbird");
+    expect(thunderbirdCard).toHaveTextContent("Thunderbird");
+    expect(thunderbirdCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add Thunderbird source" }),
+    ).toBeEnabled();
+    expect(screen.queryByTestId("provider-coming-thunderbird")).toBeNull();
+    for (const provider of providers) {
+      expect(
+        screen.queryByTestId(`provider-coming-${provider.id}`),
+      ).toBeNull();
     }
 
     await user.click(screen.getByRole("button", { name: "Add Outlook source" }));
@@ -254,13 +371,15 @@ describe("Add source flow", () => {
   it("shows folder candidates with counts and requires explicit confirmation", async () => {
     const user = userEvent.setup();
     const api = makeApi({
-      previewPst: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
     });
     await openOutlookForm(user, api);
     await fillOutlookForm(user, "Work Outlook", "C:\\Mail\\synthetic_sent.pst");
     await user.click(screen.getByRole("button", { name: "Inspect PST" }));
 
-    expect(api.previewPst).toHaveBeenCalledWith("C:\\Mail\\synthetic_sent.pst");
+    expect(api.previewSource).toHaveBeenCalledWith("outlook_pst", {
+      pstPath: "C:\\Mail\\synthetic_sent.pst",
+    });
     expect(
       await screen.findByRole("heading", { name: "Confirm Sent mail folders" }),
     ).toBeInTheDocument();
@@ -305,9 +424,9 @@ describe("Add source flow", () => {
   it("imports confirmed folders, shows counts and skip reasons, and updates the source list", async () => {
     const user = userEvent.setup();
     const api = makeApi({
-      previewPst: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
       addSource: vi.fn().mockResolvedValue(addedOutcome()),
-      importPst: vi.fn().mockResolvedValue(importedOutcome()),
+      importSource: vi.fn().mockResolvedValue(importedOutcome()),
     });
     await advanceToFolders(user, api);
     await user.click(
@@ -320,9 +439,9 @@ describe("Add source flow", () => {
     await waitFor(() =>
       expect(api.addSource).toHaveBeenCalledWith("outlook_pst", "Work Outlook"),
     );
-    expect(api.importPst).toHaveBeenCalledWith(
+    expect(api.importSource).toHaveBeenCalledWith(
       "src_outlook_0001",
-      "C:\\Mail\\synthetic_sent.pst",
+      { pstPath: "C:\\Mail\\synthetic_sent.pst" },
       ["Sent Items"],
     );
 
@@ -367,7 +486,7 @@ describe("Add source flow", () => {
     async (errorOutcome) => {
       const user = userEvent.setup();
       const api = makeApi({
-        previewPst: vi
+        previewSource: vi
           .fn()
           .mockResolvedValueOnce({ kind: "error", ...errorOutcome })
           .mockResolvedValueOnce({ kind: "ready", preview }),
@@ -396,12 +515,12 @@ describe("Add source flow", () => {
   it("validates empty form fields and shows add/import errors and retries safely", async () => {
     const user = userEvent.setup();
     const api = makeApi({
-      previewPst: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
       addSource: vi
         .fn()
         .mockResolvedValueOnce({ kind: "failed", message: "Could not save data/safe/sources.json: denied" })
         .mockResolvedValue(addedOutcome()),
-      importPst: vi
+      importSource: vi
         .fn()
         .mockResolvedValueOnce({
           kind: "error",
@@ -417,7 +536,7 @@ describe("Add source flow", () => {
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
       "Enter a name for this source.",
     );
-    expect(api.previewPst).not.toHaveBeenCalled();
+    expect(api.previewSource).not.toHaveBeenCalled();
 
     await fillOutlookForm(user);
     await user.click(screen.getByRole("button", { name: "Inspect PST" }));
@@ -432,14 +551,14 @@ describe("Add source flow", () => {
     // addSource failure keeps the user on the confirmation step.
     const addAlert = await screen.findByTestId("source-error");
     expect(addAlert).toHaveTextContent("Could not save data/safe/sources.json: denied");
-    expect(api.importPst).not.toHaveBeenCalled();
+    expect(api.importSource).not.toHaveBeenCalled();
     expect(
       screen.getByRole("heading", { name: "Confirm Sent mail folders" }),
     ).toBeInTheDocument();
 
     // Retry registers the source and hits an import error.
     await user.click(screen.getByRole("button", { name: "Confirm and import" }));
-    await waitFor(() => expect(api.importPst).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.importSource).toHaveBeenCalledTimes(1));
     const importAlert = await screen.findByTestId("source-error");
     expect(importAlert).toHaveAttribute("data-error-code", "adapter_failed");
     expect(importAlert).toHaveTextContent("PST conversion failed");
@@ -449,14 +568,70 @@ describe("Add source flow", () => {
     await user.click(screen.getByRole("button", { name: "Confirm and import" }));
     expect(await screen.findByTestId("import-result")).toBeInTheDocument();
     expect(api.addSource).toHaveBeenCalledTimes(2);
-    expect(api.importPst).toHaveBeenCalledTimes(2);
+    expect(api.importSource).toHaveBeenCalledTimes(2);
     expect(api.addSource).toHaveBeenLastCalledWith("outlook_pst", "Work Outlook");
+  });
+
+  it("reuses the source id registered for the current flow after import failure, Back, preview, and re-confirm", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      addSource: vi.fn().mockResolvedValue(addedOutcome()),
+      importSource: vi
+        .fn()
+        .mockResolvedValueOnce({
+          kind: "error",
+          code: "adapter_failed",
+          title: "PST conversion failed",
+          message: "The PST Adapter could not complete.",
+          hint: "Check the PST file and try again.",
+        })
+        .mockResolvedValue(importedOutcome()),
+    });
+    await advanceToFolders(user, api);
+    await user.click(
+      screen.getByLabelText(
+        "I confirm these messages are my Sent mail from my configured addresses.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+    const importAlert = await screen.findByTestId("source-error");
+    expect(importAlert).toHaveAttribute("data-error-code", "adapter_failed");
+    await waitFor(() => expect(api.importSource).toHaveBeenCalledTimes(1));
+    expect(api.addSource).toHaveBeenCalledTimes(1);
+    expect(api.importSource).toHaveBeenCalledWith(
+      "src_outlook_0001",
+      { pstPath: "C:\\Mail\\synthetic_sent.pst" },
+      ["Sent Items"],
+    );
+
+    // Back from folders, preview again, and confirm: the already-added Source
+    // id is retained so the retry does not register a duplicate Source.
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Add Outlook source" });
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+    await user.click(
+      screen.getByLabelText(
+        "I confirm these messages are my Sent mail from my configured addresses.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+    const result = await screen.findByTestId("import-result");
+    expect(result).toHaveTextContent("src_outlook_0001");
+    expect(api.addSource).toHaveBeenCalledTimes(1);
+    expect(api.importSource).toHaveBeenCalledTimes(2);
+    expect(api.importSource).toHaveBeenLastCalledWith(
+      "src_outlook_0001",
+      { pstPath: "C:\\Mail\\synthetic_sent.pst" },
+      ["Sent Items"],
+    );
   });
 
   it("shows an invalid label error from addSource and supports back navigation", async () => {
     const user = userEvent.setup();
     const api = makeApi({
-      previewPst: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
       addSource: vi
         .fn()
         .mockResolvedValueOnce({
@@ -464,7 +639,7 @@ describe("Add source flow", () => {
           field: "label",
           message: "Enter a name for this source.",
         }),
-      importPst: vi.fn(),
+      importSource: vi.fn(),
     });
     await advanceToFolders(user, api);
     await user.click(
@@ -476,7 +651,7 @@ describe("Add source flow", () => {
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
       "Enter a name for this source.",
     );
-    expect(api.importPst).not.toHaveBeenCalled();
+    expect(api.importSource).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(
@@ -486,5 +661,410 @@ describe("Add source flow", () => {
     expect(await screen.findByRole("heading", { name: "Add a source" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to sources" }));
     expect(await screen.findByTestId("sources-empty")).toBeInTheDocument();
+  });
+});
+
+describe("Outlook (new for Windows) source flow", () => {
+  it("shows new Outlook mail-only PST instructions and supports picker fill plus path fallback", async () => {
+    const user = userEvent.setup();
+    const pickedPath = "D:\\Exports\\New Outlook.pst";
+    const manualPath = "E:\\Manual\\New Outlook.pst";
+    const picker = makePicker({
+      pickFile: vi.fn().mockResolvedValue(pickedPath),
+    });
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+    });
+    await openNewOutlookForm(user, api, picker);
+
+    const instructions = screen
+      .getByRole("heading", { name: "Export mail to a .pst file in new Outlook" })
+      .closest("section");
+    expect(instructions).not.toBeNull();
+    expect(instructions).toHaveTextContent(/Settings → Files → Export → Get started/);
+    expect(instructions).toHaveTextContent(/mail-only/i);
+    expect(instructions).toHaveTextContent(/calendar and contacts are not included/i);
+    expect(screen.getByText(/original .pst file is not modified/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Export to a file/i)).toBeNull();
+    expect(screen.getByLabelText("Source name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Exported PST file")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Source name"), "New Outlook");
+    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    const pathInput = screen.getByLabelText("Exported PST file");
+    await waitFor(() => expect(pathInput).toHaveValue(pickedPath));
+    expect(picker.pickFile).toHaveBeenCalledTimes(1);
+    expect(picker.pickFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.any(String),
+        filters: expect.arrayContaining([
+          expect.objectContaining({ extensions: ["pst"] }),
+        ]),
+      }),
+    );
+    expect(picker.pickFolder).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await waitFor(() =>
+      expect(api.previewSource).toHaveBeenCalledWith("outlook_new_pst", {
+        pstPath: pickedPath,
+      }),
+    );
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Add Outlook (new for Windows) source" });
+    const editableInput = screen.getByLabelText("Exported PST file");
+    await user.clear(editableInput);
+    await user.type(editableInput, manualPath);
+    expect(editableInput).toHaveValue(manualPath);
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await waitFor(() =>
+      expect(api.previewSource).toHaveBeenLastCalledWith("outlook_new_pst", {
+        pstPath: manualPath,
+      }),
+    );
+    expect(picker.pickFile).toHaveBeenCalledTimes(1);
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+  });
+
+  it("leaves the new Outlook path unchanged when the picker is cancelled", async () => {
+    const user = userEvent.setup();
+    const pickFile = vi.fn().mockResolvedValue(null);
+    const picker = makePicker({ pickFile });
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+    });
+    await openNewOutlookForm(user, api, picker);
+    const pathInput = screen.getByLabelText("Exported PST file");
+    expect(pathInput).toHaveValue("");
+
+    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    await waitFor(() => expect(pickFile).toHaveBeenCalledTimes(1));
+    expect(pathInput).toHaveValue("");
+    expect(screen.queryByTestId("source-error")).toBeNull();
+
+    await user.type(pathInput, "C:\\Mail\\keep_new.pst");
+    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    await waitFor(() => expect(pickFile).toHaveBeenCalledTimes(2));
+    expect(pathInput).toHaveValue("C:\\Mail\\keep_new.pst");
+    expect(screen.queryByTestId("source-error")).toBeNull();
+  });
+
+  it("previews folders, requires confirmation, imports under src_outlook_new_0001, and shows the result", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      addSource: vi.fn().mockResolvedValue(addedOutcome(newOutlookSource())),
+      importSource: vi
+        .fn()
+        .mockResolvedValue(importedOutcome(newOutlookSource(), newImportResult)),
+    });
+    await advanceNewToFolders(user, api);
+    expect(api.previewSource).toHaveBeenCalledWith("outlook_new_pst", {
+      pstPath: "C:\\Mail\\new_outlook.pst",
+    });
+
+    const summary = screen.getByTestId("preview-summary");
+    expect(summary).toHaveTextContent("synthetic_sent.pst");
+    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("1 Sent folder candidate");
+    expect(summary).toHaveTextContent("3 messages");
+    const sentRow = screen.getByTestId("folder-row-Sent Items");
+    expect(sentRow).toHaveTextContent("Sent Items");
+    expect(sentRow).toHaveTextContent("4 messages");
+    expect(sentRow).toHaveTextContent("3 from your addresses");
+    expect(sentRow).toHaveTextContent(/Sent folder candidate/i);
+    expect(screen.getByTestId("other-folders")).toHaveTextContent("Inbox");
+
+    const confirmButton = screen.getByRole("button", { name: "Confirm and import" });
+    expect(confirmButton).toBeDisabled();
+    expect(api.addSource).not.toHaveBeenCalled();
+    expect(api.importSource).not.toHaveBeenCalled();
+
+    const confirmation = screen.getByLabelText(
+      "I confirm these messages are my Sent mail from my configured addresses.",
+    );
+    await user.click(confirmation);
+    expect(confirmButton).toBeEnabled();
+    await user.click(confirmButton);
+
+    await waitFor(() =>
+      expect(api.addSource).toHaveBeenCalledWith("outlook_new_pst", "New Outlook"),
+    );
+    expect(api.importSource).toHaveBeenCalledWith(
+      "src_outlook_new_0001",
+      { pstPath: "C:\\Mail\\new_outlook.pst" },
+      ["Sent Items"],
+    );
+
+    const result = await screen.findByTestId("import-result");
+    expect(result).toHaveTextContent(/Import complete/i);
+    expect(screen.getByTestId("result-imported")).toHaveTextContent("3");
+    expect(screen.getByTestId("result-skipped")).toHaveTextContent("1");
+    expect(screen.getByTestId("result-dropped")).toHaveTextContent("0");
+    expect(result).toHaveTextContent(
+      "From address did not match your configured addresses",
+    );
+    expect(result).toHaveTextContent("src_outlook_new_0001");
+    expect(result).toHaveTextContent(
+      "data/private/eml/src_outlook_new_0001/import_manifest.jsonl",
+    );
+    expect(result).toHaveTextContent(/original .pst file was not modified/i);
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    const list = await screen.findByTestId("source-list");
+    expect(list).toHaveTextContent("New Outlook");
+    expect(list).toHaveTextContent("Outlook (new for Windows)");
+    expect(list).toHaveTextContent("src_outlook_new_0001");
+    expect(list).toHaveTextContent("Imported");
+    expect(list).toHaveTextContent("3 imported");
+    expect(list).toHaveTextContent("1 skipped");
+  });
+
+  it("shows safe new Outlook preview errors and retries without losing inputs", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      previewSource: vi
+        .fn()
+        .mockResolvedValueOnce({
+          kind: "error",
+          code: "invalid_pst",
+          title: "PST file could not be read",
+          message: "The selected file is not a valid Outlook PST file or it is malformed.",
+          hint: "Re-export Sent Items from Outlook classic and try again.",
+        })
+        .mockResolvedValueOnce({ kind: "ready", preview }),
+    });
+    await openNewOutlookForm(user, api);
+    await fillOutlookForm(user, "New Outlook", "C:\\Mail\\broken.pst");
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+
+    const alert = await screen.findByTestId("source-error");
+    expect(alert).toHaveAttribute("data-error-code", "invalid_pst");
+    expect(alert).toHaveTextContent("PST file could not be read");
+    expect(alert).toHaveTextContent(
+      "The selected file is not a valid Outlook PST file or it is malformed.",
+    );
+    expect(alert).toHaveTextContent("Re-export Sent Items from Outlook classic and try again.");
+    expect(
+      screen.getByRole("heading", { name: "Add Outlook (new for Windows) source" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Source name")).toHaveValue("New Outlook");
+    expect(screen.getByLabelText("Exported PST file")).toHaveValue("C:\\Mail\\broken.pst");
+
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    expect(
+      await screen.findByRole("heading", { name: "Confirm Sent mail folders" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows new Outlook import errors and reuses the registered source on retry", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      addSource: vi.fn().mockResolvedValue(addedOutcome(newOutlookSource())),
+      importSource: vi
+        .fn()
+        .mockResolvedValueOnce({
+          kind: "error",
+          code: "timeout",
+          title: "PST Adapter timed out",
+          message: "The PST Adapter did not finish in time.",
+          hint: "Try again; for a very large PST, export Sent Items to a smaller PST first.",
+        })
+        .mockResolvedValueOnce(importedOutcome(newOutlookSource(), newImportResult)),
+    });
+    await advanceNewToFolders(user, api);
+    await user.click(
+      screen.getByLabelText(
+        "I confirm these messages are my Sent mail from my configured addresses.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+
+    const alert = await screen.findByTestId("source-error");
+    expect(alert).toHaveAttribute("data-error-code", "timeout");
+    expect(alert).toHaveTextContent("PST Adapter timed out");
+    expect(alert).toHaveTextContent("The PST Adapter did not finish in time.");
+    expect(alert).toHaveTextContent("Try again; for a very large PST, export Sent Items to a smaller PST first.");
+    expect(
+      screen.getByRole("heading", { name: "Confirm Sent mail folders" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+    expect(await screen.findByTestId("import-result")).toBeInTheDocument();
+    expect(api.addSource).toHaveBeenCalledTimes(1);
+    expect(api.addSource).toHaveBeenCalledWith("outlook_new_pst", "New Outlook");
+    expect(api.importSource).toHaveBeenCalledTimes(2);
+    expect(api.importSource).toHaveBeenLastCalledWith(
+      "src_outlook_new_0001",
+      { pstPath: "C:\\Mail\\new_outlook.pst" },
+      ["Sent Items"],
+    );
+  });
+});
+
+describe("Add source native picker", () => {
+  it("fills the editable path input from the picker and previews the chosen file", async () => {
+    const user = userEvent.setup();
+    const pickedPath = "D:\\Exports\\Sent Items.pst";
+    const picker = makePicker({
+      pickFile: vi.fn().mockResolvedValue(pickedPath),
+    });
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+    });
+    await openOutlookForm(user, api, picker);
+    await user.type(screen.getByLabelText("Source name"), "Work Outlook");
+
+    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    const pathInput = screen.getByLabelText("Exported PST file");
+    await waitFor(() => expect(pathInput).toHaveValue(pickedPath));
+    expect(picker.pickFile).toHaveBeenCalledTimes(1);
+    expect(picker.pickFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.any(String),
+        filters: expect.arrayContaining([
+          expect.objectContaining({ extensions: ["pst"] }),
+        ]),
+      }),
+    );
+    expect(picker.pickFolder).not.toHaveBeenCalled();
+    expect(openMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await waitFor(() =>
+      expect(api.previewSource).toHaveBeenCalledWith("outlook_pst", {
+        pstPath: pickedPath,
+      }),
+    );
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Add Outlook source" });
+    const editableInput = screen.getByLabelText("Exported PST file");
+    await user.clear(editableInput);
+    await user.type(editableInput, "E:\\Manual\\Edited.pst");
+    expect(editableInput).toHaveValue("E:\\Manual\\Edited.pst");
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await waitFor(() =>
+      expect(api.previewSource).toHaveBeenLastCalledWith("outlook_pst", {
+        pstPath: "E:\\Manual\\Edited.pst",
+      }),
+    );
+  });
+
+  it("leaves the path input unchanged when the picker is cancelled", async () => {
+    const user = userEvent.setup();
+    const pickFile = vi.fn().mockResolvedValue(null);
+    const picker = makePicker({ pickFile });
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+    });
+    await openOutlookForm(user, api, picker);
+    const pathInput = screen.getByLabelText("Exported PST file");
+    expect(pathInput).toHaveValue("");
+
+    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    await waitFor(() => expect(pickFile).toHaveBeenCalledTimes(1));
+    expect(pathInput).toHaveValue("");
+    expect(screen.queryByTestId("source-error")).toBeNull();
+
+    await user.type(pathInput, "C:\\Mail\\keep_me.pst");
+    await user.click(screen.getByRole("button", { name: "Choose file" }));
+    await waitFor(() => expect(pickFile).toHaveBeenCalledTimes(2));
+    expect(pathInput).toHaveValue("C:\\Mail\\keep_me.pst");
+    expect(screen.queryByTestId("source-error")).toBeNull();
+    expect(openMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps manual path entry as a fallback for preview and import without calling the picker", async () => {
+    const user = userEvent.setup();
+    const pickFile = vi.fn().mockResolvedValue("D:\\Should\\Not\\Be\\Used.pst");
+    const pickFolder = vi.fn().mockResolvedValue(null);
+    const picker = makePicker({ pickFile, pickFolder });
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      addSource: vi.fn().mockResolvedValue(addedOutcome()),
+      importSource: vi.fn().mockResolvedValue(importedOutcome()),
+    });
+    await openOutlookForm(user, api, picker);
+    await fillOutlookForm(user, "Manual Outlook", "C:\\Manual\\manual.pst");
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await waitFor(() =>
+      expect(api.previewSource).toHaveBeenCalledWith("outlook_pst", {
+        pstPath: "C:\\Manual\\manual.pst",
+      }),
+    );
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+    await user.click(
+      screen.getByLabelText(
+        "I confirm these messages are my Sent mail from my configured addresses.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+    expect(await screen.findByTestId("import-result")).toBeInTheDocument();
+    expect(api.addSource).toHaveBeenCalledWith("outlook_pst", "Manual Outlook");
+    expect(api.importSource).toHaveBeenCalledWith(
+      "src_outlook_0001",
+      { pstPath: "C:\\Manual\\manual.pst" },
+      ["Sent Items"],
+    );
+    expect(pickFile).not.toHaveBeenCalled();
+    expect(pickFolder).not.toHaveBeenCalled();
+  });
+
+  it("never writes picked or typed paths to the console", async () => {
+    const user = userEvent.setup();
+    const pickedPath = "C:\\Private\\Chosen Sent.pst";
+    const typedPath = "C:\\Private\\Typed Manual.pst";
+    const picker = makePicker({
+      pickFile: vi.fn().mockResolvedValue(pickedPath),
+    });
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+    });
+    await openOutlookForm(user, api, picker);
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => {}),
+    );
+    try {
+      await user.type(screen.getByLabelText("Source name"), "Work Outlook");
+      await user.click(screen.getByRole("button", { name: "Choose file" }));
+      const pathInput = screen.getByLabelText("Exported PST file");
+      await waitFor(() => expect(pathInput).toHaveValue(pickedPath));
+      await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+      await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      await screen.findByRole("heading", { name: "Add Outlook source" });
+      const editableInput = screen.getByLabelText("Exported PST file");
+      await user.clear(editableInput);
+      await user.type(editableInput, typedPath);
+      await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+      await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+
+      const forbidden = [pickedPath, typedPath, "Chosen Sent.pst", "Typed Manual.pst", "Private"];
+      for (const spy of spies) {
+        for (const call of spy.mock.calls) {
+          const rendered = call
+            .map((arg) =>
+              typeof arg === "string"
+                ? arg
+                : arg instanceof Error
+                  ? arg.message
+                  : String(arg),
+            )
+            .join(" ");
+          for (const value of forbidden) {
+            expect(rendered).not.toContain(value);
+          }
+        }
+      }
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
   });
 });

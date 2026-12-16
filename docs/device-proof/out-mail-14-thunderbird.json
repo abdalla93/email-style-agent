@@ -1,0 +1,93 @@
+{
+  "phase": "14-thunderbird",
+  "form": {
+    "eyebrow": "THUNDERBIRD",
+    "heading": "Add Thunderbird source",
+    "instructions": "Prepare Thunderbird Sent mail\nClose Thunderbird before importing so its mailbox files are not being written while the App reads them.\nThe App checks the default local Thunderbird profile locations on this PC (Profiles.ini and the Profiles folder) and lists Sent-named mbox files such as Sent and Sent Items.\nTo use another Thunderbird profile, choose a profile folder, mail folder, or a plain local mbox file below, or type or paste its path. Only plain local mbox files are read; profile passwords and password stores are not opened or decrypted.",
+    "controlTag": "INPUT",
+    "controlEditable": true,
+    "pickerButtons": [
+      "Choose profile or folder",
+      "Choose mbox file"
+    ],
+    "pathHint": "Choose a profile folder or mbox file to fill this field, or type or paste its path. Close Thunderbird first; the original profile is not modified."
+  },
+  "discovery": {
+    "discoveryCardPresent": true,
+    "profileCount": 1,
+    "profiles": [
+      {
+        "testid": "thunderbird-profile-0",
+        "text": "Proof Synthetic Profile\nDefault profile\n<appdata>\\Thunderbird\\Profiles\\proof.default\nUse this profile"
+      }
+    ],
+    "problem": null,
+    "error": null,
+    "noProfiles": null
+  },
+  "pathFilledByDiscovery": true,
+  "pathValueLabel": "<appdata>\\Thunderbird\\Profiles\\proof.default",
+  "previewError": null,
+  "preview": {
+    "heading": "Confirm Sent mbox files",
+    "summary": "proof.default · 2 configured sending addresses · 5 total messages · 3 from your addresses · 2 candidate mbox files · 3 matching messages.",
+    "folderRows": [
+      {
+        "testid": "folder-row-ImapMail/imap.example.com/Sent Items",
+        "text": "ImapMail/imap.example.com/Sent Items\nSent mbox candidate\n2 messages · 1 from your addresses · 1 Sent candidate",
+        "checked": true
+      },
+      {
+        "testid": "folder-row-Mail/Local Folders/Sent",
+        "text": "Mail/Local Folders/Sent\nSent mbox candidate\n3 messages · 2 from your addresses · 2 Sent candidates",
+        "checked": true
+      }
+    ],
+    "otherFolders": [],
+    "confirmCheckedBefore": false,
+    "importDisabledBeforeConfirm": true
+  },
+  "gating": {
+    "before": {
+      "confirmChecked": false,
+      "importButtonDisabled": true,
+      "candidateChecks": [
+        true,
+        true
+      ]
+    },
+    "after": {
+      "confirmChecked": true,
+      "importButtonDisabled": false
+    }
+  },
+  "result": {
+    "imported": "2",
+    "skipped": "2",
+    "dropped": "1",
+    "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 2",
+    "dropReasons": "DROPPED\n\nNo plain, HTML, or attachment content: 1",
+    "text": "IMPORT COMPLETE\n\nSynthetic Thunderbird profile\nIMPORTED\n2\nSKIPPED\n2\nDROPPED\n1\n\nSKIPPED\n\nFrom address did not match your configured addresses: 2\n\nDROPPED\n\nNo plain, HTML, or attachment content: 1\nMBOX FILES\nImapMail/imap.example.com/Sent Items, Mail/Local Folders/Sent\nCONVERTED MAIL\ndata/private/eml/src_thunderbird_0001\nIMPORT MANIFEST\ndata/private/eml/src_thunderbird_0001/import_manifest.jsonl\nSOURCE ID\nsrc_thunderbird_0001\n\nThe original Thunderbird profile was not modified.",
+    "codes": [
+      "data/private/eml/src_thunderbird_0001",
+      "data/private/eml/src_thunderbird_0001/import_manifest.jsonl",
+      "src_thunderbird_0001"
+    ],
+    "sourceId": "src_thunderbird_0001",
+    "error": null,
+    "originalNotePresent": true
+  },
+  "sourceId": "src_thunderbird_0001",
+  "sourceCardAfter": "Synthetic Thunderbird profile\n\nThunderbird\n\nImported\nImport again\nSOURCE ID\nsrc_thunderbird_0001\nADDED\n2026-12-16T17:59:55Z\nLAST IMPORT\n2 imported · 2 skipped · 1 dropped\nCONVERTED MAIL\ndata/private/eml/src_thunderbird_0001\nMANIFEST\ndata/private/eml/src_thunderbird_0001/import_manifest.jsonl",
+  "sourceIdsAfter": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_thunderbird_0001"
+  ],
+  "profileDecoyNotInDom": true
+}

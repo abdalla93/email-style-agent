@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 
 import AddSource from "./AddSource";
+import SourceErrorAlert from "./SourceErrorAlert";
+import type { SourceFlowError } from "./SourceErrorAlert";
 import { tauriSourceApi } from "./sourceApi";
 import type { SourceApi } from "./sourceApi";
-import type { SourcesView } from "./types";
+import { tauriSourcePicker } from "./sourcePicker";
+import type { SourcePicker } from "./sourcePicker";
+import { sourceTypeFlow } from "./sourceTypeFlows";
+import type { SourceView, SourcesView } from "./types";
 import "./sources.css";
 
 function errorMessage(error: unknown): string {
@@ -18,13 +23,71 @@ function errorMessage(error: unknown): string {
 
 export interface MailSourcesProps {
   api?: SourceApi;
+  picker?: SourcePicker;
 }
 
-export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) {
+export default function MailSources({
+  api = tauriSourceApi,
+  picker = tauriSourcePicker,
+}: MailSourcesProps) {
   const [view, setView] = useState<SourcesView | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [reimportSource, setReimportSource] = useState<SourceView | null>(null);
+  const [forgettingId, setForgettingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{
+    sourceId: string;
+    error: SourceFlowError;
+  } | null>(null);
+
+  function openAddFlow() {
+    setReimportSource(null);
+    setActionError(null);
+    setAdding(true);
+  }
+
+  function openReimportFlow(source: SourceView) {
+    setReimportSource(source);
+    setActionError(null);
+    setAdding(true);
+  }
+
+  function closeFlow() {
+    setAdding(false);
+    setReimportSource(null);
+  }
+
+  async function handleForgetCredentials(source: SourceView) {
+    if (forgettingId !== null) {
+      return;
+    }
+    setForgettingId(source.sourceId);
+    setActionError(null);
+    try {
+      const outcome = await api.forgetSourceCredentials(source.sourceId);
+      if (outcome.kind === "forgotten") {
+        setView(outcome.view);
+      } else {
+        setActionError({
+          sourceId: source.sourceId,
+          error: {
+            code: outcome.code,
+            title: outcome.title,
+            message: outcome.message,
+            hint: outcome.hint,
+          },
+        });
+      }
+    } catch (error: unknown) {
+      setActionError({
+        sourceId: source.sourceId,
+        error: { code: "form", message: errorMessage(error) },
+      });
+    } finally {
+      setForgettingId(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -64,18 +127,24 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
         <p className="eyebrow">Mail sources</p>
         <h1 id="sources-title">Mail sources</h1>
         <p className="sources-lede">
-          One source is one mail account or export. Outlook (classic desktop) converts Sent
-          mail into plain <code>.eml</code> files in your Private Zone. Every email records
-          which source it came from, and the original export is never modified.
+          One source is one mail account or export. Local-file Source Types
+          convert exported Sent mail into plain <code>.eml</code> files in your
+          Private Zone; an optional Network Source reads Sent mail read-only
+          only when you add one. Source Credentials stay in Windows Credential
+          Manager, every email records which source it came from, and original
+          exports are never modified.
         </p>
       </header>
 
       {adding ? (
         <AddSource
+          key={reimportSource?.sourceId ?? "add"}
           api={api}
+          picker={picker}
           providers={view?.providers ?? []}
+          reimportSource={reimportSource}
           onViewChange={(next) => setView(next)}
-          onClose={() => setAdding(false)}
+          onClose={closeFlow}
         />
       ) : (
         <>
@@ -107,14 +176,15 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
               <div className="sources-empty-copy">
                 <h2>No mail sources yet</h2>
                 <p>
-                  Add your Outlook Sent Items export to convert your sent mail into{" "}
-                  <code>.eml</code> files in the Private Zone.
+                  Add a Source Type to convert your Sent mail into <code>.eml</code>{" "}
+                  files in the Private Zone. Local exports stay offline; a
+                  Network Source connects read-only only when you add one.
                 </p>
               </div>
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => setAdding(true)}
+                onClick={openAddFlow}
               >
                 Add source
               </button>
@@ -131,13 +201,20 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
                 <button
                   type="button"
                   className="primary-button"
-                  onClick={() => setAdding(true)}
+                  onClick={openAddFlow}
                 >
                   Add source
                 </button>
               </div>
               <ul className="source-list" data-testid="source-list">
-                {view.sources.map((source) => (
+                {view.sources.map((source) => {
+                  const canReimport = sourceTypeFlow(source.type) !== undefined;
+                  const isNetwork =
+                    view.providers.find((provider) => provider.id === source.type)
+                      ?.network === true;
+                  const credentialsSaved = source.credentialsSaved === true;
+                  const forgetting = forgettingId === source.sourceId;
+                  return (
                   <li
                     key={source.sourceId}
                     className="card source-card"
@@ -148,13 +225,38 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
                         <h2>{source.label}</h2>
                         <p className="source-type">{source.typeLabel}</p>
                       </div>
-                      <span
-                        className={`badge ${
-                          source.status === "imported" ? "badge-imported" : "badge-registered"
-                        }`}
-                      >
-                        {source.status === "imported" ? "Imported" : "Not imported"}
-                      </span>
+                      <div className="source-card-actions">
+                        <span
+                          className={`badge ${
+                            source.status === "imported" ? "badge-imported" : "badge-registered"
+                          }`}
+                        >
+                          {source.status === "imported" ? "Imported" : "Not imported"}
+                        </span>
+                        {canReimport ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            data-testid={`import-again-${source.sourceId}`}
+                            onClick={() => openReimportFlow(source)}
+                            disabled={forgettingId !== null}
+                          >
+                            Import again
+                          </button>
+                        ) : null}
+                        {isNetwork && credentialsSaved ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            data-testid={`forget-credentials-${source.sourceId}`}
+                            onClick={() => void handleForgetCredentials(source)}
+                            disabled={forgettingId !== null}
+                            aria-busy={forgetting}
+                          >
+                            {forgetting ? "Forgetting…" : "Forget credentials"}
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
                     <dl className="source-facts">
                       <div>
@@ -163,6 +265,25 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
                           <code>{source.sourceId}</code>
                         </dd>
                       </div>
+                      {isNetwork ? (
+                        <div>
+                          <dt>Credentials</dt>
+                          <dd
+                            className="source-credentials"
+                            data-testid={`credentials-status-${source.sourceId}`}
+                          >
+                            <span
+                              className={`badge ${
+                                credentialsSaved ? "badge-imported" : "badge-muted"
+                              }`}
+                            >
+                              {credentialsSaved
+                                ? "Credentials saved"
+                                : "Credentials not saved"}
+                            </span>
+                          </dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt>Added</dt>
                         <dd>{source.createdAt}</dd>
@@ -194,8 +315,12 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
                         </div>
                       ) : null}
                     </dl>
+                    {actionError?.sourceId === source.sourceId ? (
+                      <SourceErrorAlert error={actionError.error} />
+                    ) : null}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </>
           ) : null}

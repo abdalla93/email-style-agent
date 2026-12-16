@@ -1,0 +1,147 @@
+{
+  "phase": "13-eml",
+  "folder": {
+    "label": "Synthetic EML folder",
+    "input": "eml_source/ (folder)",
+    "form": {
+      "eyebrow": "EML FILES",
+      "heading": "Add EML files source",
+      "instructionsTitle": "Export EML files as a folder or .zip archive",
+      "instructions": "Export EML files as a folder or .zip archive\nCollect your sent messages as individual .eml files (for example from Windows Mail/People or another mail tool), or use a folder that already contains .eml files.\nKeep the .eml files in a folder (subfolders are scanned recursively) or compress that folder into a .zip archive. Non-.eml entries are ignored safely.\nEnter a source name and choose the folder or .zip archive below. The original files are not modified.",
+      "controlTag": "INPUT",
+      "controlEditable": true,
+      "pickerButtons": [
+        "Choose folder",
+        "Choose .zip file"
+      ],
+      "pathHint": "Choose a folder or .zip archive to fill this field, or type or paste its path. The original files are left untouched."
+    },
+    "inputAccepted": true,
+    "previewError": null,
+    "preview": {
+      "heading": "Confirm EML files",
+      "summary": "eml_source · 2 configured sending addresses · 7 .eml files · 4 messages match your addresses.",
+      "fileRows": [
+        {
+          "testid": "file-row-eml_source",
+          "text": "eml_source\nEML candidate\n7 .eml files · 4 from your addresses",
+          "checked": true
+        }
+      ],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true,
+        "candidateChecks": [
+          true
+        ]
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "3",
+      "skipped": "2",
+      "dropped": "2",
+      "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 2",
+      "dropReasons": "DROPPED\n\nMessage could not be read: 1\nNo plain, HTML, or attachment content: 1",
+      "text": "IMPORT COMPLETE\n\nSynthetic EML folder\nIMPORTED\n3\nSKIPPED\n2\nDROPPED\n2\n\nSKIPPED\n\nFrom address did not match your configured addresses: 2\n\nDROPPED\n\nMessage could not be read: 1\nNo plain, HTML, or attachment content: 1\nFOLDERS\nNoMatch, Sent, Sent/2025\nCONVERTED MAIL\ndata/private/eml/src_eml_0001\nIMPORT MANIFEST\ndata/private/eml/src_eml_0001/import_manifest.jsonl\nSOURCE ID\nsrc_eml_0001\n\nThe original EML files or archive were not modified.",
+      "codes": [
+        "data/private/eml/src_eml_0001",
+        "data/private/eml/src_eml_0001/import_manifest.jsonl",
+        "src_eml_0001"
+      ],
+      "sourceId": "src_eml_0001",
+      "error": null,
+      "originalNotePresent": true
+    },
+    "sourceId": "src_eml_0001",
+    "sourceCardAfter": "Synthetic EML folder\n\nEML files\n\nImported\nImport again\nSOURCE ID\nsrc_eml_0001\nADDED\n2026-12-16T17:59:50Z\nLAST IMPORT\n3 imported · 2 skipped · 2 dropped\nCONVERTED MAIL\ndata/private/eml/src_eml_0001\nMANIFEST\ndata/private/eml/src_eml_0001/import_manifest.jsonl",
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001",
+      "src_gmail_0002",
+      "src_mbox_0001",
+      "src_eml_0001"
+    ]
+  },
+  "zip": {
+    "label": "Synthetic EML zip",
+    "input": "eml_source.zip",
+    "form": {
+      "eyebrow": "EML FILES",
+      "heading": "Add EML files source",
+      "instructionsTitle": "Export EML files as a folder or .zip archive",
+      "instructions": "Export EML files as a folder or .zip archive\nCollect your sent messages as individual .eml files (for example from Windows Mail/People or another mail tool), or use a folder that already contains .eml files.\nKeep the .eml files in a folder (subfolders are scanned recursively) or compress that folder into a .zip archive. Non-.eml entries are ignored safely.\nEnter a source name and choose the folder or .zip archive below. The original files are not modified.",
+      "controlTag": "INPUT",
+      "controlEditable": true,
+      "pickerButtons": [
+        "Choose folder",
+        "Choose .zip file"
+      ],
+      "pathHint": "Choose a folder or .zip archive to fill this field, or type or paste its path. The original files are left untouched."
+    },
+    "inputAccepted": true,
+    "previewError": null,
+    "preview": {
+      "heading": "Confirm EML files",
+      "summary": "eml_source.zip · 2 configured sending addresses · 7 .eml files · 4 messages match your addresses.",
+      "fileRows": [
+        {
+          "testid": "file-row-eml_source.zip",
+          "text": "eml_source.zip\nEML candidate\n7 .eml files · 4 from your addresses",
+          "checked": true
+        }
+      ],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true,
+        "candidateChecks": [
+          true
+        ]
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "3",
+      "skipped": "2",
+      "dropped": "2",
+      "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 2",
+      "dropReasons": "DROPPED\n\nMessage could not be read: 1\nNo plain, HTML, or attachment content: 1",
+      "text": "IMPORT COMPLETE\n\nSynthetic EML zip\nIMPORTED\n3\nSKIPPED\n2\nDROPPED\n2\n\nSKIPPED\n\nFrom address did not match your configured addresses: 2\n\nDROPPED\n\nMessage could not be read: 1\nNo plain, HTML, or attachment content: 1\nFOLDERS\neml_source/NoMatch, eml_source/Sent, eml_source/Sent/2025\nCONVERTED MAIL\ndata/private/eml/src_eml_0002\nIMPORT MANIFEST\ndata/private/eml/src_eml_0002/import_manifest.jsonl\nSOURCE ID\nsrc_eml_0002\n\nThe original EML files or archive were not modified.",
+      "codes": [
+        "data/private/eml/src_eml_0002",
+        "data/private/eml/src_eml_0002/import_manifest.jsonl",
+        "src_eml_0002"
+      ],
+      "sourceId": "src_eml_0002",
+      "error": null,
+      "originalNotePresent": true
+    },
+    "sourceId": "src_eml_0002",
+    "sourceCardAfter": "Synthetic EML zip\n\nEML files\n\nImported\nImport again\nSOURCE ID\nsrc_eml_0002\nADDED\n2026-12-16T17:59:53Z\nLAST IMPORT\n3 imported · 2 skipped · 2 dropped\nCONVERTED MAIL\ndata/private/eml/src_eml_0002\nMANIFEST\ndata/private/eml/src_eml_0002/import_manifest.jsonl",
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001",
+      "src_gmail_0002",
+      "src_mbox_0001",
+      "src_eml_0001",
+      "src_eml_0002"
+    ]
+  },
+  "sourceCountAfter": 7
+}

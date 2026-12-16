@@ -1,27 +1,29 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
 
+import { sourceTypeFlow } from "./sourceTypeFlows";
+import type { SourceFlowMode, SourceFormValues } from "./sourceTypeFlowTypes";
+import SourceErrorAlert, { errorMessage } from "./SourceErrorAlert";
+import type { SourceFlowError } from "./SourceErrorAlert";
 import type { SourceApi } from "./sourceApi";
+import type { SourcePicker } from "./sourcePicker";
 import type {
-  PstImportResult,
-  PstPreview,
-  SourceErrorCode,
+  SourceFolderInfo,
+  SourceImportOutcome,
+  SourceImportResult,
+  SourcePreview,
   SourceProviderOption,
   SourceView,
   SourcesView,
 } from "./types";
 
-type Step = "providers" | "outlook" | "folders" | "result";
-
-interface FlowError {
-  code?: SourceErrorCode | "form";
-  title?: string;
-  message: string;
-  hint?: string;
-}
+type Step = "catalog" | "form" | "folders" | "result";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   from_mismatch: "From address did not match your configured addresses",
+  sent_label_mismatch: "Gmail Sent label missing",
+  sent_fallback_unavailable: "Labels header missing and export is not Sent-named",
+  duplicate_message: "Duplicate message across export files",
+  not_sent_named: "Not a Sent-named .mbox file",
 };
 
 const DROP_REASON_LABELS: Record<string, string> = {
@@ -30,50 +32,80 @@ const DROP_REASON_LABELS: Record<string, string> = {
   message_unreadable: "Message could not be read",
 };
 
-function errorMessage(error: unknown): string {
-  if (typeof error === "string") {
-    return error;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
-}
-
 function messageCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "message" : "messages"}`;
 }
 
+function folderSelectableCount(
+  folder: SourceFolderInfo,
+  previewKind: "folders" | "files" | "mbox" | "thunderbird" | undefined,
+): number {
+  return previewKind === "files" ||
+    previewKind === "mbox" ||
+    previewKind === "thunderbird"
+    ? (folder.candidateMessages ?? 0)
+    : folder.totalMessages;
+}
+
+function providerForSource(
+  source: SourceView,
+  providers: SourceProviderOption[],
+): SourceProviderOption {
+  const known = providers.find((provider) => provider.id === source.type);
+  if (known) {
+    return { ...known, available: true };
+  }
+  return {
+    id: source.type,
+    label: source.typeLabel,
+    description: "",
+    available: true,
+    availabilityNote: null,
+    network: false,
+  };
+}
+
 export interface AddSourceProps {
   api: SourceApi;
+  picker: SourcePicker;
   providers: SourceProviderOption[];
+  reimportSource?: SourceView | null;
   onViewChange: (view: SourcesView) => void;
   onClose: () => void;
 }
 
 export default function AddSource({
   api,
+  picker,
   providers,
+  reimportSource = null,
   onViewChange,
   onClose,
 }: AddSourceProps) {
-  const [step, setStep] = useState<Step>("providers");
-  const [label, setLabel] = useState("");
-  const [pstPath, setPstPath] = useState("");
-  const [preview, setPreview] = useState<PstPreview | null>(null);
+  const reimporting = reimportSource !== null;
+  const mode: SourceFlowMode = reimporting ? "reimport" : "add";
+  const [step, setStep] = useState<Step>(reimporting ? "form" : "catalog");
+  const [selectedType, setSelectedType] = useState<SourceProviderOption | null>(() =>
+    reimportSource ? providerForSource(reimportSource, providers) : null,
+  );
+  const [label, setLabel] = useState(reimportSource?.label ?? "");
+  const [formValues, setFormValues] = useState<SourceFormValues>({});
+  const [preview, setPreview] = useState<SourcePreview | null>(null);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [confirmed, setConfirmed] = useState(false);
   const [pendingSource, setPendingSource] = useState<SourceView | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
-  const [error, setError] = useState<FlowError | null>(null);
-  const [result, setResult] = useState<{ result: PstImportResult; label: string } | null>(
-    null,
-  );
+  const [error, setError] = useState<SourceFlowError | null>(null);
+  const [result, setResult] = useState<{
+    result: SourceImportResult;
+    label: string;
+  } | null>(null);
 
   function resetFlow() {
-    setStep("providers");
+    setStep("catalog");
+    setSelectedType(null);
     setLabel("");
-    setPstPath("");
+    setFormValues({});
     setPreview(null);
     setSelected({});
     setConfirmed(false);
@@ -83,36 +115,50 @@ export default function AddSource({
     setResult(null);
   }
 
-  async function handlePreview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) {
+  async function handlePreview() {
+    if (busy || !selectedType) {
+      return;
+    }
+    const flow = sourceTypeFlow(selectedType.id);
+    if (!flow) {
+      setError({ code: "form", message: "This Source Type is not available yet." });
       return;
     }
     const trimmedLabel = label.trim();
-    const trimmedPath = pstPath.trim();
     if (!trimmedLabel) {
       setError({ code: "form", message: "Enter a name for this source." });
       return;
     }
-    if (!trimmedPath) {
-      setError({ code: "form", message: "Enter the path to your exported .pst file." });
+    const options = flow.buildOptions(formValues, mode, reimportSource);
+    if (!options) {
+      setError({
+        code: "form",
+        message:
+          mode === "reimport"
+            ? (flow.reimportMissingInputMessage ?? flow.missingInputMessage)
+            : flow.missingInputMessage,
+      });
       return;
     }
     setBusy("preview");
     setError(null);
     try {
-      const outcome = await api.previewPst(trimmedPath);
+      const outcome = await api.previewSource(selectedType.id, options);
       if (outcome.kind === "ready") {
         const nextSelected: Record<string, boolean> = {};
         for (const folder of outcome.preview.folders) {
-          if (folder.candidate && folder.totalMessages > 0) {
+          if (folder.candidate && folderSelectableCount(folder, flow.previewKind) > 0) {
             nextSelected[folder.folder] = true;
+          }
+        }
+        for (const file of outcome.preview.files ?? []) {
+          if (file.candidate && file.totalMessages > 0) {
+            nextSelected[`file:${file.file}`] = true;
           }
         }
         setPreview(outcome.preview);
         setSelected(nextSelected);
         setConfirmed(false);
-        setPendingSource(null);
         setStep("folders");
       } else {
         setError({
@@ -130,41 +176,96 @@ export default function AddSource({
   }
 
   async function handleImport() {
-    if (busy || !preview) {
+    if (busy || !preview || !selectedType) {
       return;
     }
+    const flow = sourceTypeFlow(selectedType.id);
+    if (!flow) {
+      setError({ code: "form", message: "This Source Type is not available yet." });
+      return;
+    }
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) {
+      setError({ code: "form", message: "Enter a name for this source." });
+      return;
+    }
+    const options = flow.buildOptions(formValues, mode, reimportSource);
+    if (!options) {
+      setError({
+        code: "form",
+        message:
+          mode === "reimport"
+            ? (flow.reimportMissingInputMessage ?? flow.missingInputMessage)
+            : flow.missingInputMessage,
+      });
+      return;
+    }
+    const previewFiles = preview.files ?? [];
+    const isFilePreview = previewFiles.length > 0;
     const selectedFolders = preview.folders
       .filter(
-        (folder) => folder.candidate && selected[folder.folder] && folder.totalMessages > 0,
+        (folder) =>
+          folder.candidate &&
+          selected[folder.folder] &&
+          folderSelectableCount(folder, flow.previewKind) > 0,
       )
       .map((folder) => folder.folder);
-    if (selectedFolders.length === 0) {
-      setError({ code: "form", message: "Select at least one Sent folder to import." });
+    const selectedFiles = previewFiles
+      .filter(
+        (file) =>
+          file.candidate && selected[`file:${file.file}`] && file.totalMessages > 0,
+      )
+      .map((file) => file.file);
+    const selection = isFilePreview ? selectedFiles : selectedFolders;
+    if (selection.length === 0) {
+      setError({
+        code: "form",
+        message: isFilePreview
+          ? "Select at least one EML candidate to import."
+          : flow.previewKind === "files" || flow.previewKind === "mbox"
+            ? "Select at least one Sent mail file to import."
+            : flow.previewKind === "thunderbird"
+              ? "Select at least one Sent mbox file to import."
+              : "Select at least one Sent folder to import.",
+      });
       return;
     }
     setBusy("import");
     setError(null);
     try {
-      let source = pendingSource;
-      if (!source) {
-        const addOutcome = await api.addSource("outlook_pst", label.trim());
-        if (addOutcome.kind === "invalid") {
-          setError({ code: "form", message: addOutcome.message });
-          return;
+      let outcome: SourceImportOutcome;
+      if (reimportSource) {
+        outcome = await api.reimportSource(
+          reimportSource.sourceId,
+          trimmedLabel,
+          options,
+          selection,
+        );
+      } else {
+        let source =
+          pendingSource && pendingSource.type === selectedType.id
+            ? pendingSource
+            : null;
+        if (!source) {
+          const addOutcome = await api.addSource(selectedType.id, trimmedLabel);
+          if (addOutcome.kind === "invalid") {
+            setError({ code: "form", message: addOutcome.message });
+            return;
+          }
+          if (addOutcome.kind === "unsupported_provider") {
+            setError({ code: "form", message: addOutcome.message });
+            return;
+          }
+          if (addOutcome.kind === "failed") {
+            setError({ code: "form", message: addOutcome.message });
+            return;
+          }
+          source = addOutcome.source;
+          setPendingSource(source);
+          onViewChange(addOutcome.view);
         }
-        if (addOutcome.kind === "unsupported_provider") {
-          setError({ code: "form", message: addOutcome.message });
-          return;
-        }
-        if (addOutcome.kind === "failed") {
-          setError({ code: "form", message: addOutcome.message });
-          return;
-        }
-        source = addOutcome.source;
-        setPendingSource(source);
-        onViewChange(addOutcome.view);
+        outcome = await api.importSource(source.sourceId, options, selection);
       }
-      const outcome = await api.importPst(source.sourceId, pstPath.trim(), selectedFolders);
       if (outcome.kind === "error") {
         setError({
           code: outcome.code,
@@ -175,7 +276,7 @@ export default function AddSource({
         return;
       }
       onViewChange(outcome.view);
-      setResult({ result: outcome.result, label: label.trim() });
+      setResult({ result: outcome.result, label: trimmedLabel });
       setStep("result");
     } catch (importFailure: unknown) {
       setError({ code: "form", message: errorMessage(importFailure) });
@@ -184,73 +285,65 @@ export default function AddSource({
     }
   }
 
-  function renderError() {
-    if (!error) {
-      return null;
-    }
-    return (
-      <div
-        className="card source-error"
-        role="alert"
-        data-testid="source-error"
-        data-error-code={error.code ?? "form"}
-      >
-        {error.title ? <h3>{error.title}</h3> : null}
-        <p>{error.message}</p>
-        {error.hint ? <p className="source-error-hint">{error.hint}</p> : null}
-      </div>
-    );
-  }
-
-  if (step === "providers") {
+  if (step === "catalog") {
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
           <h2>Add a source</h2>
           <p>
-            Choose where your sent mail comes from. Outlook classic desktop is available now;
-            other providers are coming later.
+            Choose where your sent mail comes from. Each Source Type shows its
+            own setup steps, Sent-candidate preview, and confirmation before
+            anything is imported. Local exports stay offline; a Network Source
+            connects read-only only when you add one.
           </p>
         </header>
         <ul className="provider-list">
-          {providers.map((provider) => (
-            <li
-              key={provider.id}
-              className={`card provider-card${provider.available ? "" : " provider-card-soon"}`}
-              data-testid={`provider-${provider.id}`}
-            >
-              <div className="provider-copy">
-                <h3>{provider.label}</h3>
-                <p>{provider.description}</p>
-              </div>
-              {provider.available ? (
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => {
-                    setError(null);
-                    setStep("outlook");
-                  }}
-                >
-                  Add Outlook source
-                </button>
-              ) : (
-                <div className="provider-coming">
-                  <span className="badge badge-soon">
-                    {provider.availabilityNote ?? "Coming later"}
-                  </span>
+          {providers.map((provider) => {
+            const flow = provider.available ? sourceTypeFlow(provider.id) : undefined;
+            const available = provider.available && flow !== undefined;
+            return (
+              <li
+                key={provider.id}
+                className={`card provider-card${available ? "" : " provider-card-soon"}`}
+                data-testid={`provider-${provider.id}`}
+              >
+                <div className="provider-copy">
+                  <h3>{provider.label}</h3>
+                  <p>{provider.description}</p>
+                </div>
+                {available && flow ? (
                   <button
                     type="button"
-                    className="secondary-button"
-                    data-testid={`provider-coming-${provider.id}`}
-                    disabled
+                    className="primary-button"
+                    onClick={() => {
+                      setError(null);
+                      if (pendingSource && pendingSource.type !== provider.id) {
+                        setPendingSource(null);
+                      }
+                      setSelectedType(provider);
+                      setStep("form");
+                    }}
                   >
-                    Coming later
+                    {flow.addActionLabel}
                   </button>
-                </div>
-              )}
-            </li>
-          ))}
+                ) : (
+                  <div className="provider-coming">
+                    <span className="badge badge-soon">
+                      {provider.availabilityNote ?? "Coming later"}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      data-testid={`provider-coming-${provider.id}`}
+                      disabled
+                    >
+                      Coming later
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
         <div className="add-source-actions">
           <button type="button" className="secondary-button" onClick={onClose}>
@@ -261,192 +354,333 @@ export default function AddSource({
     );
   }
 
-  if (step === "outlook") {
+  if (step === "form" && selectedType) {
+    const flow = sourceTypeFlow(selectedType.id);
+    if (!flow) {
+      return null;
+    }
+    const FormStep = (mode === "reimport" && flow.ReimportStep) || flow.FormStep;
     return (
-      <div className="add-source" data-testid="add-source">
-        <header className="add-source-head">
-          <p className="eyebrow">Outlook (classic desktop)</p>
-          <h2>Add Outlook source</h2>
-          <p>
-            Export Sent Items from classic Outlook first. The App reads your exported file and
-            writes <code>.eml</code> copies into the Private Zone. The original .pst file is not
-            modified.
-          </p>
-        </header>
-
-        <section className="card outlook-steps" aria-labelledby="outlook-export-steps">
-          <h3 id="outlook-export-steps">Export Sent Items to a .pst file</h3>
-          <ol>
-            <li>In Outlook classic, open File &gt; Open &amp; Export &gt; Import/Export.</li>
-            <li>Choose Export to a file, then Outlook Data File (.pst).</li>
-            <li>Select the Sent Items folder (include subfolders if you use them).</li>
-            <li>Finish the export, then enter the name and exported .pst path below.</li>
-          </ol>
-        </section>
-
-        <form className="card outlook-form" onSubmit={handlePreview} noValidate>
-          <div className="setup-field">
-            <label htmlFor="source-label">Source name</label>
-            <input
-              id="source-label"
-              className="text-input"
-              type="text"
-              value={label}
-              onChange={(event) => {
-                setLabel(event.target.value);
-                setError(null);
-              }}
-              placeholder="e.g. Work Outlook"
-              autoComplete="off"
-              disabled={busy !== null}
-            />
-          </div>
-          <div className="setup-field">
-            <label htmlFor="pst-path">Exported PST file</label>
-            <input
-              id="pst-path"
-              className="text-input"
-              type="text"
-              dir="auto"
-              value={pstPath}
-              onChange={(event) => {
-                setPstPath(event.target.value);
-                setError(null);
-              }}
-              placeholder="C:\\Users\\you\\Documents\\Outlook Files\\Sent Items.pst"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy !== null}
-            />
-            <p className="setup-hint">
-              Path input is active here; no native file dialog is used yet. The original export
-              is left untouched.
-            </p>
-          </div>
-
-          {renderError()}
-
-          <div className="add-source-actions">
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                setError(null);
-                setStep("providers");
-              }}
-              disabled={busy !== null}
-            >
-              Back
-            </button>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={busy !== null}
-              aria-busy={busy === "preview"}
-            >
-              {busy === "preview" ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  Inspecting PST…
-                </>
-              ) : (
-                "Inspect PST"
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
+      <FormStep
+        api={api}
+        sourceType={selectedType}
+        mode={mode}
+        existingSource={reimportSource}
+        label={label}
+        onLabelChange={(value) => {
+          setLabel(value);
+          setError(null);
+        }}
+        values={formValues}
+        onValueChange={(field, value) => {
+          setFormValues((current) => ({ ...current, [field]: value }));
+          setError(null);
+        }}
+        picker={picker}
+        busy={busy}
+        error={error}
+        onError={(message) => setError({ code: "form", message })}
+        onBack={() => {
+          setError(null);
+          if (reimporting) {
+            if (reimportSource) {
+              sourceTypeFlow(reimportSource.type)?.cancelPreview?.(
+                api,
+                reimportSource,
+              );
+            }
+            onClose();
+          } else {
+            setStep("catalog");
+          }
+        }}
+        onSubmit={() => void handlePreview()}
+      />
     );
   }
 
   if (step === "folders" && preview) {
+    const previewFlow = selectedType ? sourceTypeFlow(selectedType.id) : undefined;
+    const previewFiles = preview.files ?? [];
+    const isFilePreview = previewFiles.length > 0;
+    const filesMode = previewFlow?.previewKind === "files";
+    const mboxMode = previewFlow?.previewKind === "mbox";
+    const thunderbirdMode = previewFlow?.previewKind === "thunderbird";
+    const entriesMode = filesMode || mboxMode || thunderbirdMode;
+    const totalFileMessages = previewFiles.reduce(
+      (sum, file) => sum + file.totalMessages,
+      0,
+    );
     const candidateFolders = preview.folders.filter((folder) => folder.candidate);
     const otherFolders = preview.folders.filter((folder) => !folder.candidate);
     const selectedFolders = candidateFolders
-      .filter((folder) => selected[folder.folder] && folder.totalMessages > 0)
+      .filter(
+        (folder) =>
+          selected[folder.folder] &&
+          folderSelectableCount(folder, previewFlow?.previewKind) > 0,
+      )
       .map((folder) => folder.folder);
-    const canConfirm =
-      busy === null && confirmed && selectedFolders.length > 0;
+    const selectedFiles = previewFiles
+      .filter(
+        (file) =>
+          file.candidate && selected[`file:${file.file}`] && file.totalMessages > 0,
+      )
+      .map((file) => file.file);
+    const selectedCount = isFilePreview ? selectedFiles.length : selectedFolders.length;
+    const canConfirm = busy === null && confirmed && selectedCount > 0;
+    const previewHeading = isFilePreview
+      ? (previewFlow?.previewHeading ?? "Confirm EML files")
+      : entriesMode
+        ? (previewFlow?.previewHeading ?? "Confirm Sent mail files")
+        : "Confirm Sent mail folders";
 
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
           <p className="eyebrow">Sent verification</p>
-          <h2>Confirm Sent mail folders</h2>
+          <h2>{previewHeading}</h2>
           <p>
-            Review which folders hold your Sent mail and how many messages come from your
-            configured addresses. Nothing is imported until you confirm.
+            {isFilePreview
+              ? reimporting
+                ? "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                : "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is imported until you confirm."
+              : thunderbirdMode
+                ? reimporting
+                  ? "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                  : "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is imported until you confirm."
+                : mboxMode
+                  ? reimporting
+                    ? "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                    : "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is imported until you confirm."
+                  : filesMode
+                    ? reimporting
+                      ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                      : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
+                    : reimporting
+                      ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                      : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
           </p>
         </header>
 
         <section className="card preview-summary" data-testid="preview-summary">
-          <p>
-            <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount} configured
-            sending addresses · {preview.candidateFolderCount} Sent folder{" "}
-            {preview.candidateFolderCount === 1 ? "candidate" : "candidates"} ·{" "}
-            {preview.candidateMessageCount} messages match your addresses.
-          </p>
-        </section>
-
-        <section className="card preview-folders-card" aria-labelledby="sent-folders-title">
-          <h3 id="sent-folders-title">Sent folder candidates</h3>
-          {candidateFolders.length === 0 ? (
-            <p className="preview-empty">
-              No folder named like Sent Items was detected in this PST. Go back and check the
-              export, or export Sent Items again.
+          {isFilePreview ? (
+            <p>
+              <strong>
+                {previewFiles.length === 1
+                  ? previewFiles[0].file
+                  : `${previewFiles.length} EML inputs`}
+              </strong>{" "}
+              · {preview.configuredAddressCount} configured sending addresses ·{" "}
+              {totalFileMessages} .eml {totalFileMessages === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount}{" "}
+              {preview.candidateMessageCount === 1
+                ? "message matches"
+                : "messages match"}{" "}
+              your addresses.
+            </p>
+          ) : thunderbirdMode ? (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
+              {preview.candidateFolderCount} candidate mbox{" "}
+              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount} matching{" "}
+              {preview.candidateMessageCount === 1 ? "message" : "messages"}.
+            </p>
+          ) : mboxMode ? (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
+              {preview.candidateFolderCount} Sent-named{" "}
+              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount} Sent{" "}
+              {preview.candidateMessageCount === 1 ? "candidate" : "candidates"}.
+            </p>
+          ) : filesMode ? (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              {preview.sentLabelMessageCount ?? 0} with the Gmail Sent label ·{" "}
+              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
+              {preview.candidateFolderCount} candidate{" "}
+              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount} Sent{" "}
+              {preview.candidateMessageCount === 1 ? "candidate" : "candidates"}.
             </p>
           ) : (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.candidateFolderCount} Sent folder{" "}
+              {preview.candidateFolderCount === 1 ? "candidate" : "candidates"} ·{" "}
+              {preview.candidateMessageCount} messages match your addresses.
+            </p>
+          )}
+        </section>
+
+        {isFilePreview ? (
+          <section
+            className="card preview-folders-card"
+            aria-labelledby="eml-files-candidates-title"
+          >
+            <h3 id="eml-files-candidates-title">EML file candidates</h3>
             <ul className="preview-folders">
-              {candidateFolders.map((folder) => (
+              {previewFiles.map((file) => (
                 <li
-                  key={folder.folder}
+                  key={file.file}
                   className="preview-folder"
-                  data-testid={`folder-row-${folder.folder}`}
+                  data-testid={`file-row-${file.file}`}
                 >
                   <label className="folder-check">
                     <input
                       type="checkbox"
-                      checked={Boolean(selected[folder.folder])}
-                      disabled={busy !== null || folder.totalMessages === 0}
+                      checked={Boolean(selected[`file:${file.file}`])}
+                      disabled={busy !== null || file.totalMessages === 0}
                       onChange={(event) => {
                         const checked = event.target.checked;
                         setSelected((current) => ({
                           ...current,
-                          [folder.folder]: checked,
+                          [`file:${file.file}`]: checked,
                         }));
                         setError(null);
                       }}
                     />
-                    <span className="folder-name">{folder.folder}</span>
+                    <span className="folder-name">{file.file}</span>
                   </label>
-                  <span className="badge badge-sent">Sent folder candidate</span>
+                  <span className="badge badge-sent">
+                    {file.candidate ? "EML candidate" : "Not selected"}
+                  </span>
                   <span className="folder-counts">
-                    {messageCount(folder.totalMessages)} · {folder.fromMatchMessages} from
-                    your addresses
+                    {file.totalMessages} .eml{" "}
+                    {file.totalMessages === 1 ? "file" : "files"} ·{" "}
+                    {file.fromMatchMessages} from your addresses
                   </span>
                 </li>
               ))}
             </ul>
-          )}
-
-          {otherFolders.length > 0 ? (
-            <div className="preview-other" data-testid="other-folders">
-              <h4>Other folders (not imported)</h4>
-              <ul>
-                {otherFolders.map((folder) => (
-                  <li key={folder.folder} data-testid={`other-folder-${folder.folder}`}>
-                    <span className="folder-name">{folder.folder}</span>
-                    <span className="folder-counts">
-                      {messageCount(folder.totalMessages)} · {folder.fromMatchMessages} from
-                      your addresses
+          </section>
+        ) : (
+          <section className="card preview-folders-card" aria-labelledby="sent-folders-title">
+            <h3 id="sent-folders-title">
+              {filesMode
+                ? "Sent mail file candidates"
+                : thunderbirdMode
+                  ? "Sent mbox candidates"
+                  : mboxMode
+                    ? "Sent-named MBOX file candidates"
+                    : "Sent folder candidates"}
+            </h3>
+            {candidateFolders.length === 0 ? (
+              <p className="preview-empty">
+                {filesMode
+                  ? "No Sent mail candidates were detected in this Takeout export. Go back and check the export, or export the Sent label or all mail again."
+                  : thunderbirdMode
+                    ? "No Sent-named mbox files were detected for this Thunderbird profile or folder. Go back, close Thunderbird, and check the profile folder or choose a Sent mbox file."
+                    : mboxMode
+                      ? "No Sent-named .mbox files with messages from your addresses were detected. Go back and check the export, or choose Sent-named .mbox files."
+                      : "No Sent folder candidate was detected for this source. Go back and check the export or connection, or choose another Source Type."}
+              </p>
+            ) : (
+              <ul className="preview-folders">
+                {candidateFolders.map((folder) => (
+                  <li
+                    key={folder.folder}
+                    className="preview-folder"
+                    data-testid={`folder-row-${folder.folder}`}
+                  >
+                    <label className="folder-check">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selected[folder.folder])}
+                        disabled={
+                          busy !== null ||
+                          folderSelectableCount(folder, previewFlow?.previewKind) === 0
+                        }
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSelected((current) => ({
+                            ...current,
+                            [folder.folder]: checked,
+                          }));
+                          setError(null);
+                        }}
+                      />
+                      <span className="folder-name">{folder.folder}</span>
+                    </label>
+                    <span className="badge badge-sent">
+                      {filesMode
+                        ? "Sent mail candidate"
+                        : thunderbirdMode
+                          ? "Sent mbox candidate"
+                          : mboxMode
+                            ? "Sent-named .mbox candidate"
+                            : "Sent folder candidate"}
                     </span>
-                    <span className="badge badge-muted">Not a Sent folder</span>
+                    {filesMode ? (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {folder.sentLabelMessages ?? 0} Sent label ·{" "}
+                        {folder.fromMatchMessages} from your addresses ·{" "}
+                        {folder.candidateMessages ?? 0} Sent{" "}
+                        {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
+                      </span>
+                    ) : mboxMode || thunderbirdMode ? (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {folder.fromMatchMessages} from your addresses ·{" "}
+                        {folder.candidateMessages ?? 0} Sent{" "}
+                        {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
+                      </span>
+                    ) : (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {folder.fromMatchMessages} from your addresses
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
-            </div>
-          ) : null}
-        </section>
+            )}
+
+            {otherFolders.length > 0 ? (
+              <div className="preview-other" data-testid="other-folders">
+                <h4>
+                  {filesMode
+                    ? "Other mail files (not imported)"
+                    : thunderbirdMode
+                      ? "Other mail folders (not imported)"
+                      : mboxMode
+                        ? "Other .mbox files (not imported)"
+                        : "Other folders (not imported)"}
+                </h4>
+                <ul>
+                  {otherFolders.map((folder) => (
+                    <li key={folder.folder} data-testid={`other-folder-${folder.folder}`}>
+                      <span className="folder-name">{folder.folder}</span>
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {filesMode ? (
+                          <>
+                            {folder.sentLabelMessages ?? 0} Sent label ·{" "}
+                          </>
+                        ) : null}
+                        {folder.fromMatchMessages} from your addresses
+                      </span>
+                      <span className="badge badge-muted">
+                        {filesMode || mboxMode
+                          ? "No Sent candidates"
+                          : thunderbirdMode
+                            ? "Not a Sent mbox"
+                            : "Not a Sent folder"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        )}
 
         <label className="confirm-check card">
           <input
@@ -463,7 +697,7 @@ export default function AddSource({
           </span>
         </label>
 
-        {renderError()}
+        <SourceErrorAlert error={error} />
 
         <div className="add-source-actions">
           <button
@@ -471,11 +705,14 @@ export default function AddSource({
             className="secondary-button"
             onClick={() => {
               setError(null);
+              if (reimportSource) {
+                const flow = sourceTypeFlow(reimportSource.type);
+                flow?.cancelPreview?.(api, reimportSource);
+              }
               setPreview(null);
               setSelected({});
               setConfirmed(false);
-              setPendingSource(null);
-              setStep("outlook");
+              setStep("form");
             }}
             disabled={busy !== null}
           >
@@ -509,14 +746,26 @@ export default function AddSource({
     const dropEntries = Object.entries(result.result.dropReasons).filter(
       ([, count]) => count > 0,
     );
+    const originalNote =
+      (selectedType ? sourceTypeFlow(selectedType.id)?.originalNote : undefined) ??
+      "The original export was not modified.";
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
           <p className="eyebrow">Sent mail import</p>
           <h2>Import complete</h2>
           <p>
-            Sent mail was converted into <code>.eml</code> files in the Private Zone with source
-            id <code>{result.result.sourceId}</code>.
+            {reimporting ? (
+              <>
+                Import again replaced the converted <code>.eml</code> files for this source
+                under the same source id <code>{result.result.sourceId}</code>.
+              </>
+            ) : (
+              <>
+                Sent mail was converted into <code>.eml</code> files in the Private Zone with
+                source id <code>{result.result.sourceId}</code>.
+              </>
+            )}
           </p>
         </header>
 
@@ -572,7 +821,17 @@ export default function AddSource({
 
           <dl className="source-facts">
             <div>
-              <dt>Folders</dt>
+              <dt>
+                {selectedType && sourceTypeFlow(selectedType.id)?.selectionLabel
+                  ? sourceTypeFlow(selectedType.id)?.selectionLabel
+                  : selectedType &&
+                      sourceTypeFlow(selectedType.id)?.previewKind === "mbox"
+                    ? "Files"
+                    : selectedType &&
+                        sourceTypeFlow(selectedType.id)?.previewKind === "files"
+                      ? "Entries"
+                      : "Folders"}
+              </dt>
               <dd>{result.result.folders.join(", ")}</dd>
             </div>
             <div>
@@ -595,13 +854,20 @@ export default function AddSource({
             </div>
           </dl>
 
-          <p className="result-meta">The original .pst file was not modified.</p>
+          <p className="result-meta">
+            {originalNote}
+            {reimporting
+              ? " The previous converted mail was replaced only after this import succeeded."
+              : ""}
+          </p>
         </section>
 
         <div className="add-source-actions">
-          <button type="button" className="secondary-button" onClick={resetFlow}>
-            Add another source
-          </button>
+          {reimporting ? null : (
+            <button type="button" className="secondary-button" onClick={resetFlow}>
+              Add another source
+            </button>
+          )}
           <button type="button" className="primary-button" onClick={onClose}>
             Done
           </button>

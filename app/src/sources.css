@@ -91,6 +91,15 @@
   font-size: 18px;
 }
 
+.source-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .source-type {
   color: var(--muted);
   font-size: 14px;
@@ -230,6 +239,33 @@
   gap: 16px;
 }
 
+.path-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.path-input-row .text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.path-input-row .secondary-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.path-textarea {
+  min-height: 64px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  line-height: 1.45;
+}
+
+.gmail-path-actions {
+  flex-wrap: wrap;
+}
+
 .source-error {
   padding: 16px 18px;
   border: 1px solid var(--line-strong);
@@ -250,6 +286,71 @@
 
 .source-error-hint {
   color: var(--muted);
+}
+
+.field-error {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.graph-sign-in {
+  display: grid;
+  gap: 10px;
+}
+
+.graph-sign-in-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.graph-device-panel {
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+  background: var(--surface-muted);
+}
+
+.graph-device-panel h3 {
+  font-size: 16px;
+}
+
+.graph-device-codes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.graph-device-codes dt {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.graph-device-codes dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.graph-device-codes code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.graph-user-code {
+  font-size: 20px !important;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.graph-device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .preview-summary {

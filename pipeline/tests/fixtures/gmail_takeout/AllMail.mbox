@@ -1,0 +1,58 @@
+From sender@example.com Mon Jan 01 00:00:00 2024
+From: Mira <mira@example.com>
+To: friend@example.net
+Date: Mon, 01 Jan 2024 10:05:00 +0000
+Subject: Synthetic Gmail sent one
+Message-ID: <gmail-sent-1@example.com>
+X-Gmail-Labels: Sent,All Mail,Important,"Label, With Comma",مهم
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="synthetic-boundary"
+
+--synthetic-boundary
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Synthetic Gmail body one.
+مرحباً من البريد
+
+--synthetic-boundary
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><body><p>HTML sent part</p></body></html>
+
+--synthetic-boundary
+Content-Type: application/octet-stream; name="synthetic-attachment.txt"
+Content-Disposition: attachment; filename="synthetic-attachment.txt"
+Content-Transfer-Encoding: base64
+
+U3ludGhldGljIEdtYWlsIGF0dGFjaG1lbnQ=
+
+--synthetic-boundary--
+From sender@example.com Mon Jan 01 00:00:00 2024
+From: Mira <mira@example.com>
+To: friend@example.net
+Date: Mon, 01 Jan 2024 10:00:00 +0000
+Subject: Synthetic Gmail sent two
+Message-ID: <gmail-sent-2@example.com>
+X-Gmail-Labels: Sent,All Mail
+
+Synthetic Gmail body two.
+From sender@example.com Mon Jan 01 00:00:00 2024
+From: Mira <mira@example.com>
+To: friend@example.net
+Date: Mon, 01 Jan 2024 10:00:00 +0000
+Subject: Synthetic Gmail all mail inbox
+Message-ID: <gmail-all-inbox@example.com>
+X-Gmail-Labels: Inbox
+
+Synthetic Gmail body all inbox.
+From sender@example.com Mon Jan 01 00:00:00 2024
+From: Friend <friend@example.net>
+To: friend@example.net
+Date: Mon, 01 Jan 2024 10:00:00 +0000
+Subject: Synthetic Gmail all mail foreign
+Message-ID: <gmail-all-foreign@example.com>
+X-Gmail-Labels: Inbox
+
+Synthetic Gmail body all foreign.

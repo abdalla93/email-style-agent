@@ -1,0 +1,155 @@
+{
+  "phase": "11-gmail",
+  "archive": {
+    "label": "Synthetic Gmail Takeout archive",
+    "input": "gmail_split.zip",
+    "form": {
+      "eyebrow": "GMAIL / GOOGLE WORKSPACE",
+      "heading": "Add Gmail / Google Workspace source",
+      "instructionsTitle": "Export mail with Google Takeout",
+      "instructions": "Export mail with Google Takeout\nOpen Google Takeout (takeout.google.com), choose Takeout → Mail, and select the Sent label or all mail.\nCreate the export and download the archive. Split exports may contain multiple .mbox parts or per-label .mbox files.\nDownload and unzip/extract the archive, or keep the .zip or .tgz archive and choose it below. You can also choose a folder of .mbox files.",
+      "controlTag": "TEXTAREA",
+      "controlEditable": true,
+      "pickerButtons": [
+        "Choose file",
+        "Choose files",
+        "Choose folder"
+      ],
+      "pathHint": "Choose a .mbox file, .zip/.tgz archive, or folder, or type or paste paths (one per line). The original export is left untouched."
+    },
+    "inputAccepted": true,
+    "previewError": null,
+    "preview": {
+      "heading": "Confirm Sent mail files",
+      "summary": "gmail_split.zip · 2 configured sending addresses · 8 total messages · 5 with the Gmail Sent label · 6 from your addresses · 2 candidate files · 2 Sent candidates.",
+      "folderRows": [
+        {
+          "testid": "folder-row-gmail_split.zip/Takeout/Mail/AllMail.mbox",
+          "text": "gmail_split.zip/Takeout/Mail/AllMail.mbox\nSent mail candidate\n4 messages · 2 Sent label · 3 from your addresses · 2 Sent candidates",
+          "checked": true
+        },
+        {
+          "testid": "folder-row-gmail_split.zip/Takeout/Mail/Sent.mbox",
+          "text": "gmail_split.zip/Takeout/Mail/Sent.mbox\nSent mail candidate\n4 messages · 3 Sent label · 3 from your addresses · 2 Sent candidates",
+          "checked": true
+        }
+      ],
+      "otherFolders": [],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true,
+        "candidateChecks": [
+          true,
+          true
+        ]
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "2",
+      "skipped": "6",
+      "dropped": "0",
+      "skipReasons": "SKIPPED\n\nDuplicate message across export files: 2\nFrom address did not match your configured addresses: 2\nGmail Sent label missing: 2",
+      "dropReasons": null,
+      "text": "IMPORT COMPLETE\n\nSynthetic Gmail Takeout archive\nIMPORTED\n2\nSKIPPED\n6\nDROPPED\n0\n\nSKIPPED\n\nDuplicate message across export files: 2\nFrom address did not match your configured addresses: 2\nGmail Sent label missing: 2\nENTRIES\ngmail_split.zip/Takeout/Mail/AllMail.mbox, gmail_split.zip/Takeout/Mail/Sent.mbox\nCONVERTED MAIL\ndata/private/eml/src_gmail_0001\nIMPORT MANIFEST\ndata/private/eml/src_gmail_0001/import_manifest.jsonl\nSOURCE ID\nsrc_gmail_0001\n\nThe original Takeout export was not modified.",
+      "codes": [
+        "data/private/eml/src_gmail_0001",
+        "data/private/eml/src_gmail_0001/import_manifest.jsonl",
+        "src_gmail_0001"
+      ],
+      "sourceId": "src_gmail_0001",
+      "error": null
+    },
+    "sourceId": "src_gmail_0001",
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001"
+    ],
+    "sourceCardAfter": "Synthetic Gmail Takeout archive\n\nGmail / Google Workspace\n\nImported\nImport again\nSOURCE ID\nsrc_gmail_0001\nADDED\n2026-12-16T17:59:37Z\nLAST IMPORT\n2 imported · 6 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_gmail_0001\nMANIFEST\ndata/private/eml/src_gmail_0001/import_manifest.jsonl"
+  },
+  "splitFiles": {
+    "label": "Synthetic Gmail Takeout split files",
+    "input": "gmail_takeout/Sent.mbox + AllMail.mbox",
+    "form": {
+      "eyebrow": "GMAIL / GOOGLE WORKSPACE",
+      "heading": "Add Gmail / Google Workspace source",
+      "instructionsTitle": "Export mail with Google Takeout",
+      "instructions": "Export mail with Google Takeout\nOpen Google Takeout (takeout.google.com), choose Takeout → Mail, and select the Sent label or all mail.\nCreate the export and download the archive. Split exports may contain multiple .mbox parts or per-label .mbox files.\nDownload and unzip/extract the archive, or keep the .zip or .tgz archive and choose it below. You can also choose a folder of .mbox files.",
+      "controlTag": "TEXTAREA",
+      "controlEditable": true,
+      "pickerButtons": [
+        "Choose file",
+        "Choose files",
+        "Choose folder"
+      ],
+      "pathHint": "Choose a .mbox file, .zip/.tgz archive, or folder, or type or paste paths (one per line). The original export is left untouched."
+    },
+    "inputAccepted": true,
+    "previewError": null,
+    "preview": {
+      "heading": "Confirm Sent mail files",
+      "summary": "Sent.mbox (+1) · 2 configured sending addresses · 8 total messages · 5 with the Gmail Sent label · 6 from your addresses · 2 candidate files · 2 Sent candidates.",
+      "folderRows": [
+        {
+          "testid": "folder-row-Sent.mbox",
+          "text": "Sent.mbox\nSent mail candidate\n4 messages · 3 Sent label · 3 from your addresses · 2 Sent candidates",
+          "checked": true
+        },
+        {
+          "testid": "folder-row-AllMail.mbox",
+          "text": "AllMail.mbox\nSent mail candidate\n4 messages · 2 Sent label · 3 from your addresses · 2 Sent candidates",
+          "checked": true
+        }
+      ],
+      "otherFolders": [],
+      "confirmCheckedBefore": false,
+      "importDisabledBeforeConfirm": true
+    },
+    "gating": {
+      "before": {
+        "confirmChecked": false,
+        "importButtonDisabled": true,
+        "candidateChecks": [
+          true,
+          true
+        ]
+      },
+      "after": {
+        "confirmChecked": true,
+        "importButtonDisabled": false
+      }
+    },
+    "result": {
+      "imported": "2",
+      "skipped": "6",
+      "dropped": "0",
+      "skipReasons": "SKIPPED\n\nDuplicate message across export files: 2\nFrom address did not match your configured addresses: 2\nGmail Sent label missing: 2",
+      "dropReasons": null,
+      "text": "IMPORT COMPLETE\n\nSynthetic Gmail Takeout split files\nIMPORTED\n2\nSKIPPED\n6\nDROPPED\n0\n\nSKIPPED\n\nDuplicate message across export files: 2\nFrom address did not match your configured addresses: 2\nGmail Sent label missing: 2\nENTRIES\nSent.mbox, AllMail.mbox\nCONVERTED MAIL\ndata/private/eml/src_gmail_0002\nIMPORT MANIFEST\ndata/private/eml/src_gmail_0002/import_manifest.jsonl\nSOURCE ID\nsrc_gmail_0002\n\nThe original Takeout export was not modified.",
+      "codes": [
+        "data/private/eml/src_gmail_0002",
+        "data/private/eml/src_gmail_0002/import_manifest.jsonl",
+        "src_gmail_0002"
+      ],
+      "sourceId": "src_gmail_0002",
+      "error": null
+    },
+    "sourceId": "src_gmail_0002",
+    "sourceIdsAfter": [
+      "src_outlook_0001",
+      "src_outlook_new_0001",
+      "src_gmail_0001",
+      "src_gmail_0002"
+    ],
+    "sourceCardAfter": "Synthetic Gmail Takeout split files\n\nGmail / Google Workspace\n\nImported\nImport again\nSOURCE ID\nsrc_gmail_0002\nADDED\n2026-12-16T17:59:40Z\nLAST IMPORT\n2 imported · 6 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_gmail_0002\nMANIFEST\ndata/private/eml/src_gmail_0002/import_manifest.jsonl"
+  },
+  "sourceCountAfterAdds": 4
+}

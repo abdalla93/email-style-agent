@@ -1,0 +1,38 @@
+{
+  "phase": "16-reimport-failure",
+  "sourceIdsBefore": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_thunderbird_0001"
+  ],
+  "mboxCardBefore": "Synthetic MBOX files\n\nMBOX file\n\nImported\nImport again\nSOURCE ID\nsrc_mbox_0001\nADDED\n2026-12-16T17:59:48Z\nLAST IMPORT\n1 imported · 1 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nMANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl",
+  "formHeading": "Import again",
+  "error": {
+    "code": "export_not_found",
+    "title": "MBOX file not found",
+    "message": "The selected .mbox file or folder was not found. It may have been moved or renamed.",
+    "hint": "Choose a .mbox file or a folder of .mbox files, then try again.",
+    "text": "MBOX file not found\n\nThe selected .mbox file or folder was not found. It may have been moved or renamed.\n\nChoose a .mbox file or a folder of .mbox files, then try again."
+  },
+  "previewAbsentOnError": true,
+  "errorHasNoLocalPath": true,
+  "errorHasNoRawMail": true,
+  "sourceIdsAfter": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_thunderbird_0001"
+  ],
+  "mboxCardAfter": "Synthetic MBOX files\n\nMBOX file\n\nImported\nImport again\nSOURCE ID\nsrc_mbox_0001\nADDED\n2026-12-16T17:59:48Z\nLAST IMPORT\n1 imported · 1 skipped · 0 dropped\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nMANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl",
+  "sourceCountUnchanged": true,
+  "errorClearedAfterClose": true
+}

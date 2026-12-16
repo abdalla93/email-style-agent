@@ -1,3 +1,6 @@
-# Keep Rust build artifacts on H: (C: is small on this machine; worktrees may live on C:).
+# Base Cargo build root on H: (C: is small on this machine; worktrees may live there).
+# Verification/build scripts default each worktree to <target-dir>/<worktree-leaf>
+# unless CARGO_TARGET_DIR is set in the environment; a manual `cargo` call uses this
+# shared base directly, so prefer scripts/check.ps1 or set CARGO_TARGET_DIR.
 [build]
 target-dir = "H:/work/email-target/cargo"

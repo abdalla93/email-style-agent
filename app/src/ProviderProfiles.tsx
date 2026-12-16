@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
+import MaskedSecretInput from "./MaskedSecretInput";
 import {
   FREE_MODEL_TEST_PROMPT,
   clearNimApiKey,
@@ -387,11 +388,10 @@ export default function ProviderProfilesPanel({
                           <label className="key-label" htmlFor="nim-api-key-input">
                             NVIDIA NIM API key
                           </label>
-                          <input
+                          <MaskedSecretInput
                             id="nim-api-key-input"
                             data-testid="nim-api-key-input"
                             className="text-input"
-                            type="password"
                             name="nim-api-key"
                             autoComplete="off"
                             spellCheck={false}

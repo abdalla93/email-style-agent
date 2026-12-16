@@ -155,8 +155,28 @@ One mail account or export added to a Workspace. Its Adapter turns its Sent mail
 and every email records which Source it came from.
 _Avoid_: Account, provider, mailbox
 
+**Source Type**:
+The kind of a Source — its mail route and Adapter, such as Outlook classic PST, Gmail Takeout,
+MBOX file, EML files, Thunderbird, IMAP, or Microsoft Graph.
+_Avoid_: Provider, provider type, account type
+
+**File Source**:
+A Source whose Adapter converts a user-supplied local export into `.eml` files without contacting a
+mail server.
+_Avoid_: Local source, offline source, import file
+
+**Network Source**:
+A Source whose Adapter reads Sent mail read-only from a mail server using its Source Credentials
+and writes `.eml` files.
+_Avoid_: Connected account, online account, mailbox sync
+
+**Source Credentials**:
+The secret for one Network Source — an IMAP app password or a Microsoft Graph refresh token —
+stored only in Windows Credential Manager.
+_Avoid_: Token file, password vault, provider key
+
 **Adapter**:
-The per-provider converter that turns a Source's Sent mail into plain `.eml` files.
+The per-Source-Type converter that turns a Source's Sent mail into plain `.eml` files.
 _Avoid_: Importer, connector, parser
 
 **Provider**:

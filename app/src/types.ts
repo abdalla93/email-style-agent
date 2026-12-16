@@ -264,6 +264,8 @@ export interface SourceProviderOption {
   description: string;
   available: boolean;
   availabilityNote: string | null;
+  /** True for Network Sources (credentials in Windows Credential Manager). */
+  network: boolean;
 }
 
 export interface SourceImportCounts {
@@ -285,11 +287,49 @@ export interface SourceView {
   lastImportedAt: string | null;
   emlDirectory: string | null;
   manifestPath: string | null;
+  /** Network Sources only: whether Source Credentials are saved; never the secret. */
+  credentialsSaved?: boolean | null;
 }
+
+export interface SourceCredentialsStatus {
+  sourceId: string;
+  saved: boolean;
+}
+
+export type SourceCredentialsStatusOutcome =
+  | { kind: "status"; status: SourceCredentialsStatus }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type ForgetCredentialsOutcome =
+  | { kind: "forgotten"; sourceId: string; view: SourcesView }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
 
 export interface SourcesView {
   providers: SourceProviderOption[];
   sources: SourceView[];
+  problem: string | null;
+}
+
+export interface ThunderbirdProfileOption {
+  name: string;
+  profilePath: string;
+  isDefault: boolean;
+}
+
+export interface ThunderbirdDiscovery {
+  profiles: ThunderbirdProfileOption[];
   problem: string | null;
 }
 
@@ -299,25 +339,52 @@ export type AddSourceOutcome =
   | { kind: "unsupported_provider"; provider: string; message: string }
   | { kind: "failed"; message: string };
 
-export interface PstFolderInfo {
+export interface SourceFolderInfo {
   folder: string;
+  totalMessages: number;
+  fromMatchMessages: number;
+  candidate: boolean;
+  sentLabelMessages?: number;
+  candidateMessages?: number;
+}
+
+export type PstFolderInfo = SourceFolderInfo;
+
+export interface SourceFileInfo {
+  file: string;
   totalMessages: number;
   fromMatchMessages: number;
   candidate: boolean;
 }
 
-export interface PstPreview {
+export interface SourcePreview {
   pstFileName: string;
   configuredAddressCount: number;
-  folders: PstFolderInfo[];
+  folders: SourceFolderInfo[];
   candidateFolderCount: number;
   candidateMessageCount: number;
+  /** File-based candidates (EML files and later local file Sources). */
+  files?: SourceFileInfo[];
+  totalMessageCount?: number;
+  sentLabelMessageCount?: number;
+  fromMatchMessageCount?: number;
 }
+
+export type PstPreview = SourcePreview;
 
 export type SourceErrorCode =
   | "pst_not_found"
   | "invalid_pst"
   | "empty_pst"
+  | "eml_not_found"
+  | "empty_eml"
+  | "invalid_eml_archive"
+  | "export_not_found"
+  | "empty_export"
+  | "invalid_archive"
+  | "invalid_export"
+  | "no_sent_candidates"
+  | "unknown_entry"
   | "setup_missing"
   | "setup_invalid"
   | "no_configured_addresses"
@@ -333,10 +400,40 @@ export type SourceErrorCode =
   | "timeout"
   | "malformed_output"
   | "store_failed"
-  | "sources_store_corrupt";
+  | "replace_failed"
+  | "invalid_label"
+  | "sources_store_corrupt"
+  | "auth_failed"
+  | "imap_access_disabled"
+  | "missing_credentials"
+  | "invalid_settings"
+  | "network_failed"
+  | "network_timeout"
+  | "tls_failed"
+  | "no_sent_candidates"
+  | "credential_store_failed"
+  | "profile_missing"
+  | "profile_invalid"
+  | "profile_write_failed"
+  | "not_network_source"
+  | "admin_consent_required"
+  | "sign_in_expired"
+  | "sign_in_declined"
+  | "sign_in_cancelled"
+  | "invalid_client"
+  | "credential_expired"
+  | "rate_limited";
 
-export type PstPreviewOutcome =
-  | { kind: "ready"; preview: PstPreview }
+export interface GraphDeviceCodeInfo {
+  signInId: string;
+  verificationUrl: string;
+  userCode: string;
+  expiresInSeconds: number;
+  intervalSeconds: number;
+}
+
+export type GraphSignInStartOutcome =
+  | { kind: "started"; signIn: GraphDeviceCodeInfo }
   | {
       kind: "error";
       code: SourceErrorCode;
@@ -345,7 +442,32 @@ export type PstPreviewOutcome =
       hint: string;
     };
 
-export interface PstImportResult {
+export type GraphSignInPollOutcome =
+  | { kind: "pending"; signInId: string; intervalSeconds: number }
+  | { kind: "approved"; signInId: string }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type GraphSignInCancelOutcome = { kind: "cancelled"; signInId: string };
+
+export type SourcePreviewOutcome =
+  | { kind: "ready"; preview: SourcePreview }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type PstPreviewOutcome = SourcePreviewOutcome;
+
+export interface SourceImportResult {
   sourceId: string;
   imported: number;
   skipped: number;
@@ -357,8 +479,10 @@ export interface PstImportResult {
   manifestPath: string;
 }
 
-export type PstImportOutcome =
-  | { kind: "imported"; result: PstImportResult; view: SourcesView }
+export type PstImportResult = SourceImportResult;
+
+export type SourceImportOutcome =
+  | { kind: "imported"; result: SourceImportResult; view: SourcesView }
   | {
       kind: "error";
       code: SourceErrorCode;
@@ -366,6 +490,8 @@ export type PstImportOutcome =
       message: string;
       hint: string;
     };
+
+export type PstImportOutcome = SourceImportOutcome;
 
 export interface PilotLanguageCounts {
   en: number;

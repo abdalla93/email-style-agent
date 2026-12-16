@@ -1,0 +1,121 @@
+{
+  "phase": "18-errors",
+  "cases": [
+    {
+      "key": "gmail_empty_export",
+      "inputLabel": "errors/empty.mbox",
+      "error": {
+        "code": "empty_export",
+        "title": "Export has no mail",
+        "message": "No messages were found in the selected Takeout export or archive.",
+        "hint": "Choose a Takeout mail export that includes the Sent label or all mail (.mbox, .zip, or .tgz).",
+        "text": "Export has no mail\n\nNo messages were found in the selected Takeout export or archive.\n\nChoose a Takeout mail export that includes the Sent label or all mail (.mbox, .zip, or .tgz)."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    },
+    {
+      "key": "gmail_wrong_format",
+      "inputLabel": "errors/not_mbox.mbox",
+      "error": {
+        "code": "invalid_export",
+        "title": "Export could not be read",
+        "message": "The selected file is not a supported Takeout mail export or it is malformed.",
+        "hint": "Choose an extracted .mbox file, a .zip or .tgz Takeout archive, or a folder of .mbox files.",
+        "text": "Export could not be read\n\nThe selected file is not a supported Takeout mail export or it is malformed.\n\nChoose an extracted .mbox file, a .zip or .tgz Takeout archive, or a folder of .mbox files."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    },
+    {
+      "key": "gmail_invalid_archive",
+      "inputLabel": "errors/corrupt.zip",
+      "error": {
+        "code": "invalid_archive",
+        "title": "Takeout archive could not be opened",
+        "message": "The selected .zip or .tgz archive is damaged or contains unsafe paths.",
+        "hint": "Download the Takeout archive again, or extract it and choose the .mbox files or folder.",
+        "text": "Takeout archive could not be opened\n\nThe selected .zip or .tgz archive is damaged or contains unsafe paths.\n\nDownload the Takeout archive again, or extract it and choose the .mbox files or folder."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    },
+    {
+      "key": "gmail_no_sent_candidates",
+      "inputLabel": "errors/InboxOnly.mbox",
+      "error": {
+        "code": "no_sent_candidates",
+        "title": "No Sent mail candidates found",
+        "message": "No messages matched your configured sending addresses and the Gmail Sent label.",
+        "hint": "Export the Sent label (or all mail) from Google Takeout, or check your configured sending addresses and try again.",
+        "text": "No Sent mail candidates found\n\nNo messages matched your configured sending addresses and the Gmail Sent label.\n\nExport the Sent label (or all mail) from Google Takeout, or check your configured sending addresses and try again."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    },
+    {
+      "key": "eml_empty_folder",
+      "inputLabel": "errors/empty_eml_folder/",
+      "error": {
+        "code": "empty_eml",
+        "title": "No .eml files found",
+        "message": "The selected folder or .zip archive does not contain any .eml files.",
+        "hint": "Choose a folder or .zip export that contains .eml messages, then try again.",
+        "text": "No .eml files found\n\nThe selected folder or .zip archive does not contain any .eml files.\n\nChoose a folder or .zip export that contains .eml messages, then try again."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    },
+    {
+      "key": "eml_invalid_archive",
+      "inputLabel": "errors/corrupt_eml.zip",
+      "error": {
+        "code": "invalid_eml_archive",
+        "title": "EML archive could not be read",
+        "message": "The selected .zip file is not a valid archive or it is corrupt.",
+        "hint": "Choose a valid .zip archive of .eml files, or choose a folder instead.",
+        "text": "EML archive could not be read\n\nThe selected .zip file is not a valid archive or it is corrupt.\n\nChoose a valid .zip archive of .eml files, or choose a folder instead."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    },
+    {
+      "key": "mbox_wrong_format",
+      "inputLabel": "errors/not_mbox.mbox",
+      "error": {
+        "code": "invalid_export",
+        "title": "MBOX export could not be read",
+        "message": "The selected file is not a valid .mbox export or it is malformed.",
+        "hint": "Choose a standard .mbox file exported from Apple Mail, Thunderbird, or another mail tool, or a folder of .mbox files.",
+        "text": "MBOX export could not be read\n\nThe selected file is not a valid .mbox export or it is malformed.\n\nChoose a standard .mbox file exported from Apple Mail, Thunderbird, or another mail tool, or a folder of .mbox files."
+      },
+      "previewAbsent": true,
+      "hasTitleMessageHint": true,
+      "noLocalPathInError": true,
+      "noRawMailInError": true
+    }
+  ],
+  "sourceCountAtEnd": 8,
+  "sourceIdsAtEnd": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001",
+    "src_eml_0001",
+    "src_eml_0002",
+    "src_thunderbird_0001"
+  ]
+}
