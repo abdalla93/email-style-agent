@@ -2,8 +2,11 @@
 
 The deterministic part of Email Style Agent: Python scripts and their tests.
 The App ships a build-time-vendored CPython 3.13.17 embeddable runtime and
-invokes these scripts by absolute path. Users never need Python, pip, or a
-network connection at runtime.
+invokes these scripts by absolute path. Users never need Python or pip at
+runtime. Local exports stay offline; Network Sources connect read-only only
+when you add one, and model calls use the configured Provider. Tests use
+synthetic fixtures and injected fake transports only — no live network or
+accounts.
 
 ## Layout
 
@@ -15,7 +18,14 @@ pipeline/
 ├── scripts/
 │   ├── safe_print.py         # shared safe output + error wrapper (Ground Rule 3)
 │   ├── smoke.py              # FTS5 + Workspace roundtrip smoke script
-│   ├── pst_adapter.py        # Outlook classic PST Source Adapter -> .eml + manifest
+│   ├── pst_adapter.py        # Outlook classic/new PST Source Adapter -> .eml + manifest
+│   ├── eml_adapter.py        # EML files folder/.zip Source Adapter -> .eml + manifest
+│   ├── mbox_common.py        # shared stdlib mbox reader/.eml converter (Gmail, Thunderbird, MBOX)
+│   ├── gmail_takeout_adapter.py # Gmail / Google Workspace Takeout Source Adapter
+│   ├── mbox_file_adapter.py  # generic MBOX file Source Adapter
+│   ├── thunderbird_adapter.py # Thunderbird local profile/Sent mbox Source Adapter
+│   ├── imap_adapter.py       # IMAP (read-only) Network Source Adapter (injectable transport)
+│   ├── graph_adapter.py      # Microsoft Graph (read-only) Network Source Adapter
 │   ├── parse.py              # Stage 2 parse/sanitize/clean/dedupe -> parsed_raw.jsonl + identity harvest
 │   ├── injection_scan.py     # AI-directed injection flags/exclusion (counts only)
 │   ├── redact.py             # Stage 2 local redaction -> emails_redacted.jsonl + private maps/candidates
@@ -51,13 +61,25 @@ pipeline/
 │   └── vendor_wheels.py      # install requirements into vendored site-packages + manifest
 ├── tests/                    # synthetic-fixture unit tests only
 │   ├── fixtures/
-│   │   ├── synthetic_sent.pst     # 100% synthetic Outlook PST fixture
+│   │   ├── synthetic_sent.pst     # 100% synthetic Outlook PST fixture (classic + new Outlook)
 │   │   ├── pst_source/            # committed synthetic .eml sources
 │   │   ├── stage2/                # 12 synthetic Stage 2 .eml fixtures + README
+│   │   ├── eml_source/            # nested synthetic .eml folder fixture
+│   │   ├── gmail_takeout/         # synthetic Sent.mbox, AllMail.mbox, SentNoLabels.mbox
+│   │   ├── mbox_file/             # synthetic Sent.mbox, Sent-2.mbox, Inbox.mbox
 │   │   ├── generate_pst_fixture.py
 │   │   ├── generate_stage2_fixtures.py
+│   │   ├── generate_gmail_takeout_fixtures.py
+│   │   ├── generate_mbox_file_fixtures.py
 │   │   └── README.md              # provenance, contents, hashes, license notes
 │   ├── test_pst_adapter.py        # preview/import/From filter/attachment/error tests
+│   ├── test_eml_adapter.py        # EML folder/.zip preview/import/error tests
+│   ├── test_gmail_takeout_adapter.py # Gmail Takeout labels/archives/dedupe/error tests
+│   ├── test_mbox_common.py        # shared mbox reader/unescape/CSV labels/dedupe tests
+│   ├── test_mbox_file_adapter.py  # generic MBOX preview/import/error tests
+│   ├── test_thunderbird_adapter.py # Thunderbird profile/Sent mbox preview/import/error tests
+│   ├── test_imap_adapter.py       # IMAP read-only fake-transport tests
+│   ├── test_graph_adapter.py      # Microsoft Graph device-code/preview/import fake-transport tests
 │   ├── test_parse.py              # parse/sanitize/encoding/quotes/injection tests
 │   ├── test_redact.py             # redaction patterns/candidates/audit tests
 │   ├── test_stage2_pipeline.py    # end-to-end pilot report/error/no-leak tests
@@ -115,6 +137,12 @@ python pipeline/scripts/vendor_wheels.py
   caches never live in the repository or Workspace: they are downloaded only
   after explicit user approval into an external cache directory (for dev set
   `EMAIL_STYLE_AGENT_MODEL_CACHE=H:\work\email-target\model-cache`).
+- Mail Source expansion (2026-12-16): **no new wheels or notices.** The EML,
+  Gmail Takeout, MBOX, Thunderbird, IMAP, and Microsoft Graph Adapters use
+  Python standard-library modules only (`email`, `mailbox`, `imaplib`,
+  `zipfile`/`tarfile`, `urllib`, etc.); `pipeline/requirements.txt` stays at the
+  seven wheels above and `THIRD_PARTY_NOTICES.md` / `LICENSES/` are unchanged.
+  The bundled interpreter still never runs pip.
 
 Both scripts are build-time tools; the bundled interpreter never runs pip.
 `app/src-tauri/build.rs` and the Rust pipeline tests fail with a clear missing
@@ -131,7 +159,7 @@ The runner prints only safe per-test ids/statuses and a final machine-readable
 line:
 
 ```
-PIPELINE_RESULT {"failed": 0, "passed": 107, "schema": 1, "skipped": 0, "tests": [...], "total": 107}
+PIPELINE_RESULT {"failed": 0, "passed": 280, "schema": 1, "skipped": 0, "tests": [...], "total": 280}
 ```
 
 Exit code is 0 only when at least one test ran and none failed. Failure
@@ -148,11 +176,15 @@ one probe file in `<Workspace>/data/safe/`, echoes the stdin nonce, and prints
 one JSON line (status, nonce, pythonVersion, sqliteVersion, fts5,
 workspaceRoundtrip).
 
-## Outlook PST Source Adapter (ticket 06)
+## Outlook PST Source Adapter (ticket 06; shared by classic and new Outlook)
 
-`scripts/pst_adapter.py` is the Outlook classic Source Adapter (ADR 0004). It sits
+`scripts/pst_adapter.py` is the Outlook PST Source Adapter (ADR 0004). It sits
 behind the `SourceAdapter` contract in the Rust core and only converts Sent mail to
-plain `.eml` files; parsing, redaction, indexing, and metadata stay downstream.
+plain `.eml` files; parsing, redaction, indexing, and metadata stay downstream. Both
+`outlook_pst` (Outlook classic desktop) and `outlook_new_pst` (Outlook new for Windows,
+mail-only `.pst` export) use this same Adapter; the Source Type and instructions
+differ, while folder candidate preview, From filtering, conversion, and errors are
+shared.
 
 ```powershell
 # Preview folder candidates and counts (no files written)
@@ -163,6 +195,7 @@ pipeline\vendor\python\python.exe pipeline\scripts\pst_adapter.py preview `
 pipeline\vendor\python\python.exe pipeline\scripts\pst_adapter.py import `
   --workspace <Workspace> --pst <Sent-Items-export.pst> `
   --source-id src_outlook_0001 --folder "Sent Items"
+# Add --output-dir <staging-dir> when called by the shared Rust workflow
 ```
 
 - **Setup dependency:** configured sending addresses are read from
@@ -204,9 +237,231 @@ pipeline\vendor\python\python.exe pipeline\scripts\pst_adapter.py import `
   build time to write the synthetic PST, not at runtime. `libpff-python` is
   LGPL-3.0-or-later and alpha; the static-link/redistribution review remains a
   packaging (v1.1 sharing) question.
-- **Tests:** `tests/test_pst_adapter.py` (9 tests) runs against
+- **Tests:** `tests/test_pst_adapter.py` (10 tests) runs against
   `tests/fixtures/synthetic_sent.pst`; fixtures and provenance are documented
   in `tests/fixtures/README.md`.
+
+## Mail Source expansion adapters (2026-12-16)
+
+Decision refs: design review Q25–Q37, ADR 0004 (`.eml` Adapter boundary), and
+[ADR 0005](../docs/adr/0005-readonly-network-sources.md) (opt-in read-only
+Network Sources and per-Source credentials in Windows Credential Manager).
+Vocabulary follows [GLOSSARY.md](../GLOSSARY.md): **Source Type**, **File
+Source**, **Network Source**, **Source Credentials**, **Adapter** (Provider is
+the model service only). Full scope is in
+[.scratch/mail-source-expansion/spec.md](../.scratch/mail-source-expansion/spec.md)
+and [docs/design-review-2026-12-16.md](../docs/design-review-2026-12-16.md).
+
+Every Adapter only converts Sent candidates into plain `.eml` files plus
+`import_manifest.jsonl` in the Rust workflow's staging `--output-dir`; the
+workflow owns the atomic swap into `data/private/eml/<source_id>/` (and rollback
+on failure). Preview and import print one safe JSON line via
+`safe_print.run_safely` and never print mail content, secrets, or exception
+text. Configured sending addresses are always read from
+`profile/setup_state.json`; messages match case-insensitively by `From`.
+Manifest rows carry `source_id`, `eml_file`, `folder`, `status`
+(`imported`/`skipped`/`dropped`), and safe `reason` enums only. Original
+exports, archives, and Thunderbird profiles are never modified. All new
+Adapters use Python standard-library modules only; no new wheels or notices.
+
+The eight Source Types in catalog order are **Outlook (classic desktop)**
+(`outlook_pst`), **Outlook (new for Windows)** (`outlook_new_pst`), **Gmail /
+Google Workspace** (`gmail_takeout`), **MBOX file** (`mbox_file`), **EML files**
+(`eml_files`), **Thunderbird** (`thunderbird`), **IMAP (read-only)** (`imap`),
+and **Microsoft 365 / Outlook.com (read-only)** (`microsoft_graph`). The two
+Outlook types share `pst_adapter.py`; the other six use the stdlib-only scripts
+described below.
+
+### Shared stdlib mbox reader (`scripts/mbox_common.py`)
+
+Used by the Gmail Takeout, generic MBOX file, and Thunderbird Adapters. It
+splits mbox messages on RFC 4155-style `From ` separator lines, removes one
+leading mboxrd `>` from body lines matching `^>+From `, preserves raw RFC 5322
+message bytes (headers, MIME alternatives, attachments, 8-bit Arabic/Unicode
+bodies) verbatim for `.eml` output, parses `X-Gmail-Labels` as a CSV-aware list
+(quoted commas and Unicode labels preserved), provides `validate_source_id`,
+`is_sent_export_name`, Message-ID dedupe keys with a stable content fallback,
+and reports malformed/bodyless messages via safe drop reasons instead of
+crashing. `test_mbox_common.py` adds 8 synthetic tests.
+
+### EML files (`scripts/eml_adapter.py`)
+
+```powershell
+python pipeline\vendor\python\python.exe pipeline\scripts\eml_adapter.py preview `
+  --workspace <Workspace> --eml-path <folder-or-zip>
+python pipeline\vendor\python\python.exe pipeline\scripts\eml_adapter.py import `
+  --workspace <Workspace> --eml-path <folder-or-zip> --source-id src_eml_0001 `
+  --output-dir <staging-dir>
+```
+
+Accepts a folder scanned recursively for `.eml` files or a `.zip` archive.
+Non-`.eml` entries, traversal entries, and malformed entries are ignored or
+dropped safely (`message_unreadable`, `no_body`); matching messages are written
+as raw-byte-preserving `.eml` copies. Safe domain errors include `eml_not_found`,
+`empty_eml`, `invalid_eml_archive`, `setup_missing`/`setup_invalid`,
+`no_configured_addresses`, and `invalid_source_id`. `test_eml_adapter.py` adds
+12 tests against `tests/fixtures/eml_source/` (nested `Sent/` with plain,
+HTML+attachment, foreign-sender, Arabic, bodyless, and malformed `.eml` files,
+plus `NoMatch/` and non-`.eml` entries); zip fixtures are built in temp dirs.
+
+### Gmail / Google Workspace (`scripts/gmail_takeout_adapter.py`)
+
+```powershell
+python pipeline\vendor\python\python.exe pipeline\scripts\gmail_takeout_adapter.py preview `
+  --workspace <Workspace> --path <export.mbox|archive.zip|archive.tgz|folder> [--path ...]
+python pipeline\vendor\python\python.exe pipeline\scripts\gmail_takeout_adapter.py import `
+  --workspace <Workspace> --path <export-or-archive-or-folder> [--path ...] `
+  --source-id src_gmail_0001 --output-dir <staging-dir> [--entry <entry> ...]
+```
+
+Accepts extracted `.mbox` files, `.zip`/`.tgz` Takeout archives, folders, or
+multiple split/label inputs. Archives are extracted into a temporary directory
+outside the Workspace with traversal/symlink guards and always cleaned up. A
+message is a Sent candidate only when its From matches a configured address and
+`X-Gmail-Labels` includes `Sent`; only when the labels header is absent does a
+Sent-named export/path fallback apply. Split/label mboxes are deduplicated by
+`Message-ID` (stable content fallback when missing). Preview reports total,
+Sent-label, and From-match counts plus candidate entries; errors include
+`export_not_found`, `empty_export`, `invalid_archive`, `invalid_export`,
+`no_sent_candidates`, `unknown_entry`, and `no_folders_selected`.
+`test_gmail_takeout_adapter.py` adds 8 tests against
+`tests/fixtures/gmail_takeout/` (`Sent.mbox`, `AllMail.mbox`,
+`SentNoLabels.mbox`, generated by `generate_gmail_takeout_fixtures.py`), plus
+temporary split `.zip`/`.tgz` archives; originals are untouched.
+
+### Generic MBOX file (`scripts/mbox_file_adapter.py`)
+
+```powershell
+python pipeline\vendor\python\python.exe pipeline\scripts\mbox_file_adapter.py preview `
+  --workspace <Workspace> --path <mbox-or-folder> [--path ...]
+python pipeline\vendor\python\python.exe pipeline\scripts\mbox_file_adapter.py import `
+  --workspace <Workspace> --path <mbox-or-folder> [--path ...] `
+  --source-id src_mbox_0001 --output-dir <staging-dir> [--entry <entry> ...]
+```
+
+Accepts one or more `.mbox` files or a folder, previews Sent-named `.mbox`
+candidates with total and From-match counts, and imports only From-matching
+messages from confirmed files via `mbox_common.py`. Errors distinguish
+`export_not_found`, `empty_export`, `invalid_export`, `no_sent_candidates`,
+`unknown_entry`, and `no_folders_selected`. `test_mbox_file_adapter.py` adds 6
+tests against `tests/fixtures/mbox_file/` (`Sent.mbox`, `Sent-2.mbox`,
+`Inbox.mbox`, generated by `generate_mbox_file_fixtures.py`), including split
+multi-file/folder selection and explicit non-Sent selection skipping.
+
+### Thunderbird (`scripts/thunderbird_adapter.py`)
+
+```powershell
+python pipeline\vendor\python\python.exe pipeline\scripts\thunderbird_adapter.py preview `
+  --workspace <Workspace> --path <profile-or-folder-or-mbox>
+python pipeline\vendor\python\python.exe pipeline\scripts\thunderbird_adapter.py import `
+  --workspace <Workspace> --path <profile-or-folder-or-mbox> `
+  --source-id src_thunderbird_0001 --output-dir <staging-dir> [--entry <entry> ...]
+```
+
+Reads plain local Thunderbird Sent mbox files (Sent-named extensionless files
+such as `Sent`/`Sent Items`, or `.mbox` files) from a profile folder, mail
+folder, or single file. `.msf` summaries, profile databases, password stores,
+and other files are ignored; the profile is never written or decrypted.
+Malformed blocks drop safely; a non-mbox selected Sent file returns
+`invalid_export`. Default profile discovery (`profiles.ini` and `Profiles`
+folder) lives in Rust behind the injectable `ThunderbirdProfileDiscovery` seam
+(production reads current-user Thunderbird roots; tests inject synthetic temp
+roots). `test_thunderbird_adapter.py` adds 7 synthetic tests over temporary
+profile folders; no real Thunderbird profile is touched.
+
+### IMAP (read-only) Network Source (`scripts/imap_adapter.py`)
+
+```powershell
+# Request JSON on stdin carries connection fields + password + confirmed folders
+python pipeline\vendor\python\python.exe pipeline\scripts\imap_adapter.py preview `
+  --workspace <Workspace> [--fake-transport <scenario.json>] < request.json
+python pipeline\vendor\python\python.exe pipeline\scripts\imap_adapter.py import `
+  --workspace <Workspace> --source-id src_imap_0001 --output-dir <staging-dir> `
+  [--fake-transport <scenario.json>] < request.json
+```
+
+The Rust core owns the connection profile
+(`data/private/sources/<source_id>.json`: host, port, TLS mode, username) and
+stores the app password only in Windows Credential Manager target
+`email-style-agent/source/<source_id>`; the Adapter receives the password only
+on stdin for that invocation and never prints/logs/writes it. Production uses
+`ImaplibTransport` (stdlib `imaplib`, certificate verification always on for
+implicit TLS or STARTTLS). Sent folders are discovered only from the `\Sent`
+special-use flag (never by folder name alone), selected read-only with
+`EXAMINE`, and fetched with `BODY.PEEK[HEADER.FIELDS (FROM)]`/`BODY.PEEK[]`;
+it never sets flags or moves/copies/appends/deletes/expunges and logs out
+cleanly. Tests inject `ScriptedImapTransport` via the test-only
+`--fake-transport` flag and assert no socket/DNS access. Safe errors cover
+`invalid_settings`, `missing_credentials`, `auth_failed`, `imap_access_disabled`,
+`tls_failed`, `network_timeout`, `network_failed`, `no_sent_candidates`,
+`unknown_folder`, `not_sent_folder`, and `no_folders_selected`.
+`test_imap_adapter.py` adds 16 deterministic fake-transport tests (presets,
+custom STARTTLS, preview counts, read-only import, multi-folder, error mapping,
+CLI stdin/secret safety; includes production TLS-context verification checks).
+
+### Microsoft Graph (read-only) Network Source (`scripts/graph_adapter.py`)
+
+```powershell
+python pipeline\vendor\python\python.exe pipeline\scripts\graph_adapter.py device-start --workspace <Workspace> [--fake-transport <scenario.json>] < request.json
+python pipeline\vendor\python\python.exe pipeline\scripts\graph_adapter.py device-poll --workspace <Workspace> [--fake-transport <scenario.json>] < request.json
+python pipeline\vendor\python\python.exe pipeline\scripts\graph_adapter.py refresh --workspace <Workspace> [--fake-transport <scenario.json>] < request.json
+python pipeline\vendor\python\python.exe pipeline\scripts\graph_adapter.py preview --workspace <Workspace> [--fake-transport <scenario.json>] < request.json
+python pipeline\vendor\python\python.exe pipeline\scripts\graph_adapter.py import `
+  --workspace <Workspace> --source-id src_graph_0001 --output-dir <staging-dir> `
+  [--fake-transport <scenario.json>] < request.json
+```
+
+`device-start`, `device-poll`, `refresh`, `preview`, and `import` read JSON
+requests from stdin. The user supplies their own free Entra client ID GUID;
+the Adapter validates it and posts device-code/refresh requests to
+`https://login.microsoftonline.com/common/oauth2/v2.0/...` with scopes
+`offline_access Mail.Read User.Read` (never logs the device code, access
+tokens, or refresh tokens). It maps `authorization_pending`, `slow_down`,
+approval, expiry, declined, cancellation, admin-consent-required, invalid
+client, credential-expired, throttling, network, timeout, and malformed-output
+errors to safe codes. Preview pages metadata from the well-known `sentitems`
+folder; import fetches raw MIME from `/me/messages/{id}/$value` with GET-only
+requests, pagination, and throttling retry/backoff, filtering From-matching
+messages into the staging output. The Rust core keeps access tokens only in
+memory (`GraphAuthState`), stores the refresh token only in Windows Credential
+Manager target `email-style-agent/source/<source_id>`, and stores the client
+ID/account profile in the Private Zone. Production uses `UrllibGraphTransport`
+with TLS verification always on; tests inject `ScriptedGraphTransport` via the
+test-only `--fake-transport` flag and never open a socket or contact Microsoft.
+`test_graph_adapter.py` adds 25 deterministic tests covering device-code
+start/poll/refresh, admin consent and credential errors, preview paging and
+throttling, import staging/GET-only requests, CLI stdin/secret safety, and
+production transport TLS/error mapping. No live Microsoft account or IMAP
+account is exercised in tests; live sign-in/fetch remains a manual follow-up.
+
+### Credential/profile behavior and test totals
+
+Source Credentials live only in Windows Credential Manager per Network Source
+(`email-style-agent/source/<source_id>`); non-secret connection profiles live
+under `data/private/sources/<source_id>.json` in the Private Zone and never in
+`data/safe/sources.json`. The Rust workflow (`app/src-tauri/src/sources.rs`,
+`source_profiles.rs`, `credential_store.rs`) saves a new Source's credentials
+and profile after confirmation and before conversion, rolls profiles back if
+credential storage fails, supports Import again with stored/renewed
+credentials, and exposes **Forget credentials** (idempotent secret deletion
+keeping the Source record, profile, and imported `.eml` files). Preview never
+persists credentials or writes `.eml` files. Safe errors never include secrets
+or mail content; `SourceOptions` Debug redacts secret-like keys.
+
+All pipeline suites now total **280 tests** (run with
+`pipeline\vendor\python\python.exe pipeline\run_tests.py`): the mail-expansion
+suites are `test_pst_adapter.py` (10 including staging), `test_eml_adapter.py`
+(12), `test_gmail_takeout_adapter.py` (8), `test_mbox_common.py` (8),
+`test_mbox_file_adapter.py` (6), `test_thunderbird_adapter.py` (7),
+`test_imap_adapter.py` (16), and `test_graph_adapter.py` (25). The matching Rust
+workflow-seam contract suites run the real embedded interpreter, temporary
+Workspaces, injected in-memory `CredentialStore`, and fake transports:
+`outlook_new_pst_contract.rs` (5), `import_again_contract.rs` (6),
+`gmail_takeout_contract.rs` (5), `thunderbird_source_contract.rs` (6),
+`mbox_file_contract.rs` (5), `eml_files_contract.rs` (4), `imap_contract.rs`
+(9), and `graph_contract.rs` (10), alongside `outlook_pst_contract.rs` (7).
+No test downloads models, opens a network socket, contacts a live account, or
+uses real mail.
 
 ## Stage 2 parse, redaction, and pilot (ticket 07)
 

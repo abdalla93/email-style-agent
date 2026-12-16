@@ -4,12 +4,14 @@ This guide is for contributors who want to build, test, or package Email Style A
 
 Deeper references:
 
-- [PLAN.md](../PLAN.md) — scope, locked decisions, milestones, v1.1 deferrals
+- [PLAN.md](../PLAN.md) — scope, locked decisions, milestones, mail Source expansion, v1.1 deferrals
 - [GLOSSARY.md](../GLOSSARY.md) — canonical domain vocabulary (use these terms in UI copy, identifiers, and tests)
-- [docs/design-review-2026-12-14.md](design-review-2026-12-14.md) — design review Q1–Q24
-- [docs/adr/](adr/) — architecture decision records 0001–0004
+- [docs/design-review-2026-12-14.md](design-review-2026-12-14.md) — design review Q1–Q24 (v1)
+- [docs/design-review-2026-12-16.md](design-review-2026-12-16.md) — design review Q25–Q37 (Mail Source expansion)
+- [.scratch/mail-source-expansion/spec.md](../.scratch/mail-source-expansion/spec.md) — Mail Source expansion spec
+- [docs/adr/](adr/) — architecture decision records 0001–0005 (including ADR 0005 read-only Network Sources)
 - [app/README.md](../app/README.md) — App architecture, commands, and module notes
-- [pipeline/README.md](../pipeline/README.md) — Python pipeline scripts, vendoring, and tests
+- [pipeline/README.md](../pipeline/README.md) — Python pipeline scripts, adapters, vendoring, and tests
 - [docs/device-proof-v1.md](device-proof-v1.md) — real Windows device-proof results and known limitations
 - [CODING_STANDARDS.md](../CODING_STANDARDS.md) — review-time judgement calls (tests, docs/steering, tooling hygiene)
 
@@ -94,7 +96,7 @@ python pipeline/scripts/vendor_wheels.py --check
 
 - `vendor_python.py` downloads the official `python-3.13.17-embed-amd64.zip` from python.org, verifies its pinned SHA-256 (cached under `pipeline/vendor/.cache/`), extracts it to `pipeline/vendor/python/`, enables `Lib\site-packages` plus `import site` in `python313._pth`, and creates the site-packages folder. Re-run with `--force` to refresh.
 - `vendor_wheels.py` installs the active pinned packages from `pipeline/requirements.txt` into `pipeline/vendor/python/Lib/site-packages` with the build machine's `pip --target`, verifies each `# import: <module>` annotation with the bundled interpreter, and writes `.vendor-manifest.json`. `--check` verifies without installing.
-- Current pinned wheels cover PST import (`libpff-python`), parsing (`mail-parser-reply`, `beautifulsoup4`, `python-dateutil`), and hybrid retrieval (`numpy`, `fastembed`, `onnxruntime`). See [pipeline/README.md](../pipeline/README.md) for details and test commands.
+- Current pinned wheels cover PST import (`libpff-python`), parsing (`mail-parser-reply`, `beautifulsoup4`, `python-dateutil`), and hybrid retrieval (`numpy`, `fastembed`, `onnxruntime`). The 2026-12-16 mail Source expansion Adapters (EML, Gmail Takeout, MBOX, Thunderbird, IMAP, Microsoft Graph) use Python standard-library modules only, so no new wheels or notices were added. See [pipeline/README.md](../pipeline/README.md) for details and test commands.
 - The bundled interpreter never runs pip and needs no system Python. Embedding model weights are **not** vendored or bundled: after explicit user approval in the Index screen they download into an external cache (`EMAIL_STYLE_AGENT_MODEL_CACHE`, or `%LOCALAPPDATA%\com.emailstyleagent.app\model-cache` by default). A cache inside the Workspace or repository is rejected.
 
 Run the pipeline tests directly with:
@@ -216,10 +218,12 @@ v1 scope and v1.1 deferrals are tracked in [PLAN.md](../PLAN.md); the real Windo
 Manual checks still open after the v1 device proof:
 
 - Export a real classic-Outlook Sent-Items `.pst` and run Mail sources → import → Pilot → Redaction review.
+- Export a real new-Outlook (for Windows) mail-only `.pst` and import it under Outlook (new for Windows).
+- Sign in live with a user-supplied Entra client ID and preview/import Microsoft 365 or Outlook.com Sent Items through Microsoft Graph; live IMAP app-password preview/import is also a manual follow-up. Work/school Graph tenants may require administrator consent.
 - Add a real `nvapi-` key in Settings and test the NVIDIA NIM fallback live.
 - Retry model-backed Analyze / Draft / Reply when the OpenCode free-tier quota clears.
 
-v1.1 items (Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`, KPI dashboard, export, installer/signing, more mail Adapters, OpenCode install button) are listed in [PLAN.md](../PLAN.md).
+The 2026-12-16 Mail Source expansion (tickets 01–10) is implemented on `feat/mail-source-expansion`; its integrated Windows device proof (ticket 11) is pending. Remaining v1.1 items (Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`, KPI dashboard, export, installer/signing, OpenCode install button, optional paid Provider UI, Gmail OAuth, Outlook for Mac `.olm`) are listed in [PLAN.md](../PLAN.md).
 
 ## Docs map
 
@@ -230,8 +234,9 @@ v1.1 items (Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`
 | [PLAN.md](../PLAN.md) | Scope, locked decisions, milestones, v1.1 deferrals, open items |
 | [GLOSSARY.md](../GLOSSARY.md) | Canonical domain vocabulary and avoided synonyms |
 | [CODING_STANDARDS.md](../CODING_STANDARDS.md) | Review-time judgement calls for tests, docs/steering, and tooling hygiene |
-| [docs/design-review-2026-12-14.md](design-review-2026-12-14.md) | Design review Q1–Q24 decision sheet |
-| [docs/adr/](adr/) | Hard-to-reverse architecture decisions (0001–0004) |
+| [docs/design-review-2026-12-14.md](design-review-2026-12-14.md) | Design review Q1–Q24 decision sheet (v1) |
+| [docs/design-review-2026-12-16.md](design-review-2026-12-16.md) | Design review Q25–Q37 decision sheet (Mail Source expansion) |
+| [docs/adr/](adr/) | Hard-to-reverse architecture decisions (0001–0005; ADR 0005 read-only Network Sources) |
 | [docs/ORIGINAL_SPEC.md](ORIGINAL_SPEC.md) | Original functional spec (verbatim) |
 | [docs/device-proof-v1.md](device-proof-v1.md) | v1 device proof results, evidence, and known limitations |
 | [.scratch/email-style-agent-v1/spec.md](../.scratch/email-style-agent-v1/spec.md) | v1 spec record and ticket links |
