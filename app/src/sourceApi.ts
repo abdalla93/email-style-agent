@@ -14,6 +14,7 @@ import type {
  */
 export interface SourceOptions {
   pstPath?: string;
+  emlPath?: string;
   [key: string]: unknown;
 }
 

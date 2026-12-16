@@ -48,5 +48,6 @@ export interface SourceTypeFlowDefinition {
   buildOptions: (values: SourceFormValues, mode: SourceFlowMode) => SourceOptions | null;
   FormStep: ComponentType<SourceFormStepProps>;
   ReimportStep?: ComponentType<SourceFormStepProps>;
+  previewHeading?: string;
   originalNote?: string;
 }
