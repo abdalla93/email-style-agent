@@ -1,7 +1,9 @@
 # Design review — 2026-12-16 (mail Source expansion)
 
-Status: **closed — awaiting the explicit go token.** Decision sheet for the mail Source expansion
-tree; pairs with [PLAN.md](../PLAN.md), [GLOSSARY.md](../GLOSSARY.md), and [ADRs](adr/) (new:
+Status: **closed — approved and implemented (2026-12-16). Tickets 01–11 are done on
+`feat/mail-source-expansion`; the model-free Windows device proof is recorded in
+[device-proof-mail-expansion.md](device-proof-mail-expansion.md).** Decision sheet for the mail Source
+expansion tree; pairs with [PLAN.md](../PLAN.md), [GLOSSARY.md](../GLOSSARY.md), and [ADRs](adr/) (new:
 [ADR 0005](adr/0005-readonly-network-sources.md)).
 
 ## Decision sheet
@@ -50,5 +52,6 @@ tree; pairs with [PLAN.md](../PLAN.md), [GLOSSARY.md](../GLOSSARY.md), and [ADRs
 
 ## Confirmation gate
 
-Implementation starts only on an explicit standalone go-ahead: *confirmed*, *go*, or *build it*.
-A per-question answer is not a go-ahead.
+Implementation was approved via `/implement-spec` and completed through the published ticket
+slices (01–11). The original gate text is kept for provenance: implementation starts only on an
+explicit standalone go-ahead: *confirmed*, *go*, or *build it*.

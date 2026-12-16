@@ -1,6 +1,6 @@
 # Mail Source expansion: new Outlook, Gmail/Workspace, file exports, IMAP, and Microsoft Graph
 
-**Status:** ready-for-agent (2026-12-16)
+**Status:** done (2026-12-16)
 
 **Decision source:** [design review Q25–Q37](../../docs/design-review-2026-12-16.md) · [ADR 0005](../../docs/adr/0005-readonly-network-sources.md) · ADRs 0003, 0004 · GLOSSARY terms **Source**, **Source Type**, **File Source**, **Network Source**, **Source Credentials**, **Adapter**.
 
@@ -168,6 +168,7 @@ Network Sources are optional and clearly labelled as such. Their secrets live on
 
 ## Further Notes
 
-- Implementation is intended to follow the ticket set published by the `/to-tickets` pass (blockers first): picker, generalized Source workflow + Outlook (new) PST, Import again/atomic replace, Gmail Takeout, Thunderbird, MBOX, EML, IMAP, Microsoft Graph, docs/posture/check updates, and one final integration/device-proof ticket.
-- Open items flagged in the design review remain open: real new-Outlook `.pst` export validation, live IMAP/Graph sign-in/fetch, Entra admin-consent variation across tenants, Gmail OAuth, `.olm`, and `/refresh` reconciliation.
+- Published ticket slices (all done, blockers first): [01 picker](issues/01-native-file-folder-picker.md), [02 Outlook new + generalized workflow](issues/02-outlook-new-pst-source.md), [03 Import again/atomic replace](issues/03-import-again-atomic.md), [04 Gmail Takeout](issues/04-gmail-takeout-source.md), [05 Thunderbird](issues/05-thunderbird-source.md), [06 MBOX file](issues/06-mbox-file-source.md), [07 EML files](issues/07-eml-files-source.md), [08 IMAP + credentials](issues/08-imap-network-source.md), [09 Microsoft Graph](issues/09-microsoft-graph-source.md), [10 docs/privacy/contracts](issues/10-docs-privacy-release-contracts.md), [11 integration + device proof](issues/11-integration-device-proof.md).
+- Final closure (2026-12-16): all tickets 01–11 are done on integration branch `feat/mail-source-expansion` (ticket 11 merged at `a0bc0ce`). `scripts/check.ps1` and `scripts/verify-portable.ps1` are green (282 embedded pipeline tests; portable zip layout/legal/hashes/exclusions verified). The real model-free Windows WebView2 proof and its synthetic scripts/evidence are recorded in [docs/device-proof-mail-expansion.md](../../docs/device-proof-mail-expansion.md) and `docs/device-proof/mail_*.js`/`out-mail-*.json`; the proof-discovered IMAP app-password DOM serialization bug was fixed in `MaskedSecretInput` (926555a). Pre-final two-axis code review findings were fixed and merged (2643473/0747393) before ticket 11.
+- Open items flagged in the design review remain manual/deferred: real new-Outlook and real classic-Outlook `.pst` export validation, live IMAP/Graph sign-in/fetch and Entra admin-consent variation, Gmail OAuth, Outlook for Mac `.olm`, and `/refresh` reconciliation/KPIs/unlearn.
 - Domain vocabulary is authoritative: use **Source Type**, **File Source**, **Network Source**, **Source Credentials**, **Adapter**, **Private Zone**, and **Safe Zone** as defined in GLOSSARY.md; ADR 0005 records the opt-in read-only network posture and credential handling.
