@@ -1,4 +1,5 @@
 import EmlFilesForm from "./EmlFilesForm";
+import GmailTakeoutForm from "./GmailTakeoutForm";
 import OutlookPstForm from "./OutlookPstForm";
 import type {
   SourceFlowMode,
@@ -10,6 +11,7 @@ import type {
 export const OUTLOOK_CLASSIC_SOURCE_TYPE = "outlook_pst";
 export const OUTLOOK_NEW_SOURCE_TYPE = "outlook_new_pst";
 export const EML_FILES_SOURCE_TYPE = "eml_files";
+export const GMAIL_TAKEOUT_SOURCE_TYPE = "gmail_takeout";
 
 function OutlookClassicFormStep(props: SourceFormStepProps) {
   return <OutlookPstForm variant="classic" {...props} />;
@@ -27,6 +29,28 @@ function pstOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
 function emlOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
   const emlPath = (values.emlPath ?? "").trim();
   return emlPath ? { emlPath } : null;
+}
+
+export function parseGmailPaths(value: string | undefined): string[] {
+  const seen = new Set<string>();
+  const paths: string[] = [];
+  for (const line of (value ?? "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      paths.push(trimmed);
+    }
+  }
+  return paths;
+}
+
+function gmailOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
+  const gmailPaths = parseGmailPaths(values.gmailPaths);
+  return gmailPaths.length > 0 ? { gmailPaths } : null;
+}
+
+function GmailTakeoutFormStep(props: SourceFormStepProps) {
+  return <GmailTakeoutForm {...props} />;
 }
 
 const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
@@ -59,6 +83,18 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     ReimportStep: EmlFilesForm,
     previewHeading: "Confirm EML files",
     originalNote: "The original EML files or archive were not modified.",
+  },
+  [GMAIL_TAKEOUT_SOURCE_TYPE]: {
+    id: GMAIL_TAKEOUT_SOURCE_TYPE,
+    addActionLabel: "Add Gmail / Google Workspace source",
+    missingInputMessage: "Enter or choose a Takeout mail export, archive, or folder.",
+    reimportMissingInputMessage:
+      "Enter or choose a fresh Takeout mail export, archive, or folder.",
+    buildOptions: gmailOptions,
+    FormStep: GmailTakeoutFormStep,
+    previewHeading: "Confirm Sent mail files",
+    originalNote: "The original Takeout export was not modified.",
+    previewKind: "files",
   },
 };
 

@@ -87,10 +87,9 @@ export default function MailSources({
         <p className="eyebrow">Mail sources</p>
         <h1 id="sources-title">Mail sources</h1>
         <p className="sources-lede">
-          One source is one mail account or export. Outlook (classic desktop) and Outlook (new
-          for Windows) convert Sent mail into plain <code>.eml</code> files in your Private
-          Zone. Every email records which source it came from, and the original export is never
-          modified.
+          One source is one mail account or export. Available Source Types convert Sent mail
+          into plain <code>.eml</code> files in your Private Zone. Every email records which
+          source it came from, and the original export is never modified.
         </p>
       </header>
 
@@ -134,8 +133,8 @@ export default function MailSources({
               <div className="sources-empty-copy">
                 <h2>No mail sources yet</h2>
                 <p>
-                  Add your Outlook Sent Items export to convert your sent mail into{" "}
-                  <code>.eml</code> files in the Private Zone.
+                  Add a mail Source to convert your Sent mail into <code>.eml</code> files in
+                  the Private Zone.
                 </p>
               </div>
               <button

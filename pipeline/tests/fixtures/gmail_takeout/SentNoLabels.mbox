@@ -1,0 +1,16 @@
+From sender@example.com Mon Jan 01 00:00:00 2024
+From: Mira <mira@example.com>
+To: friend@example.net
+Date: Mon, 01 Jan 2024 10:00:00 +0000
+Subject: Synthetic Gmail fallback
+Message-ID: <gmail-fallback-1@example.com>
+
+Synthetic Gmail fallback body.
+From sender@example.com Mon Jan 01 00:00:00 2024
+From: Friend <friend@example.net>
+To: friend@example.net
+Date: Mon, 01 Jan 2024 10:00:00 +0000
+Subject: Synthetic Gmail fallback foreign
+Message-ID: <gmail-fallback-2@example.com>
+
+Synthetic Gmail fallback foreign body.
