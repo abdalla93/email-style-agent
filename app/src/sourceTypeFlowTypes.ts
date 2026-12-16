@@ -52,5 +52,6 @@ export interface SourceTypeFlowDefinition {
   ) => SourceOptions | null;
   FormStep: ComponentType<SourceFormStepProps>;
   ReimportStep?: ComponentType<SourceFormStepProps>;
+  previewHeading?: string;
   originalNote?: string;
 }

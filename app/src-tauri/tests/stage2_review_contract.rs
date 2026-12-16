@@ -199,6 +199,7 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
         "scripts/smoke.py",
         "scripts/pst_adapter.py",
         "scripts/imap_adapter.py",
+        "scripts/eml_adapter.py",
         "scripts/parse.py",
         "scripts/injection_scan.py",
         "scripts/redact.py",

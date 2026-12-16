@@ -54,9 +54,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "eml_files",
     label: "EML files",
-    description: "Folder or .zip of .eml files.",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "thunderbird",
@@ -84,7 +85,6 @@ const providers: SourceProviderOption[] = [
 const comingLaterIds = [
   "gmail_takeout",
   "mbox_file",
-  "eml_files",
   "thunderbird",
   "microsoft_graph",
 ];
@@ -341,7 +341,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers both Outlook types and IMAP enabled and lists the other five as coming later in catalog order", async () => {
+  it("offers both Outlook types, EML files, and IMAP enabled and lists the other four as coming later in catalog order", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -381,6 +381,11 @@ describe("Add source flow", () => {
     expect(imapCard).not.toHaveTextContent(/coming later/i);
     expect(
       screen.getByRole("button", { name: "Add IMAP source" }),
+    ).toBeEnabled();
+    const emlCard = screen.getByTestId("provider-eml_files");
+    expect(emlCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add EML files source" }),
     ).toBeEnabled();
 
     for (const id of comingLaterIds) {

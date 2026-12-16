@@ -335,12 +335,21 @@ export interface SourceFolderInfo {
 
 export type PstFolderInfo = SourceFolderInfo;
 
+export interface SourceFileInfo {
+  file: string;
+  totalMessages: number;
+  fromMatchMessages: number;
+  candidate: boolean;
+}
+
 export interface SourcePreview {
   pstFileName: string;
   configuredAddressCount: number;
   folders: SourceFolderInfo[];
   candidateFolderCount: number;
   candidateMessageCount: number;
+  /** File-based candidates (EML files and later local file Sources). */
+  files?: SourceFileInfo[];
 }
 
 export type PstPreview = SourcePreview;
@@ -349,6 +358,9 @@ export type SourceErrorCode =
   | "pst_not_found"
   | "invalid_pst"
   | "empty_pst"
+  | "eml_not_found"
+  | "empty_eml"
+  | "invalid_eml_archive"
   | "setup_missing"
   | "setup_invalid"
   | "no_configured_addresses"

@@ -50,9 +50,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "eml_files",
     label: "EML files",
-    description: "Folder or .zip of .eml files.",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "thunderbird",

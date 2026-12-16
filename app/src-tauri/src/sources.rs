@@ -13,9 +13,11 @@
 //! dispatches preview/import to the Adapter that handles the Source Type. The
 //! Outlook classic and Outlook (new for Windows) Source Types share the
 //! [`PstSourceAdapter`], which runs `scripts/pst_adapter.py` (libpff-python)
-//! through the embedded interpreter. Adding a future Adapter only needs to
-//! implement [`SourceAdapter`], register it, and produce the same `.eml` +
-//! manifest layout; downstream stages stay provider-agnostic.
+//! through the embedded interpreter. The EML files Source Type uses
+//! [`EmlSourceAdapter`], which runs the stdlib-only `scripts/eml_adapter.py`.
+//! Adding a future Adapter only needs to implement [`SourceAdapter`], register
+//! it, and produce the same `.eml` + manifest layout; downstream stages stay
+//! provider-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -52,6 +54,7 @@ pub const MAX_LABEL_CHARS: usize = 80;
 const SOURCES_SCHEMA: u32 = 1;
 const COMING_LATER_NOTE: &str = "Coming later";
 const PST_PATH_OPTION: &str = "pstPath";
+const EML_PATH_OPTION: &str = "emlPath";
 const IMPORT_MANIFEST_FILE: &str = "import_manifest.jsonl";
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -74,9 +77,9 @@ pub struct SourceTypeDescriptor {
     pub availability_note: Option<&'static str>,
 }
 
-/// The eight Source Types in the agreed display order. Classic and new
-/// Outlook are available; the remaining six stay listed as coming later until
-/// their Adapter tickets land.
+/// The eight Source Types in the agreed display order. Classic Outlook, new
+/// Outlook, EML files, and read-only IMAP are available; the remaining four
+/// stay listed as coming later until their Adapter tickets land.
 pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_PST,
@@ -114,9 +117,9 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         id: PROVIDER_EML_FILES,
         label: "EML files",
         prefix: "eml",
-        description: "Folder or .zip of .eml files.",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        description: "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+        available: true,
+        availability_note: None,
     },
     SourceTypeDescriptor {
         id: PROVIDER_THUNDERBIRD,
@@ -326,6 +329,16 @@ pub struct SourceFolderInfo {
 
 pub use SourceFolderInfo as PstFolderInfo;
 
+/// One file-based Source candidate (for example an EML folder or archive).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceFileInfo {
+    pub file: String,
+    pub total_messages: u32,
+    pub from_match_messages: u32,
+    pub candidate: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourcePreview {
@@ -334,6 +347,10 @@ pub struct SourcePreview {
     pub folders: Vec<SourceFolderInfo>,
     pub candidate_folder_count: u32,
     pub candidate_message_count: u32,
+    /// File-based candidates (EML files and later local file Sources); empty
+    /// for PST folder previews.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<SourceFileInfo>,
 }
 
 pub use SourcePreview as PstPreview;
@@ -360,6 +377,9 @@ pub enum SourceErrorCode {
     PstNotFound,
     InvalidPst,
     EmptyPst,
+    EmlNotFound,
+    EmptyEml,
+    InvalidEmlArchive,
     SetupMissing,
     SetupInvalid,
     NoConfiguredAddresses,
@@ -399,6 +419,9 @@ impl SourceErrorCode {
             "pst_not_found" => Self::PstNotFound,
             "invalid_pst" => Self::InvalidPst,
             "empty_pst" => Self::EmptyPst,
+            "eml_not_found" => Self::EmlNotFound,
+            "empty_eml" => Self::EmptyEml,
+            "invalid_eml_archive" => Self::InvalidEmlArchive,
             "setup_missing" => Self::SetupMissing,
             "setup_invalid" => Self::SetupInvalid,
             "no_configured_addresses" => Self::NoConfiguredAddresses,
@@ -451,6 +474,21 @@ impl SourceErrorCode {
                 "PST file has no mail",
                 "The PST file opened but contains no mail folders with messages.",
                 "Make sure the export includes Sent Items, then try again.",
+            ),
+            Self::EmlNotFound => (
+                "EML input not found",
+                "The selected EML folder or .zip file was not found. It may have been moved or renamed.",
+                "Choose the folder or .zip export of .eml files, then try again.",
+            ),
+            Self::EmptyEml => (
+                "No .eml files found",
+                "The selected folder or .zip archive does not contain any .eml files.",
+                "Choose a folder or .zip export that contains .eml messages, then try again.",
+            ),
+            Self::InvalidEmlArchive => (
+                "EML archive could not be read",
+                "The selected .zip file is not a valid archive or it is corrupt.",
+                "Choose a valid .zip archive of .eml files, or choose a folder instead.",
             ),
             Self::SetupMissing | Self::SetupInvalid => (
                 "Workspace setup is incomplete",
@@ -599,6 +637,38 @@ impl SourceErrorCode {
             ),
         }
     }
+
+    /// Source-Type-aware presentation: EML keeps its own wording for shared
+    /// Adapter failure codes; all other Source Types keep the classic PST text.
+    pub fn presentation_for(self, source_type: &str) -> (&'static str, &'static str, &'static str) {
+        if source_type == PROVIDER_EML_FILES {
+            match self {
+                Self::AdapterUnavailable | Self::AdapterMissing => (
+                    "EML Adapter is missing",
+                    "The bundled Python pipeline is not available.",
+                    pipeline::VENDOR_HINT,
+                ),
+                Self::AdapterFailed => (
+                    "EML import failed",
+                    "The EML Adapter could not complete. The original files were not modified.",
+                    "Check the folder or .zip file and try again, or run Diagnostics.",
+                ),
+                Self::Timeout => (
+                    "EML Adapter timed out",
+                    "The EML Adapter did not finish in time.",
+                    "Try again; for a very large folder or archive, choose a smaller export first.",
+                ),
+                Self::MalformedOutput => (
+                    "Unexpected EML Adapter output",
+                    "The EML Adapter returned output that could not be read. No mail was modified.",
+                    "Run Diagnostics to verify the bundled pipeline, then try again.",
+                ),
+                _ => self.presentation(),
+            }
+        } else {
+            self.presentation()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -687,6 +757,10 @@ impl SourceOptions {
 
     pub fn pst_path(path: impl Into<String>) -> Self {
         Self::new().with(PST_PATH_OPTION, path.into())
+    }
+
+    pub fn eml_path(path: impl Into<String>) -> Self {
+        Self::new().with(EML_PATH_OPTION, path.into())
     }
 
     pub fn get_str(&self, key: &str) -> Option<&str> {
@@ -841,6 +915,16 @@ impl SourceAdapterRegistry {
         Self::new().register(Box::new(PstSourceAdapter::new(paths)))
     }
 
+    /// All builtin Source Adapters for production workflows: PST (classic and
+    /// new Outlook), EML files, and read-only IMAP.
+    pub fn with_builtin_adapters(paths: PipelinePaths) -> Self {
+        Self::new()
+            .register(Box::new(PstSourceAdapter::new(paths.clone())))
+            .register(Box::new(EmlSourceAdapter::new(paths.clone())))
+            .register(Box::new(ImapSourceAdapter::new(paths)))
+    }
+
+    /// PST and IMAP Adapter registry used by the IMAP workflow contract tests.
     pub fn with_pst_and_imap(paths: PipelinePaths) -> Self {
         Self::new()
             .register(Box::new(PstSourceAdapter::new(paths.clone())))
@@ -1100,7 +1184,15 @@ fn outcome_error(
     code: SourceErrorCode,
     detail: Option<String>,
 ) -> (SourceErrorCode, String, String, String) {
-    let (title, message, hint) = code.presentation();
+    outcome_error_for("", code, detail)
+}
+
+fn outcome_error_for(
+    source_type: &str,
+    code: SourceErrorCode,
+    detail: Option<String>,
+) -> (SourceErrorCode, String, String, String) {
+    let (title, message, hint) = code.presentation_for(source_type);
     let message = match detail {
         Some(detail) if !detail.is_empty() => format!("{message} {detail}"),
         _ => message.to_string(),
@@ -1108,20 +1200,28 @@ fn outcome_error(
     (code, title.to_string(), message, hint.to_string())
 }
 
-fn adapter_error_parts(error: AdapterError) -> (SourceErrorCode, String, String, String) {
+fn adapter_error_parts(
+    source_type: &str,
+    error: AdapterError,
+) -> (SourceErrorCode, String, String, String) {
     match error {
-        AdapterError::Domain(code) => outcome_error(code, None),
-        AdapterError::DomainDetail(code, detail) => outcome_error(code, Some(detail)),
-        AdapterError::MissingBundle(_) => outcome_error(SourceErrorCode::AdapterMissing, None),
-        AdapterError::Timeout { seconds } => outcome_error(
+        AdapterError::Domain(code) => outcome_error_for(source_type, code, None),
+        AdapterError::DomainDetail(code, detail) => {
+            outcome_error_for(source_type, code, Some(detail))
+        }
+        AdapterError::MissingBundle(_) => {
+            outcome_error_for(source_type, SourceErrorCode::AdapterMissing, None)
+        }
+        AdapterError::Timeout { seconds } => outcome_error_for(
+            source_type,
             SourceErrorCode::Timeout,
             Some(format!("It did not finish within {seconds} seconds.")),
         ),
         AdapterError::Malformed(detail) => {
-            outcome_error(SourceErrorCode::MalformedOutput, Some(detail))
+            outcome_error_for(source_type, SourceErrorCode::MalformedOutput, Some(detail))
         }
         AdapterError::Invocation(detail) => {
-            outcome_error(SourceErrorCode::AdapterFailed, Some(detail))
+            outcome_error_for(source_type, SourceErrorCode::AdapterFailed, Some(detail))
         }
     }
 }
@@ -1160,7 +1260,7 @@ fn preview_with_adapter(
     match adapter.preview(workspace, source_type, options) {
         Ok(preview) => SourcePreviewOutcome::Ready { preview },
         Err(error) => {
-            let (code, title, message, hint) = adapter_error_parts(error);
+            let (code, title, message, hint) = adapter_error_parts(source_type, error);
             SourcePreviewOutcome::Error {
                 code,
                 title,
@@ -1471,7 +1571,7 @@ fn import_into_store(
         Ok(result) => result,
         Err(error) => {
             remove_dir_if_exists(&staging_dir);
-            let (code, title, message, hint) = adapter_error_parts(error);
+            let (code, title, message, hint) = adapter_error_parts(source_type, error);
             return SourceImportOutcome::Error {
                 code,
                 title,
@@ -1893,15 +1993,17 @@ struct RawImportResult {
 
 fn parse_last_json_line(
     stdout: &str,
-    adapter_name: &str,
+    adapter_label: &str,
 ) -> Result<serde_json::Value, AdapterError> {
     let Some(line) = stdout.lines().rev().find(|line| !line.trim().is_empty()) else {
         return Err(AdapterError::Malformed(format!(
-            "The {adapter_name} returned no output."
+            "The {adapter_label} Adapter returned no output."
         )));
     };
     serde_json::from_str(line).map_err(|_| {
-        AdapterError::Malformed(format!("The {adapter_name} returned invalid output."))
+        AdapterError::Malformed(format!(
+            "The {adapter_label} Adapter returned invalid output."
+        ))
     })
 }
 
@@ -1917,14 +2019,14 @@ fn timeout_error(timeout_code: Option<SourceErrorCode>, timeout: Duration) -> Ad
     }
 }
 
-fn run_adapter_script_named(
+fn run_adapter_script_with_stdin(
     paths: &PipelinePaths,
     script: &Path,
+    adapter_label: &str,
     args: Vec<OsString>,
     stdin_data: Option<&str>,
     workspace: &Path,
     timeout: Duration,
-    adapter_name: &str,
     timeout_code: Option<SourceErrorCode>,
 ) -> Result<serde_json::Value, AdapterError> {
     if let Err(missing) = pipeline::verify_bundle(paths) {
@@ -1950,7 +2052,7 @@ fn run_adapter_script_named(
     if output.timed_out {
         return Err(timeout_error(timeout_code, timeout));
     }
-    let parsed = parse_last_json_line(&output.stdout, adapter_name);
+    let parsed = parse_last_json_line(&output.stdout, adapter_label);
     match parsed {
         Ok(value) => {
             let status = value
@@ -1968,7 +2070,9 @@ fn run_adapter_script_named(
                 let detail = output
                     .safe_failure_line()
                     .map(|line| format!("({line})."))
-                    .unwrap_or_else(|| format!("The {adapter_name} exited with an error."));
+                    .unwrap_or_else(|| {
+                        format!("The {adapter_label} Adapter exited with an error.")
+                    });
                 return Err(AdapterError::Malformed(detail));
             }
             Ok(value)
@@ -1977,11 +2081,11 @@ fn run_adapter_script_named(
             if output.exit_code != Some(0) {
                 if let Some(line) = output.safe_failure_line() {
                     return Err(AdapterError::Malformed(format!(
-                        "The {adapter_name} stopped ({line})."
+                        "The {adapter_label} Adapter stopped ({line})."
                     )));
                 }
                 return Err(AdapterError::Malformed(format!(
-                    "The {adapter_name} stopped without returning a result."
+                    "The {adapter_label} Adapter stopped without returning a result."
                 )));
             }
             Err(error)
@@ -1991,19 +2095,20 @@ fn run_adapter_script_named(
 
 fn run_adapter_script(
     paths: &PipelinePaths,
+    script: PathBuf,
+    adapter_label: &str,
     args: Vec<OsString>,
     workspace: &Path,
     timeout: Duration,
 ) -> Result<serde_json::Value, AdapterError> {
-    let script = paths.pst_adapter_script();
-    run_adapter_script_named(
+    run_adapter_script_with_stdin(
         paths,
         &script,
+        adapter_label,
         args,
         None,
         workspace,
         timeout,
-        "PST Adapter",
         None,
     )
 }
@@ -2025,6 +2130,27 @@ fn pst_path_from_options(
     let path = PathBuf::from(trimmed);
     if !path.is_file() {
         return Err(AdapterError::Domain(SourceErrorCode::PstNotFound));
+    }
+    Ok(path)
+}
+
+fn eml_path_from_options(
+    options: &SourceOptions,
+    missing_detail: &str,
+) -> Result<PathBuf, AdapterError> {
+    let trimmed = options
+        .get_str(EML_PATH_OPTION)
+        .map(str::trim)
+        .unwrap_or("");
+    if trimmed.is_empty() {
+        return Err(AdapterError::DomainDetail(
+            SourceErrorCode::EmlNotFound,
+            missing_detail.to_string(),
+        ));
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.exists() {
+        return Err(AdapterError::Domain(SourceErrorCode::EmlNotFound));
     }
     Ok(path)
 }
@@ -2078,7 +2204,14 @@ impl SourceAdapter for PstSourceAdapter {
             OsString::from("--pst"),
             pst_path.as_os_str().to_os_string(),
         ];
-        let value = run_adapter_script(&self.paths, args, workspace, self.preview_timeout)?;
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.pst_adapter_script(),
+            "PST",
+            args,
+            workspace,
+            self.preview_timeout,
+        )?;
         let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed("The PST Adapter preview could not be parsed.".to_string())
         })?;
@@ -2091,6 +2224,7 @@ impl SourceAdapter for PstSourceAdapter {
             folders: raw.folders,
             candidate_folder_count: raw.candidate_folder_count,
             candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
         })
     }
 
@@ -2119,7 +2253,14 @@ impl SourceAdapter for PstSourceAdapter {
             args.push(OsString::from("--folder"));
             args.push(OsString::from(folder));
         }
-        let value = run_adapter_script(&self.paths, args, workspace, self.import_timeout)?;
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.pst_adapter_script(),
+            "PST",
+            args,
+            workspace,
+            self.import_timeout,
+        )?;
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The PST Adapter import result could not be parsed.".to_string(),
@@ -2238,14 +2379,14 @@ impl ImapSourceAdapter {
             AdapterError::Malformed("The IMAP Adapter request could not be prepared.".to_string())
         })?;
         let script = self.paths.imap_adapter_script();
-        run_adapter_script_named(
+        run_adapter_script_with_stdin(
             &self.paths,
             &script,
+            "IMAP",
             self.with_transport_args(args),
             Some(&request_text),
             workspace,
             timeout,
-            "IMAP Adapter",
             Some(SourceErrorCode::NetworkTimeout),
         )
     }
@@ -2281,6 +2422,7 @@ impl SourceAdapter for ImapSourceAdapter {
             folders: raw.folders,
             candidate_folder_count: raw.candidate_folder_count,
             candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
         })
     }
 
@@ -2307,6 +2449,146 @@ impl SourceAdapter for ImapSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The IMAP Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawEmlPreview {
+    status: String,
+    input_name: String,
+    configured_address_count: u32,
+    total_eml_files: u32,
+    from_match_files: u32,
+}
+
+/// Production EML files Adapter backed by the bundled stdlib Python script.
+pub struct EmlSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+}
+
+impl EmlSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+        }
+    }
+}
+
+impl SourceAdapter for EmlSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_EML_FILES]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let input_path =
+            eml_path_from_options(options, "Choose an EML folder or .zip file to inspect.")?;
+        let args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--eml-path"),
+            input_path.as_os_str().to_os_string(),
+        ];
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.eml_adapter_script(),
+            "EML",
+            args,
+            workspace,
+            self.preview_timeout,
+        )?;
+        let raw: RawEmlPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed("The EML Adapter preview could not be parsed.".to_string())
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: String::new(),
+            configured_address_count: raw.configured_address_count,
+            folders: Vec::new(),
+            candidate_folder_count: 0,
+            candidate_message_count: raw.from_match_files,
+            files: vec![SourceFileInfo {
+                file: raw.input_name,
+                total_messages: raw.total_eml_files,
+                from_match_messages: raw.from_match_files,
+                candidate: true,
+            }],
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        _selection: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let input_path =
+            eml_path_from_options(options, "Choose an EML folder or .zip file to import.")?;
+        let args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--eml-path"),
+            input_path.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.eml_adapter_script(),
+            "EML",
+            args,
+            workspace,
+            self.import_timeout,
+        )?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The EML Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {

@@ -1,0 +1,29 @@
+From: =?utf-8?b?2YXZitix2Kcg2K3Zhtin?= <mira.ar@example.org>
+To: =?utf-8?b?2LXYr9mK2YI=?= <friend@example.net>
+Date: Tue, 06 Jan 2026 08:00:00 +0000
+Message-ID: <arabic-004@example.org>
+Subject: =?utf-8?b?2LHYs9in2YTYqSDYp9iu2KrYqNin2LEg2LnYsdio2YrYqQ==?=
+X-Synthetic-Test: arabic-789
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============2573541357441809551=="
+
+--===============2573541357441809551==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+مرحبا صديق،
+
+هذه رسالة اختبار عربية اصطناعية.
+
+مع التحية،
+ميرا
+
+--===============2573541357441809551==
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="synthetic.bin"
+MIME-Version: 1.0
+
+AAECAwQFBgcICQoLDA0ODw==
+
+--===============2573541357441809551==--

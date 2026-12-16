@@ -566,7 +566,7 @@ async fn preview_source(
         Ok(path) => path,
         Err(_) => return preview_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_pst_and_imap(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
     let credentials = WindowsCredentialStore::new();
     let result = tauri::async_runtime::spawn_blocking(move || {
         sources::preview_source_with_credentials(
@@ -605,7 +605,7 @@ async fn import_source(
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_pst_and_imap(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
     let credentials = WindowsCredentialStore::new();
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -641,7 +641,7 @@ async fn reimport_source(
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_pst_and_imap(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
     let credentials = WindowsCredentialStore::new();
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
