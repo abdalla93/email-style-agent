@@ -561,7 +561,7 @@ async fn preview_source(
         Ok(path) => path,
         Err(_) => return preview_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_pst(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_builtin(pipeline_paths(&app));
     let result = tauri::async_runtime::spawn_blocking(move || {
         sources::preview_source(&workspace, &adapters, &source_type, &options)
     })
@@ -593,7 +593,7 @@ async fn import_source(
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_pst(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_builtin(pipeline_paths(&app));
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         sources::import_source(
@@ -622,7 +622,7 @@ async fn reimport_source(
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_pst(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_builtin(pipeline_paths(&app));
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
         sources::reimport_source(

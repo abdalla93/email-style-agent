@@ -304,6 +304,8 @@ export interface SourceFolderInfo {
   totalMessages: number;
   fromMatchMessages: number;
   candidate: boolean;
+  sentLabelMessages?: number;
+  candidateMessages?: number;
 }
 
 export type PstFolderInfo = SourceFolderInfo;
@@ -314,6 +316,9 @@ export interface SourcePreview {
   folders: SourceFolderInfo[];
   candidateFolderCount: number;
   candidateMessageCount: number;
+  totalMessageCount?: number;
+  sentLabelMessageCount?: number;
+  fromMatchMessageCount?: number;
 }
 
 export type PstPreview = SourcePreview;
@@ -339,7 +344,13 @@ export type SourceErrorCode =
   | "store_failed"
   | "replace_failed"
   | "invalid_label"
-  | "sources_store_corrupt";
+  | "sources_store_corrupt"
+  | "export_not_found"
+  | "empty_export"
+  | "invalid_archive"
+  | "invalid_export"
+  | "no_sent_candidates"
+  | "unknown_entry";
 
 export type SourcePreviewOutcome =
   | { kind: "ready"; preview: SourcePreview }

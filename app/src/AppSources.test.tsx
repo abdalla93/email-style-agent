@@ -39,9 +39,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "gmail_takeout",
     label: "Gmail / Google Workspace",
-    description: "Google Takeout Sent mail (.mbox).",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+    available: true,
+    availabilityNote: null,
   },
 ];
 
@@ -102,6 +103,9 @@ describe("App Mail sources navigation", () => {
     expect(
       await screen.findByRole("button", { name: "Add Outlook source" }),
     ).toBeEnabled();
-    expect(screen.getByTestId("provider-gmail_takeout")).toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+    ).toBeEnabled();
+    expect(screen.getByTestId("provider-gmail_takeout")).toHaveTextContent(/Google Takeout/i);
   });
 });

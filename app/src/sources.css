@@ -255,6 +255,17 @@
   white-space: nowrap;
 }
 
+.path-textarea {
+  min-height: 64px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  line-height: 1.45;
+}
+
+.gmail-path-actions {
+  flex-wrap: wrap;
+}
+
 .source-error {
   padding: 16px 18px;
   border: 1px solid var(--line-strong);

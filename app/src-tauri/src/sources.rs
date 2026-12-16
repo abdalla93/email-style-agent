@@ -13,8 +13,10 @@
 //! dispatches preview/import to the Adapter that handles the Source Type. The
 //! Outlook classic and Outlook (new for Windows) Source Types share the
 //! [`PstSourceAdapter`], which runs `scripts/pst_adapter.py` (libpff-python)
-//! through the embedded interpreter. Adding a future Adapter only needs to
-//! implement [`SourceAdapter`], register it, and produce the same `.eml` +
+//! through the embedded interpreter. Gmail / Google Workspace runs the
+//! stdlib-only [`GmailTakeoutSourceAdapter`] (`scripts/gmail_takeout_adapter.py`)
+//! for Takeout `.mbox`/`.zip`/`.tgz` exports. Adding a future Adapter only needs
+//! to implement [`SourceAdapter`], register it, and produce the same `.eml` +
 //! manifest layout; downstream stages stay provider-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,7 +48,13 @@ pub const MAX_LABEL_CHARS: usize = 80;
 const SOURCES_SCHEMA: u32 = 1;
 const COMING_LATER_NOTE: &str = "Coming later";
 const PST_PATH_OPTION: &str = "pstPath";
+const GMAIL_PATHS_OPTION: &str = "gmailPaths";
+const GMAIL_PATH_OPTION: &str = "gmailPath";
 const IMPORT_MANIFEST_FILE: &str = "import_manifest.jsonl";
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn unique_suffix() -> String {
@@ -68,9 +76,9 @@ pub struct SourceTypeDescriptor {
     pub availability_note: Option<&'static str>,
 }
 
-/// The eight Source Types in the agreed display order. Classic and new
-/// Outlook are available; the remaining six stay listed as coming later until
-/// their Adapter tickets land.
+/// The eight Source Types in the agreed display order. Classic Outlook, new
+/// Outlook, and Gmail / Google Workspace are available; the remaining five
+/// stay listed as coming later until their Adapter tickets land.
 pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_PST,
@@ -92,9 +100,9 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         id: PROVIDER_GMAIL_TAKEOUT,
         label: "Gmail / Google Workspace",
         prefix: "gmail",
-        description: "Google Takeout Sent mail (.mbox).",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        description: "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+        available: true,
+        availability_note: None,
     },
     SourceTypeDescriptor {
         id: PROVIDER_MBOX_FILE,
@@ -312,6 +320,10 @@ pub struct SourceFolderInfo {
     pub total_messages: u32,
     pub from_match_messages: u32,
     pub candidate: bool,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub sent_label_messages: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub candidate_messages: u32,
 }
 
 pub use SourceFolderInfo as PstFolderInfo;
@@ -324,6 +336,12 @@ pub struct SourcePreview {
     pub folders: Vec<SourceFolderInfo>,
     pub candidate_folder_count: u32,
     pub candidate_message_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub total_message_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub sent_label_message_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub from_match_message_count: u32,
 }
 
 pub use SourcePreview as PstPreview;
@@ -368,6 +386,12 @@ pub enum SourceErrorCode {
     ReplaceFailed,
     InvalidLabel,
     SourcesStoreCorrupt,
+    ExportNotFound,
+    EmptyExport,
+    InvalidArchive,
+    InvalidExport,
+    NoSentCandidates,
+    UnknownEntry,
 }
 
 impl SourceErrorCode {
@@ -394,6 +418,12 @@ impl SourceErrorCode {
             "replace_failed" => Self::ReplaceFailed,
             "invalid_label" => Self::InvalidLabel,
             "sources_store_corrupt" => Self::SourcesStoreCorrupt,
+            "export_not_found" => Self::ExportNotFound,
+            "empty_export" => Self::EmptyExport,
+            "invalid_archive" => Self::InvalidArchive,
+            "invalid_export" => Self::InvalidExport,
+            "no_sent_candidates" => Self::NoSentCandidates,
+            "unknown_entry" => Self::UnknownEntry,
             _ => Self::AdapterFailed,
         }
     }
@@ -496,6 +526,36 @@ impl SourceErrorCode {
                 "The Workspace source list (data/safe/sources.json) is unreadable or has an unsupported schema.",
                 "Restore data/safe/sources.json from backup or choose another Workspace.",
             ),
+            Self::ExportNotFound => (
+                "Export not found",
+                "The selected Takeout export, archive, or folder was not found. It may have been moved or renamed.",
+                "Download or extract the Google Takeout export again, then choose the .mbox, .zip, .tgz, or folder.",
+            ),
+            Self::EmptyExport => (
+                "Export has no mail",
+                "No messages were found in the selected Takeout export or archive.",
+                "Choose a Takeout mail export that includes the Sent label or all mail (.mbox, .zip, or .tgz).",
+            ),
+            Self::InvalidArchive => (
+                "Takeout archive could not be opened",
+                "The selected .zip or .tgz archive is damaged or contains unsafe paths.",
+                "Download the Takeout archive again, or extract it and choose the .mbox files or folder.",
+            ),
+            Self::InvalidExport => (
+                "Export could not be read",
+                "The selected file is not a supported Takeout mail export or it is malformed.",
+                "Choose an extracted .mbox file, a .zip or .tgz Takeout archive, or a folder of .mbox files.",
+            ),
+            Self::NoSentCandidates => (
+                "No Sent mail candidates found",
+                "No messages matched your configured sending addresses and the Gmail Sent label.",
+                "Export the Sent label (or all mail) from Google Takeout, or check your configured sending addresses and try again.",
+            ),
+            Self::UnknownEntry => (
+                "Export entry not found",
+                "One of the selected export entries is not present in this Takeout export.",
+                "Inspect the export again and choose from the listed entries.",
+            ),
         }
     }
 }
@@ -561,6 +621,18 @@ impl SourceOptions {
 
     pub fn pst_path(path: impl Into<String>) -> Self {
         Self::new().with(PST_PATH_OPTION, path.into())
+    }
+
+    pub fn gmail_paths<I, S>(paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let values = paths
+            .into_iter()
+            .map(|path| serde_json::Value::String(path.into()))
+            .collect();
+        Self::new().with(GMAIL_PATHS_OPTION, serde_json::Value::Array(values))
     }
 
     pub fn get_str(&self, key: &str) -> Option<&str> {
@@ -634,6 +706,12 @@ impl SourceAdapterRegistry {
 
     pub fn with_pst(paths: PipelinePaths) -> Self {
         Self::new().register(Box::new(PstSourceAdapter::new(paths)))
+    }
+
+    pub fn with_builtin(paths: PipelinePaths) -> Self {
+        Self::new()
+            .register(Box::new(PstSourceAdapter::new(paths.clone())))
+            .register(Box::new(GmailTakeoutSourceAdapter::new(paths)))
     }
 
     pub fn adapter_for(&self, source_type: &str) -> Option<&dyn SourceAdapter> {
@@ -1212,6 +1290,12 @@ struct RawPreview {
     candidate_folder_count: u32,
     #[serde(default)]
     candidate_message_count: u32,
+    #[serde(default)]
+    total_message_count: u32,
+    #[serde(default)]
+    sent_label_message_count: u32,
+    #[serde(default)]
+    from_match_message_count: u32,
 }
 
 #[derive(Deserialize)]
@@ -1231,19 +1315,24 @@ struct RawImportResult {
     manifest_path: String,
 }
 
-fn parse_last_json_line(stdout: &str) -> Result<serde_json::Value, AdapterError> {
+fn parse_last_json_line(
+    stdout: &str,
+    adapter_label: &str,
+) -> Result<serde_json::Value, AdapterError> {
     let Some(line) = stdout.lines().rev().find(|line| !line.trim().is_empty()) else {
-        return Err(AdapterError::Malformed(
-            "The PST Adapter returned no output.".to_string(),
-        ));
+        return Err(AdapterError::Malformed(format!(
+            "The {adapter_label} returned no output."
+        )));
     };
     serde_json::from_str(line).map_err(|_| {
-        AdapterError::Malformed("The PST Adapter returned invalid output.".to_string())
+        AdapterError::Malformed(format!("The {adapter_label} returned invalid output."))
     })
 }
 
-fn run_adapter_script(
+fn run_named_adapter_script(
     paths: &PipelinePaths,
+    script: &Path,
+    adapter_label: &str,
     args: Vec<OsString>,
     workspace: &Path,
     timeout: Duration,
@@ -1251,20 +1340,20 @@ fn run_adapter_script(
     if let Err(missing) = pipeline::verify_bundle(paths) {
         return Err(AdapterError::MissingBundle(missing.message));
     }
-    let script = paths.pst_adapter_script();
-    let output = pipeline::run_pipeline_script(paths, &script, &args, workspace, timeout).map_err(
-        |err| match err {
-            RunError::Invocation(message) => AdapterError::Invocation(message),
-            RunError::Timeout { seconds } => AdapterError::Timeout { seconds },
-            RunError::Malformed(message) => AdapterError::Malformed(message),
-        },
-    )?;
+    let output =
+        pipeline::run_pipeline_script(paths, script, &args, workspace, timeout).map_err(|err| {
+            match err {
+                RunError::Invocation(message) => AdapterError::Invocation(message),
+                RunError::Timeout { seconds } => AdapterError::Timeout { seconds },
+                RunError::Malformed(message) => AdapterError::Malformed(message),
+            }
+        })?;
     if output.timed_out {
         return Err(AdapterError::Timeout {
             seconds: timeout.as_secs(),
         });
     }
-    let parsed = parse_last_json_line(&output.stdout);
+    let parsed = parse_last_json_line(&output.stdout, adapter_label);
     match parsed {
         Ok(value) => {
             let status = value
@@ -1282,7 +1371,7 @@ fn run_adapter_script(
                 let detail = output
                     .safe_failure_line()
                     .map(|line| format!("({line})."))
-                    .unwrap_or_else(|| "The PST Adapter exited with an error.".to_string());
+                    .unwrap_or_else(|| format!("The {adapter_label} exited with an error."));
                 return Err(AdapterError::Malformed(detail));
             }
             Ok(value)
@@ -1291,16 +1380,26 @@ fn run_adapter_script(
             if output.exit_code != Some(0) {
                 if let Some(line) = output.safe_failure_line() {
                     return Err(AdapterError::Malformed(format!(
-                        "The PST Adapter stopped ({line})."
+                        "The {adapter_label} stopped ({line})."
                     )));
                 }
-                return Err(AdapterError::Malformed(
-                    "The PST Adapter stopped without returning a result.".to_string(),
-                ));
+                return Err(AdapterError::Malformed(format!(
+                    "The {adapter_label} stopped without returning a result."
+                )));
             }
             Err(error)
         }
     }
+}
+
+fn run_adapter_script(
+    paths: &PipelinePaths,
+    args: Vec<OsString>,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<serde_json::Value, AdapterError> {
+    let script = paths.pst_adapter_script();
+    run_named_adapter_script(paths, &script, "PST Adapter", args, workspace, timeout)
 }
 
 fn pst_path_from_options(
@@ -1386,6 +1485,9 @@ impl SourceAdapter for PstSourceAdapter {
             folders: raw.folders,
             candidate_folder_count: raw.candidate_folder_count,
             candidate_message_count: raw.candidate_message_count,
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: raw.sent_label_message_count,
+            from_match_message_count: raw.from_match_message_count,
         })
     }
 
@@ -1418,6 +1520,202 @@ impl SourceAdapter for PstSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The PST Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+fn gmail_paths_from_options(
+    options: &SourceOptions,
+    missing_detail: &str,
+) -> Result<Vec<PathBuf>, AdapterError> {
+    let mut raw_paths: Vec<String> = Vec::new();
+    if let Some(value) = options.0.get(GMAIL_PATHS_OPTION) {
+        match value {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    if let Some(text) = item.as_str() {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() && !raw_paths.iter().any(|item| item == trimmed) {
+                            raw_paths.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+            serde_json::Value::String(text) => {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    raw_paths.push(trimmed.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    if raw_paths.is_empty()
+        && let Some(text) = options.get_str(GMAIL_PATH_OPTION)
+    {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            raw_paths.push(trimmed.to_string());
+        }
+    }
+    if raw_paths.is_empty() {
+        return Err(AdapterError::DomainDetail(
+            SourceErrorCode::ExportNotFound,
+            missing_detail.to_string(),
+        ));
+    }
+    let mut paths = Vec::with_capacity(raw_paths.len());
+    for raw in raw_paths {
+        let path = PathBuf::from(raw);
+        if !path.exists() {
+            return Err(AdapterError::Domain(SourceErrorCode::ExportNotFound));
+        }
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
+/// Production Gmail / Google Workspace Takeout Adapter backed by the bundled
+/// stdlib-only Python pipeline (`scripts/gmail_takeout_adapter.py`).
+pub struct GmailTakeoutSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+}
+
+impl GmailTakeoutSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+        }
+    }
+}
+
+impl SourceAdapter for GmailTakeoutSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_GMAIL_TAKEOUT]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let export_paths = gmail_paths_from_options(
+            options,
+            "Choose a Takeout export, archive, or folder to inspect.",
+        )?;
+        let mut args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        for path in &export_paths {
+            args.push(OsString::from("--path"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        let script = self.paths.gmail_takeout_adapter_script();
+        let value = run_named_adapter_script(
+            &self.paths,
+            &script,
+            "Gmail Adapter",
+            args,
+            workspace,
+            self.preview_timeout,
+        )?;
+        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed("The Gmail Adapter preview could not be parsed.".to_string())
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: raw.pst_file_name,
+            configured_address_count: raw.configured_address_count,
+            folders: raw.folders,
+            candidate_folder_count: raw.candidate_folder_count,
+            candidate_message_count: raw.candidate_message_count,
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: raw.sent_label_message_count,
+            from_match_message_count: raw.from_match_message_count,
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        entries: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let export_paths = gmail_paths_from_options(
+            options,
+            "Choose a Takeout export, archive, or folder to import.",
+        )?;
+        let mut args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        for path in &export_paths {
+            args.push(OsString::from("--path"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        for entry in entries {
+            if entry.trim().is_empty() {
+                continue;
+            }
+            args.push(OsString::from("--entry"));
+            args.push(OsString::from(entry));
+        }
+        let script = self.paths.gmail_takeout_adapter_script();
+        let value = run_named_adapter_script(
+            &self.paths,
+            &script,
+            "Gmail Adapter",
+            args,
+            workspace,
+            self.import_timeout,
+        )?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The Gmail Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {

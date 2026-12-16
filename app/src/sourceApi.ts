@@ -14,6 +14,8 @@ import type {
  */
 export interface SourceOptions {
   pstPath?: string;
+  gmailPaths?: string[];
+  gmailPath?: string;
   [key: string]: unknown;
 }
 

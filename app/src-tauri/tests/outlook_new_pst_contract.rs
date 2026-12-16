@@ -231,8 +231,22 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
         );
     }
 
+    let gmail = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_GMAIL_TAKEOUT)
+        .unwrap();
+    assert!(gmail.available);
+    assert!(gmail.availability_note.is_none());
+    let gmail_description = gmail.description.to_lowercase();
+    for needle in [
+        "takeout", "mail", "sent", "all mail", ".mbox", ".zip", ".tgz",
+    ] {
+        assert!(
+            gmail_description.contains(needle),
+            "Gmail description should mention {needle}: {gmail_description}"
+        );
+    }
     for coming in [
-        PROVIDER_GMAIL_TAKEOUT,
         PROVIDER_MBOX_FILE,
         PROVIDER_EML_FILES,
         PROVIDER_THUNDERBIRD,

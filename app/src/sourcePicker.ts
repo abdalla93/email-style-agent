@@ -8,6 +8,7 @@ export interface PickerFileFilter {
 export interface PickFileOptions {
   title?: string;
   filters?: PickerFileFilter[];
+  multiple?: boolean;
 }
 
 export interface PickFolderOptions {
@@ -21,6 +22,7 @@ export interface PickFolderOptions {
  */
 export interface SourcePicker {
   pickFile(options?: PickFileOptions): Promise<string | null>;
+  pickFiles?(options?: PickFileOptions): Promise<string[]>;
   pickFolder(options?: PickFolderOptions): Promise<string | null>;
 }
 
@@ -36,6 +38,16 @@ function singlePath(selection: string | string[] | null): string | null {
   return null;
 }
 
+function manyPaths(selection: string | string[] | null): string[] {
+  if (typeof selection === "string") {
+    return selection ? [selection] : [];
+  }
+  if (Array.isArray(selection)) {
+    return selection.filter((value): value is string => typeof value === "string" && value !== "");
+  }
+  return [];
+}
+
 /** Thin production wrapper over the Tauri dialog plugin's file-open command. */
 export const tauriSourcePicker: SourcePicker = {
   async pickFile(options = {}) {
@@ -46,6 +58,15 @@ export const tauriSourcePicker: SourcePicker = {
       filters: options.filters,
     });
     return singlePath(selection);
+  },
+  async pickFiles(options = {}) {
+    const selection = await open({
+      multiple: true,
+      directory: false,
+      title: options.title,
+      filters: options.filters,
+    });
+    return manyPaths(selection);
   },
   async pickFolder(options = {}) {
     const selection = await open({

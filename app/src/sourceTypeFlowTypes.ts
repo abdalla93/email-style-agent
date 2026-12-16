@@ -49,4 +49,6 @@ export interface SourceTypeFlowDefinition {
   FormStep: ComponentType<SourceFormStepProps>;
   ReimportStep?: ComponentType<SourceFormStepProps>;
   originalNote?: string;
+  /** Preview candidate presentation: folder candidates (PST) or file/entry candidates (Gmail). */
+  previewKind?: "folders" | "files";
 }
