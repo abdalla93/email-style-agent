@@ -2,18 +2,28 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type {
   AddSourceOutcome,
+  ForgetCredentialsOutcome,
+  SourceCredentialsStatusOutcome,
   SourceImportOutcome,
   SourcePreviewOutcome,
   SourcesView,
 } from "./types";
 
 /**
- * Adapter-specific Source options sent over the Tauri boundary. Later Source
- * Types extend this object (for example archive paths, folder lists, or
- * connection settings) without changing the shared workflow methods.
+ * Adapter-specific Source options sent over the Tauri boundary. Source
+ * Types extend this object (PST path, archive paths, IMAP connection fields,
+ * etc.) without changing the shared workflow methods. Secrets in options
+ * travel only over the in-memory Tauri boundary and are never logged.
  */
 export interface SourceOptions {
   pstPath?: string;
+  preset?: string;
+  host?: string;
+  port?: number;
+  security?: "tls" | "starttls";
+  username?: string;
+  password?: string;
+  sourceId?: string;
   [key: string]: unknown;
 }
 
@@ -44,6 +54,12 @@ export interface SourceApi {
     options: SourceOptions,
     selection: string[],
   ): Promise<SourceImportOutcome>;
+  /** Safe saved-credentials boolean for one Network Source (never the secret). */
+  getSourceCredentialsStatus(
+    sourceId: string,
+  ): Promise<SourceCredentialsStatusOutcome>;
+  /** Idempotently delete one Network Source's stored secret. */
+  forgetSourceCredentials(sourceId: string): Promise<ForgetCredentialsOutcome>;
 }
 
 export const tauriSourceApi: SourceApi = {
@@ -61,4 +77,10 @@ export const tauriSourceApi: SourceApi = {
       options,
       selection,
     }),
+  getSourceCredentialsStatus: (sourceId) =>
+    invoke<SourceCredentialsStatusOutcome>("get_source_credentials_status", {
+      sourceId,
+    }),
+  forgetSourceCredentials: (sourceId) =>
+    invoke<ForgetCredentialsOutcome>("forget_source_credentials", { sourceId }),
 };

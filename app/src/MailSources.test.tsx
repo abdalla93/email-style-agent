@@ -69,8 +69,8 @@ const providers: SourceProviderOption[] = [
     id: "imap",
     label: "IMAP (read-only)",
     description: "Read-only IMAP Sent folder with an app password.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "microsoft_graph",
@@ -86,7 +86,6 @@ const comingLaterIds = [
   "mbox_file",
   "eml_files",
   "thunderbird",
-  "imap",
   "microsoft_graph",
 ];
 
@@ -171,6 +170,8 @@ function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
     previewSource: vi.fn(),
     importSource: vi.fn(),
     reimportSource: vi.fn(),
+    getSourceCredentialsStatus: vi.fn(),
+    forgetSourceCredentials: vi.fn(),
     ...overrides,
   };
 }
@@ -340,7 +341,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers both Outlook types enabled first and lists the other six as coming later in catalog order", async () => {
+  it("offers both Outlook types and IMAP enabled and lists the other five as coming later in catalog order", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -373,6 +374,13 @@ describe("Add source flow", () => {
     expect(newCard).toHaveTextContent(/calendar and contacts are not included/i);
     expect(
       screen.getByRole("button", { name: "Add Outlook (new for Windows) source" }),
+    ).toBeEnabled();
+
+    const imapCard = screen.getByTestId("provider-imap");
+    expect(imapCard).toHaveTextContent("IMAP (read-only)");
+    expect(imapCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add IMAP source" }),
     ).toBeEnabled();
 
     for (const id of comingLaterIds) {

@@ -45,7 +45,11 @@ export interface SourceTypeFlowDefinition {
   addActionLabel: string;
   missingInputMessage: string;
   reimportMissingInputMessage?: string;
-  buildOptions: (values: SourceFormValues, mode: SourceFlowMode) => SourceOptions | null;
+  buildOptions: (
+    values: SourceFormValues,
+    mode: SourceFlowMode,
+    existingSource?: SourceView | null,
+  ) => SourceOptions | null;
   FormStep: ComponentType<SourceFormStepProps>;
   ReimportStep?: ComponentType<SourceFormStepProps>;
   originalNote?: string;

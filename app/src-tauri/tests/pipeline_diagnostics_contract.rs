@@ -132,6 +132,7 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
     for script in [
         "smoke.py",
         "pst_adapter.py",
+        "imap_adapter.py",
         "parse.py",
         "injection_scan.py",
         "redact.py",

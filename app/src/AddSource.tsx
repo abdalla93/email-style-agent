@@ -112,7 +112,7 @@ export default function AddSource({
       setError({ code: "form", message: "Enter a name for this source." });
       return;
     }
-    const options = flow.buildOptions(formValues, mode);
+    const options = flow.buildOptions(formValues, mode, reimportSource);
     if (!options) {
       setError({
         code: "form",
@@ -168,7 +168,7 @@ export default function AddSource({
       setError({ code: "form", message: "Enter a name for this source." });
       return;
     }
-    const options = flow.buildOptions(formValues, mode);
+    const options = flow.buildOptions(formValues, mode, reimportSource);
     if (!options) {
       setError({
         code: "form",
@@ -246,8 +246,10 @@ export default function AddSource({
         <header className="add-source-head">
           <h2>Add a source</h2>
           <p>
-            Choose where your sent mail comes from. Outlook (classic desktop) and Outlook (new
-            for Windows) are available now; other Source Types are coming later.
+            Choose where your sent mail comes from. Each Source Type shows its
+            own setup steps, Sent-candidate preview, and confirmation before
+            anything is imported. Local exports stay offline; a Network Source
+            connects read-only only when you add one.
           </p>
         </header>
         <ul className="provider-list">
@@ -375,8 +377,8 @@ export default function AddSource({
           <h3 id="sent-folders-title">Sent folder candidates</h3>
           {candidateFolders.length === 0 ? (
             <p className="preview-empty">
-              No folder named like Sent Items was detected in this PST. Go back and check the
-              export, or export Sent Items again.
+              No Sent folder candidate was detected for this source. Go back
+              and check the export or connection, or choose another Source Type.
             </p>
           ) : (
             <ul className="preview-folders">

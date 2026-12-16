@@ -307,7 +307,6 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
         PROVIDER_MBOX_FILE,
         PROVIDER_EML_FILES,
         PROVIDER_THUNDERBIRD,
-        PROVIDER_IMAP,
         PROVIDER_MICROSOFT_GRAPH,
     ] {
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
@@ -323,6 +322,12 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
             .to_lowercase();
         assert!(note.contains("coming later"), "note for {coming}: {note}");
     }
+    let imap = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_IMAP)
+        .unwrap();
+    assert!(imap.available);
+    assert!(imap.availability_note.is_none());
 }
 
 #[test]
