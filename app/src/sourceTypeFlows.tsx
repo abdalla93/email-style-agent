@@ -197,6 +197,9 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     buildOptions: buildGraphOptions,
     FormStep: GraphAddFormStep,
     ReimportStep: GraphReimportFormStep,
+    cancelPreview: (api, source) => {
+      void api.cancelGraphPreview?.(source.sourceId).catch(() => undefined);
+    },
     originalNote:
       "Microsoft Graph was read with GET requests only; no messages, folders, or flags were changed.",
   },

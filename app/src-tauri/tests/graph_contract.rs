@@ -10,11 +10,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use email_style_agent_lib::credential_store::{
     CredentialError, CredentialStore, InMemoryCredentialStore, source_credential_target,
 };
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
+use email_style_agent_lib::source_profiles::{GraphConnectionProfile, save_graph_profile};
 use email_style_agent_lib::sources::{
     AddSourceOutcome, ForgetCredentialsOutcome, GraphDeviceCodeInfo, GraphSignInCancelOutcome,
     GraphSignInPollOutcome, GraphSignInStartOutcome, GraphSourceAdapter, PROVIDER_MICROSOFT_GRAPH,
@@ -539,12 +541,31 @@ fn catalog_enables_graph_in_order_with_graph_prefix_and_add_source_schema_v1() {
         .expect("graph catalog entry");
     assert!(graph.available);
     assert!(graph.availability_note.is_none());
+    assert!(graph.network);
     assert_eq!(graph.label, "Microsoft 365 / Outlook.com (read-only)");
+    let outlook = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_OUTLOOK_PST)
+        .expect("outlook catalog entry");
+    assert!(!outlook.network);
+    let imap = catalog
+        .iter()
+        .find(|item| item.id == "imap")
+        .expect("imap catalog entry");
+    assert!(imap.network);
     let descriptor = source_type_catalog()
         .iter()
         .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
         .expect("graph descriptor");
     assert_eq!(descriptor.prefix, "graph");
+    assert!(descriptor.network);
+    assert!(
+        !source_type_catalog()
+            .iter()
+            .find(|item| item.id == PROVIDER_OUTLOOK_PST)
+            .expect("outlook descriptor")
+            .network
+    );
     assert_eq!(
         source_credential_target("src_graph_0001"),
         "email-style-agent/source/src_graph_0001"
@@ -1045,6 +1066,249 @@ fn confirmed_import_saves_private_profile_and_refresh_token_and_writes_get_only_
     assert!(commands.iter().any(|line| line == "SLEEP 0.5"));
     assert!(commands.iter().any(|line| line == "SLEEP 1"));
     assert!(only_source_dirs(&workspace) == vec!["src_graph_0001".to_string()]);
+
+    // The in-memory sign-in session is removed once the confirmed import has
+    // saved its refresh token and succeeded.
+    let after_import = expect_poll_error(adapter.poll_sign_in(&workspace, &sign_in_id));
+    assert_eq!(after_import.0, SourceErrorCode::SignInExpired);
+    assert_eq!(adapter.auth_state().session_count(), 0);
+}
+
+fn prepared_reimport_source(workspace: &Path) -> SourceView {
+    let source = added_source(add_source(
+        workspace,
+        "2026-12-16T10:00:00Z",
+        PROVIDER_MICROSOFT_GRAPH,
+        "Mira Graph",
+    ));
+    save_graph_profile(
+        workspace,
+        &source.source_id,
+        &GraphConnectionProfile {
+            client_id: CLIENT_ID.to_string(),
+            account: ACCOUNT.to_string(),
+        },
+    )
+    .expect("save graph profile");
+    source
+}
+
+#[test]
+fn rotated_refresh_token_carries_from_preview_to_confirmed_import_in_memory_only() {
+    let harness = Harness::new("rotation");
+    let workspace = create_temp_workspace(&harness.root);
+    let source = prepared_reimport_source(&workspace);
+    let store = InMemoryCredentialStore::with_source_secret(&source.source_id, REFRESH_TOKEN);
+    let preview_scenario = scenario_with_overrides(serde_json::json!({
+        "expectedRefreshToken": REFRESH_TOKEN,
+        "refreshResponse": {
+            "accessToken": NEW_ACCESS_TOKEN,
+            "refreshToken": NEW_REFRESH_TOKEN,
+            "expiresIn": 3600,
+        },
+    }));
+    let (scenario_path, _log) = write_scenario(&harness, "rotation", preview_scenario);
+    let (adapter, registry) = graph_rig(&scenario_path);
+    let profile_before = fs::read(profile_path(&workspace, &source.source_id)).unwrap();
+    let sources_before = fs::read(workspace.join(SOURCES_REL_PATH)).unwrap();
+
+    let preview = ready_preview(preview_source_with_credentials(
+        &workspace,
+        &registry,
+        &store,
+        PROVIDER_MICROSOFT_GRAPH,
+        &reimport_options(&source.source_id),
+    ));
+    assert_eq!(preview.total_message_count, 5);
+    // Preview must not persist the rotated refresh token, profile, or mail.
+    assert_eq!(
+        store
+            .load(&source_credential_target(&source.source_id))
+            .unwrap()
+            .as_deref(),
+        Some(REFRESH_TOKEN)
+    );
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 1);
+    assert_eq!(
+        fs::read(profile_path(&workspace, &source.source_id)).unwrap(),
+        profile_before
+    );
+    assert_eq!(
+        fs::read(workspace.join(SOURCES_REL_PATH)).unwrap(),
+        sources_before
+    );
+    assert!(only_source_dirs(&workspace).is_empty());
+
+    // Confirmed import must exchange the in-memory rotated token, not the
+    // stale stored token (the scripted server rejects a mismatched token).
+    let import_scenario = scenario_with_overrides(serde_json::json!({
+        "expectedRefreshToken": NEW_REFRESH_TOKEN,
+        "refreshResponse": {
+            "accessToken": NEW_ACCESS_TOKEN,
+            "refreshToken": NEW_REFRESH_TOKEN,
+            "expiresIn": 3600,
+        },
+    }));
+    write_scenario(&harness, "rotation", import_scenario);
+    let (result, view) = imported(reimport_source_with_credentials(
+        &workspace,
+        &registry,
+        &store,
+        "2026-12-16T11:00:00Z",
+        &source.source_id,
+        "Mira Graph",
+        &reimport_options(&source.source_id),
+        &["Sent Items".to_string()],
+    ));
+    assert_eq!(result.source_id, "src_graph_0001");
+    assert_eq!(result.imported, 2);
+    assert_eq!(view[0].credentials_saved, Some(true));
+    assert_eq!(
+        store
+            .load(&source_credential_target(&source.source_id))
+            .unwrap()
+            .as_deref(),
+        Some(NEW_REFRESH_TOKEN)
+    );
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 0);
+    assert_eq!(
+        fs::read(profile_path(&workspace, &source.source_id)).unwrap(),
+        profile_before
+    );
+}
+
+#[test]
+fn preview_rotation_cancel_keeps_credentials_unchanged_and_clears_pending_rotation() {
+    let harness = Harness::new("rotation-cancel");
+    let workspace = create_temp_workspace(&harness.root);
+    let source = prepared_reimport_source(&workspace);
+    let store = InMemoryCredentialStore::with_source_secret(&source.source_id, REFRESH_TOKEN);
+    let preview_scenario = scenario_with_overrides(serde_json::json!({
+        "expectedRefreshToken": REFRESH_TOKEN,
+        "refreshResponse": {
+            "accessToken": NEW_ACCESS_TOKEN,
+            "refreshToken": NEW_REFRESH_TOKEN,
+            "expiresIn": 3600,
+        },
+    }));
+    let (scenario_path, _log) = write_scenario(&harness, "rotation-cancel", preview_scenario);
+    let (adapter, registry) = graph_rig(&scenario_path);
+    let profile_before = fs::read(profile_path(&workspace, &source.source_id)).unwrap();
+
+    let _ = ready_preview(preview_source_with_credentials(
+        &workspace,
+        &registry,
+        &store,
+        PROVIDER_MICROSOFT_GRAPH,
+        &reimport_options(&source.source_id),
+    ));
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 1);
+    assert_eq!(
+        store
+            .load(&source_credential_target(&source.source_id))
+            .unwrap()
+            .as_deref(),
+        Some(REFRESH_TOKEN)
+    );
+    assert_eq!(
+        fs::read(profile_path(&workspace, &source.source_id)).unwrap(),
+        profile_before
+    );
+    assert!(only_source_dirs(&workspace).is_empty());
+
+    // Cancelling the preview clears the pending rotation; a later confirmed
+    // import falls back to the unchanged stored credential.
+    adapter
+        .auth_state()
+        .clear_pending_rotation(&source.source_id);
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 0);
+    let import_scenario = scenario_with_overrides(serde_json::json!({
+        "expectedRefreshToken": REFRESH_TOKEN,
+    }));
+    write_scenario(&harness, "rotation-cancel", import_scenario);
+    let (result, _view) = imported(reimport_source_with_credentials(
+        &workspace,
+        &registry,
+        &store,
+        "2026-12-16T11:00:00Z",
+        &source.source_id,
+        "Mira Graph",
+        &reimport_options(&source.source_id),
+        &["Sent Items".to_string()],
+    ));
+    assert_eq!(result.source_id, "src_graph_0001");
+    assert_eq!(
+        store
+            .load(&source_credential_target(&source.source_id))
+            .unwrap()
+            .as_deref(),
+        Some(REFRESH_TOKEN)
+    );
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 0);
+}
+
+#[test]
+fn expired_sign_in_sessions_and_pending_rotations_are_pruned_and_ignored() {
+    let harness = Harness::new("rotation-expired");
+    let workspace = create_temp_workspace(&harness.root);
+    let source = prepared_reimport_source(&workspace);
+    let store = InMemoryCredentialStore::with_source_secret(&source.source_id, REFRESH_TOKEN);
+    let scenario = scenario_with_overrides(serde_json::json!({
+        "expiresIn": 1,
+        "expectedRefreshToken": REFRESH_TOKEN,
+        "refreshResponse": {
+            "accessToken": NEW_ACCESS_TOKEN,
+            "refreshToken": NEW_REFRESH_TOKEN,
+            "expiresIn": 1,
+        },
+    }));
+    let (scenario_path, _log) = write_scenario(&harness, "rotation-expired", scenario);
+    let (adapter, registry) = graph_rig(&scenario_path);
+    let _sign_in = started(adapter.start_sign_in(&workspace, CLIENT_ID));
+    assert_eq!(adapter.auth_state().session_count(), 1);
+    let _ = ready_preview(preview_source_with_credentials(
+        &workspace,
+        &registry,
+        &store,
+        PROVIDER_MICROSOFT_GRAPH,
+        &reimport_options(&source.source_id),
+    ));
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 1);
+
+    std::thread::sleep(Duration::from_millis(1150));
+    // Ordinary GraphAuthState operations prune expired entries.
+    let cancelled = adapter.cancel_sign_in("unrelated-sign-in-id");
+    match cancelled {
+        GraphSignInCancelOutcome::Cancelled { sign_in_id } => {
+            assert_eq!(sign_in_id, "unrelated-sign-in-id")
+        }
+    }
+    assert_eq!(adapter.auth_state().session_count(), 0);
+    assert_eq!(adapter.auth_state().pending_rotation_count(), 0);
+
+    // The expired pending rotation is ignored; import uses the stored token.
+    let import_scenario = scenario_with_overrides(serde_json::json!({
+        "expectedRefreshToken": REFRESH_TOKEN,
+    }));
+    write_scenario(&harness, "rotation-expired", import_scenario);
+    let (result, _view) = imported(reimport_source_with_credentials(
+        &workspace,
+        &registry,
+        &store,
+        "2026-12-16T11:00:00Z",
+        &source.source_id,
+        "Mira Graph",
+        &reimport_options(&source.source_id),
+        &["Sent Items".to_string()],
+    ));
+    assert_eq!(result.source_id, "src_graph_0001");
+    assert_eq!(
+        store
+            .load(&source_credential_target(&source.source_id))
+            .unwrap()
+            .as_deref(),
+        Some(REFRESH_TOKEN)
+    );
 }
 
 #[test]

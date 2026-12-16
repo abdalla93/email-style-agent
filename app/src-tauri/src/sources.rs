@@ -25,7 +25,7 @@
 //! runs the stdlib-only [`ImapSourceAdapter`] (`scripts/imap_adapter.py`).
 //! Adding a future Adapter only needs to implement [`SourceAdapter`], register
 //! it, and produce the same `.eml` + manifest layout; downstream stages stay
-//! provider-agnostic.
+//! Adapter-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -37,6 +37,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::credential_store::{CredentialStore, source_credential_target};
@@ -93,6 +94,9 @@ pub struct SourceTypeDescriptor {
     pub description: &'static str,
     pub available: bool,
     pub availability_note: Option<&'static str>,
+    /// True for Network Sources whose credentials live in Windows Credential
+    /// Manager and whose connection profiles live in the Private Zone.
+    pub network: bool,
 }
 
 /// The eight Source Types in the agreed display order. Classic Outlook, new
@@ -106,6 +110,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
         available: true,
         availability_note: None,
+        network: false,
     },
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_NEW_PST,
@@ -114,6 +119,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
         available: true,
         availability_note: None,
+        network: false,
     },
     SourceTypeDescriptor {
         id: PROVIDER_GMAIL_TAKEOUT,
@@ -122,6 +128,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
         available: true,
         availability_note: None,
+        network: false,
     },
     SourceTypeDescriptor {
         id: PROVIDER_MBOX_FILE,
@@ -130,6 +137,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
         available: true,
         availability_note: None,
+        network: false,
     },
     SourceTypeDescriptor {
         id: PROVIDER_EML_FILES,
@@ -138,6 +146,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
         available: true,
         availability_note: None,
+        network: false,
     },
     SourceTypeDescriptor {
         id: PROVIDER_THUNDERBIRD,
@@ -146,6 +155,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Import local Sent mail from a Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
         available: true,
         availability_note: None,
+        network: false,
     },
     SourceTypeDescriptor {
         id: PROVIDER_IMAP,
@@ -154,6 +164,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Read-only IMAP Sent folder with an app password.",
         available: true,
         availability_note: None,
+        network: true,
     },
     SourceTypeDescriptor {
         id: PROVIDER_MICROSOFT_GRAPH,
@@ -162,6 +173,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         description: "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
         available: true,
         availability_note: None,
+        network: true,
     },
 ];
 
@@ -185,6 +197,7 @@ pub struct SourceProviderOption {
     pub description: String,
     pub available: bool,
     pub availability_note: Option<String>,
+    pub network: bool,
 }
 
 /// "Add source" options derived from the Source Type catalog.
@@ -197,6 +210,7 @@ pub fn provider_catalog() -> Vec<SourceProviderOption> {
             description: descriptor.description.to_string(),
             available: descriptor.available,
             availability_note: descriptor.availability_note.map(str::to_string),
+            network: descriptor.network,
         })
         .collect()
 }
@@ -660,7 +674,7 @@ impl SourceErrorCode {
             Self::ImapAccessDisabled => (
                 "IMAP access is not available",
                 "The mail server did not allow IMAP access for this account.",
-                "Enable IMAP in your mail provider's settings, or use a local export Source Type instead.",
+                "Enable IMAP in your mail service's settings, or use a local export Source Type instead.",
             ),
             Self::MissingCredentials => (
                 "Credentials are missing",
@@ -685,7 +699,7 @@ impl SourceErrorCode {
             Self::TlsFailed => (
                 "Secure connection failed",
                 "The TLS certificate could not be verified for this mail server.",
-                "Use the provider's preset server and port; certificate verification is always on.",
+                "Use a preset server and port for this Source Type; certificate verification is always on.",
             ),
             Self::CredentialStoreFailed => (
                 "Credentials could not be saved",
@@ -1594,6 +1608,19 @@ pub trait SourceAdapter: Send + Sync {
         Ok(options.clone())
     }
 
+    /// Called after a confirmed import succeeds and its converted mail and
+    /// registry update are in place. Network Adapters use this to drop
+    /// in-memory sign-in sessions or pending rotations that are no longer
+    /// needed once the credential is persisted.
+    fn on_import_success(
+        &self,
+        _workspace: &Path,
+        _source_type: &str,
+        _source_id: &str,
+        _options: &SourceOptions,
+    ) {
+    }
+
     fn preview(
         &self,
         workspace: &Path,
@@ -1741,7 +1768,7 @@ fn write_store(workspace: &Path, file: &SourcesFile) -> Result<(), String> {
 /// True for Source Types whose credentials live in Windows Credential Manager
 /// and whose connection profiles live in the Private Zone.
 pub fn is_network_source_type(source_type: &str) -> bool {
-    matches!(source_type, PROVIDER_IMAP | PROVIDER_MICROSOFT_GRAPH)
+    source_type_descriptor(source_type).is_some_and(|descriptor| descriptor.network)
 }
 
 fn credentials_saved_for(credentials: &dyn CredentialStore, source_id: &str) -> bool {
@@ -2093,7 +2120,9 @@ fn imap_connection_options(profile: &ImapConnectionProfile, password: &str) -> S
         .with("password", password.to_string())
 }
 
-fn stored_imap_password(
+/// Load the stored Source Credential (IMAP app password or Graph refresh
+/// token) for one Source from the injected credential store.
+fn stored_source_credential(
     credentials: &dyn CredentialStore,
     source_id: &str,
 ) -> Result<String, SourceErrorCode> {
@@ -2104,7 +2133,11 @@ fn stored_imap_password(
     }
 }
 
-fn registered_imap_source_check(workspace: &Path, source_id: &str) -> Result<(), SourceErrorCode> {
+fn registered_source_check(
+    workspace: &Path,
+    source_id: &str,
+    expected_source_type: &str,
+) -> Result<(), SourceErrorCode> {
     if !crate::source_profiles::is_valid_source_id(source_id) {
         return Err(SourceErrorCode::InvalidSourceId);
     }
@@ -2116,7 +2149,7 @@ fn registered_imap_source_check(workspace: &Path, source_id: &str) -> Result<(),
     else {
         return Err(SourceErrorCode::UnknownSource);
     };
-    if record.source_type != PROVIDER_IMAP {
+    if record.source_type != expected_source_type {
         return Err(SourceErrorCode::UnsupportedSourceType);
     }
     Ok(())
@@ -2134,7 +2167,7 @@ fn resolve_imap_preview_options(
     {
         // Import again preview: reuse the stored Private Zone profile and
         // saved credential, optionally using a transient updated password.
-        registered_imap_source_check(workspace, source_id)?;
+        registered_source_check(workspace, source_id, PROVIDER_IMAP)?;
         let profile = match load_imap_profile(workspace, source_id) {
             Ok(Some(profile)) => profile,
             Ok(None) => return Err(SourceErrorCode::ProfileMissing),
@@ -2145,7 +2178,7 @@ fn resolve_imap_preview_options(
         };
         let password = match option_password(options) {
             Some(password) => password,
-            None => stored_imap_password(credentials, source_id)?,
+            None => stored_source_credential(credentials, source_id)?,
         };
         return Ok(imap_connection_options(&profile, &password));
     }
@@ -2176,22 +2209,11 @@ pub fn preview_source_with_credentials(
     let Some(adapter) = adapters.adapter_for(source_type) else {
         return preview_error(SourceErrorCode::UnsupportedSourceType, None);
     };
-    if source_type == PROVIDER_IMAP {
-        let effective = match resolve_imap_preview_options(workspace, credentials, options) {
-            Ok(effective) => effective,
-            Err(code) => return preview_error(code, None),
-        };
-        return preview_with_adapter(workspace, adapter, source_type, &effective);
-    }
-    if source_type == PROVIDER_MICROSOFT_GRAPH {
-        let effective = match adapter.prepare_preview(workspace, source_type, options, credentials)
-        {
-            Ok(effective) => effective,
-            Err(code) => return preview_error_for(source_type, code, None),
-        };
-        return preview_with_adapter(workspace, adapter, source_type, &effective);
-    }
-    preview_with_adapter(workspace, adapter, source_type, options)
+    let effective = match adapter.prepare_preview(workspace, source_type, options, credentials) {
+        Ok(effective) => effective,
+        Err(code) => return preview_error_for(source_type, code, None),
+    };
+    preview_with_adapter(workspace, adapter, source_type, &effective)
 }
 
 /// Compatibility wrapper without credential-store access.
@@ -2261,7 +2283,7 @@ fn prepare_imap_import_options(
     };
     let (password, password_to_save) = match option_password(options) {
         Some(password) => (password.clone(), Some(password)),
-        None => (stored_imap_password(credentials, source_id)?, None),
+        None => (stored_source_credential(credentials, source_id)?, None),
     };
     let profile_changed = existing_profile.as_ref() != Some(&profile);
     if profile_changed {
@@ -2317,26 +2339,12 @@ fn import_into_store(
         None => None,
     };
 
-    let effective_options;
-    let adapter_options = if source_type == PROVIDER_IMAP {
-        match prepare_imap_import_options(workspace, credentials, source_id, options) {
-            Ok(prepared) => {
-                effective_options = prepared;
-                &effective_options
-            }
-            Err(code) => return import_error(code, None),
-        }
-    } else if source_type == PROVIDER_MICROSOFT_GRAPH {
+    let effective_options =
         match adapter.prepare_import(workspace, source_type, source_id, options, credentials) {
-            Ok(prepared) => {
-                effective_options = prepared;
-                &effective_options
-            }
+            Ok(prepared) => prepared,
             Err(code) => return import_error_for(source_type, code, None),
-        }
-    } else {
-        options
-    };
+        };
+    let adapter_options = &effective_options;
 
     let eml_root = workspace.join("data").join("private").join("eml");
     if fs::create_dir_all(&eml_root).is_err() {
@@ -2417,6 +2425,7 @@ fn import_into_store(
     if moved_previous {
         remove_dir_if_exists(&backup_dir);
     }
+    adapter.on_import_success(workspace, source_type, source_id, options);
     SourceImportOutcome::Imported {
         result,
         view: sources_view_with_credentials(workspace, credentials),
@@ -2906,6 +2915,102 @@ fn run_adapter_script(
     )
 }
 
+fn parse_adapter_preview_value<T: DeserializeOwned>(
+    value: serde_json::Value,
+    adapter_label: &str,
+) -> Result<T, AdapterError> {
+    serde_json::from_value(value).map_err(|_| {
+        AdapterError::Malformed(format!(
+            "The {adapter_label} Adapter preview could not be parsed."
+        ))
+    })
+}
+
+fn parse_adapter_import_value<T: DeserializeOwned>(
+    value: serde_json::Value,
+    adapter_label: &str,
+) -> Result<T, AdapterError> {
+    serde_json::from_value(value).map_err(|_| {
+        AdapterError::Malformed(format!(
+            "The {adapter_label} Adapter import result could not be parsed."
+        ))
+    })
+}
+
+fn preview_from_raw(raw: RawPreview) -> Result<SourcePreview, AdapterError> {
+    if raw.status != "ok" {
+        return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+    }
+    Ok(SourcePreview {
+        pst_file_name: raw.pst_file_name,
+        configured_address_count: raw.configured_address_count,
+        folders: raw.folders,
+        candidate_folder_count: raw.candidate_folder_count,
+        candidate_message_count: raw.candidate_message_count,
+        files: Vec::new(),
+        total_message_count: raw.total_message_count,
+        sent_label_message_count: raw.sent_label_message_count,
+        from_match_message_count: raw.from_match_message_count,
+    })
+}
+
+fn import_result_from_raw(raw: RawImportResult) -> Result<SourceImportResult, AdapterError> {
+    if raw.status != "ok" {
+        return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+    }
+    Ok(SourceImportResult {
+        source_id: raw.source_id,
+        imported: raw.imported,
+        skipped: raw.skipped,
+        dropped: raw.dropped,
+        skip_reasons: raw.skip_reasons,
+        drop_reasons: raw.drop_reasons,
+        folders: raw.folders,
+        eml_directory: raw.eml_directory,
+        manifest_path: raw.manifest_path,
+    })
+}
+
+fn preview_from_adapter_value(
+    value: serde_json::Value,
+    adapter_label: &str,
+) -> Result<SourcePreview, AdapterError> {
+    let raw: RawPreview = parse_adapter_preview_value(value, adapter_label)?;
+    preview_from_raw(raw)
+}
+
+fn import_result_from_adapter_value(
+    value: serde_json::Value,
+    adapter_label: &str,
+) -> Result<SourceImportResult, AdapterError> {
+    let raw: RawImportResult = parse_adapter_import_value(value, adapter_label)?;
+    import_result_from_raw(raw)
+}
+
+fn adapter_preview_from_script(
+    paths: &PipelinePaths,
+    script: PathBuf,
+    adapter_label: &str,
+    args: Vec<OsString>,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<SourcePreview, AdapterError> {
+    let value = run_adapter_script(paths, script, adapter_label, args, workspace, timeout)?;
+    preview_from_adapter_value(value, adapter_label)
+}
+
+fn adapter_import_from_script(
+    paths: &PipelinePaths,
+    script: PathBuf,
+    adapter_label: &str,
+    args: Vec<OsString>,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<SourceImportResult, AdapterError> {
+    let value = run_adapter_script(paths, script, adapter_label, args, workspace, timeout)?;
+    import_result_from_adapter_value(value, adapter_label)
+}
+
 fn pst_path_from_options(
     options: &SourceOptions,
     missing_detail: &str,
@@ -2997,31 +3102,14 @@ impl SourceAdapter for PstSourceAdapter {
             OsString::from("--pst"),
             pst_path.as_os_str().to_os_string(),
         ];
-        let value = run_adapter_script(
+        adapter_preview_from_script(
             &self.paths,
             self.paths.pst_adapter_script(),
             "PST",
             args,
             workspace,
             self.preview_timeout,
-        )?;
-        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed("The PST Adapter preview could not be parsed.".to_string())
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourcePreview {
-            pst_file_name: raw.pst_file_name,
-            configured_address_count: raw.configured_address_count,
-            folders: raw.folders,
-            candidate_folder_count: raw.candidate_folder_count,
-            candidate_message_count: raw.candidate_message_count,
-            files: Vec::new(),
-            total_message_count: raw.total_message_count,
-            sent_label_message_count: raw.sent_label_message_count,
-            from_match_message_count: raw.from_match_message_count,
-        })
+        )
     }
 
     fn import(
@@ -3049,33 +3137,14 @@ impl SourceAdapter for PstSourceAdapter {
             args.push(OsString::from("--folder"));
             args.push(OsString::from(folder));
         }
-        let value = run_adapter_script(
+        adapter_import_from_script(
             &self.paths,
             self.paths.pst_adapter_script(),
             "PST",
             args,
             workspace,
             self.import_timeout,
-        )?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The PST Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        )
     }
 }
 
@@ -3193,6 +3262,27 @@ impl SourceAdapter for ImapSourceAdapter {
         &[PROVIDER_IMAP]
     }
 
+    fn prepare_preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+        credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        resolve_imap_preview_options(workspace, credentials, options)
+    }
+
+    fn prepare_import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        prepare_imap_import_options(workspace, credentials, source_id, options)
+    }
+
     fn preview(
         &self,
         workspace: &Path,
@@ -3206,23 +3296,7 @@ impl SourceAdapter for ImapSourceAdapter {
             workspace.as_os_str().to_os_string(),
         ];
         let value = self.run(args, &request, workspace, self.preview_timeout)?;
-        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed("The IMAP Adapter preview could not be parsed.".to_string())
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourcePreview {
-            pst_file_name: raw.pst_file_name,
-            configured_address_count: raw.configured_address_count,
-            folders: raw.folders,
-            candidate_folder_count: raw.candidate_folder_count,
-            candidate_message_count: raw.candidate_message_count,
-            files: Vec::new(),
-            total_message_count: 0,
-            sent_label_message_count: 0,
-            from_match_message_count: 0,
-        })
+        preview_from_adapter_value(value, "IMAP")
     }
 
     fn import(
@@ -3245,25 +3319,7 @@ impl SourceAdapter for ImapSourceAdapter {
             output_dir.as_os_str().to_os_string(),
         ];
         let value = self.run(args, &request, workspace, self.import_timeout)?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The IMAP Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        import_result_from_adapter_value(value, "IMAP")
     }
 }
 
@@ -3334,9 +3390,7 @@ impl SourceAdapter for EmlSourceAdapter {
             workspace,
             self.preview_timeout,
         )?;
-        let raw: RawEmlPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed("The EML Adapter preview could not be parsed.".to_string())
-        })?;
+        let raw: RawEmlPreview = parse_adapter_preview_value(value, "EML")?;
         if raw.status != "ok" {
             return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
         }
@@ -3380,33 +3434,14 @@ impl SourceAdapter for EmlSourceAdapter {
             OsString::from("--output-dir"),
             output_dir.as_os_str().to_os_string(),
         ];
-        let value = run_adapter_script(
+        adapter_import_from_script(
             &self.paths,
             self.paths.eml_adapter_script(),
             "EML",
             args,
             workspace,
             self.import_timeout,
-        )?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The EML Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        )
     }
 }
 
@@ -3515,31 +3550,14 @@ impl SourceAdapter for GmailTakeoutSourceAdapter {
             args.push(OsString::from("--path"));
             args.push(path.as_os_str().to_os_string());
         }
-        let value = run_adapter_script(
+        adapter_preview_from_script(
             &self.paths,
             self.paths.gmail_takeout_adapter_script(),
             "Gmail",
             args,
             workspace,
             self.preview_timeout,
-        )?;
-        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed("The Gmail Adapter preview could not be parsed.".to_string())
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourcePreview {
-            pst_file_name: raw.pst_file_name,
-            configured_address_count: raw.configured_address_count,
-            folders: raw.folders,
-            candidate_folder_count: raw.candidate_folder_count,
-            candidate_message_count: raw.candidate_message_count,
-            files: Vec::new(),
-            total_message_count: raw.total_message_count,
-            sent_label_message_count: raw.sent_label_message_count,
-            from_match_message_count: raw.from_match_message_count,
-        })
+        )
     }
 
     fn import(
@@ -3575,33 +3593,14 @@ impl SourceAdapter for GmailTakeoutSourceAdapter {
             args.push(OsString::from("--entry"));
             args.push(OsString::from(entry));
         }
-        let value = run_adapter_script(
+        adapter_import_from_script(
             &self.paths,
             self.paths.gmail_takeout_adapter_script(),
             "Gmail",
             args,
             workspace,
             self.import_timeout,
-        )?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The Gmail Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        )
     }
 }
 
@@ -3694,13 +3693,21 @@ struct GraphSignInSession {
     status: GraphSessionStatus,
 }
 
-/// In-memory device-code sign-in sessions shared across Tauri commands and
-/// workflow calls. Access tokens stay in memory only; a pending refresh token
-/// moves into Windows Credential Manager when a confirmed import saves it and
-/// is then cleared from the session. Dropped on cancel/expiry/error.
+#[derive(Clone)]
+struct PendingRefreshRotation {
+    refresh_token: String,
+    expires_at: Instant,
+}
+
+/// In-memory device-code sign-in sessions and preview refresh-token rotations
+/// shared across Tauri commands and workflow calls. Access tokens stay in
+/// memory only; a pending refresh token moves into Windows Credential Manager
+/// when a confirmed import saves it and is then cleared. Dropped on
+/// cancel/expiry/error.
 #[derive(Clone, Default)]
 pub struct GraphAuthState {
     sessions: Arc<Mutex<BTreeMap<String, GraphSignInSession>>>,
+    pending_rotations: Arc<Mutex<BTreeMap<String, PendingRefreshRotation>>>,
 }
 
 impl GraphAuthState {
@@ -3714,19 +3721,91 @@ impl GraphAuthState {
             .unwrap_or_else(|error| error.into_inner())
     }
 
+    fn rotations(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, PendingRefreshRotation>> {
+        self.pending_rotations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// Remove expired sign-in sessions and pending preview refresh rotations.
+    pub fn prune_expired(&self) -> usize {
+        let now = Instant::now();
+        let mut removed = 0;
+        {
+            let mut sessions = self.lock();
+            let before = sessions.len();
+            sessions.retain(|_, session| now < session.expires_at);
+            removed += before - sessions.len();
+        }
+        {
+            let mut rotations = self.rotations();
+            let before = rotations.len();
+            rotations.retain(|_, rotation| now < rotation.expires_at);
+            removed += before - rotations.len();
+        }
+        removed
+    }
+
     /// Cancel a sign-in session (idempotent), dropping all in-memory tokens.
     pub fn cancel_sign_in(&self, sign_in_id: &str) -> GraphSignInCancelOutcome {
+        self.prune_expired();
         let sign_in_id = sign_in_id.trim();
         self.lock().remove(sign_in_id);
         GraphSignInCancelOutcome::Cancelled {
             sign_in_id: sign_in_id.to_string(),
         }
     }
+
+    fn remove_session(&self, sign_in_id: &str) {
+        self.lock().remove(sign_in_id.trim());
+    }
+
+    fn record_pending_rotation(&self, source_id: &str, refresh_token: String, expires_in: u64) {
+        self.prune_expired();
+        self.rotations().insert(
+            source_id.trim().to_string(),
+            PendingRefreshRotation {
+                refresh_token,
+                expires_at: Instant::now() + Duration::from_secs(expires_in.max(1)),
+            },
+        );
+    }
+
+    fn pending_rotation(&self, source_id: &str) -> Option<String> {
+        let key = source_id.trim();
+        let now = Instant::now();
+        let mut rotations = self.rotations();
+        if let Some(rotation) = rotations.get(key) {
+            if now < rotation.expires_at {
+                return Some(rotation.refresh_token.clone());
+            }
+            rotations.remove(key);
+        }
+        None
+    }
+
+    /// Clear one Source's pending preview refresh rotation (used on confirmed
+    /// import success, explicit cancel, and replacement by a re-sign-in).
+    pub fn clear_pending_rotation(&self, source_id: &str) {
+        self.rotations().remove(source_id.trim());
+    }
+
+    /// Number of in-memory sign-in sessions (diagnostics/tests).
+    #[doc(hidden)]
+    pub fn session_count(&self) -> usize {
+        self.lock().len()
+    }
+
+    #[doc(hidden)]
+    pub fn pending_rotation_count(&self) -> usize {
+        self.rotations().len()
+    }
 }
 
 struct GraphTokens {
     access_token: String,
     refresh_token: String,
+    expires_in: u64,
 }
 
 struct GraphSessionTokens {
@@ -3798,27 +3877,80 @@ fn nonempty_option<'a>(options: &'a SourceOptions, key: &str) -> Option<&'a str>
 }
 
 fn registered_graph_source_check(workspace: &Path, source_id: &str) -> Result<(), SourceErrorCode> {
-    if !crate::source_profiles::is_valid_source_id(source_id) {
-        return Err(SourceErrorCode::InvalidSourceId);
+    registered_source_check(workspace, source_id, PROVIDER_MICROSOFT_GRAPH)
+}
+
+const GRAPH_SECRET_CHANNEL_DIR: &str = "email-style-agent-graph-secrets";
+
+/// Private Rust-created temporary file channel for secret-bearing Graph
+/// adapter responses. The Rust side creates a unique directory and file with
+/// owner-only permissions where supported, passes only the path via argv, reads
+/// the secrets immediately, and removes the file/directory on drop for success
+/// and every error path.
+struct SecretChannel {
+    dir: PathBuf,
+    path: PathBuf,
+}
+
+impl SecretChannel {
+    fn create(label: &str) -> Result<Self, SourceErrorCode> {
+        let dir = std::env::temp_dir()
+            .join(GRAPH_SECRET_CHANNEL_DIR)
+            .join(format!("{label}-{}", unique_suffix()));
+        fs::create_dir_all(&dir).map_err(|_| SourceErrorCode::AdapterFailed)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+        }
+        let path = dir.join("secrets.json");
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        if options.open(&path).is_err() {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(SourceErrorCode::AdapterFailed);
+        }
+        Ok(Self { dir, path })
     }
-    let store = load_store(workspace).map_err(|_| SourceErrorCode::SourcesStoreCorrupt)?;
-    let Some(record) = store
-        .sources
-        .iter()
-        .find(|record| record.source_id == source_id)
-    else {
-        return Err(SourceErrorCode::UnknownSource);
-    };
-    if record.source_type != PROVIDER_MICROSOFT_GRAPH {
-        return Err(SourceErrorCode::UnsupportedSourceType);
+
+    fn path(&self) -> &Path {
+        &self.path
     }
-    Ok(())
+
+    fn read(&self) -> Result<RawGraphSecretPayload, SourceErrorCode> {
+        let text = fs::read_to_string(&self.path).map_err(|_| SourceErrorCode::MalformedOutput)?;
+        serde_json::from_str(&text).map_err(|_| SourceErrorCode::MalformedOutput)
+    }
+}
+
+impl Drop for SecretChannel {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawGraphSecretPayload {
+    #[serde(default)]
+    device_code: Option<String>,
+    #[serde(default)]
+    access_token: Option<String>,
+    #[serde(default)]
+    refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawGraphDeviceStart {
     status: String,
+    #[serde(skip)]
     device_code: String,
     user_code: String,
     verification_uri: String,
@@ -3841,9 +3973,9 @@ fn default_graph_interval() -> u64 {
 struct RawGraphDevicePoll {
     status: String,
     state: String,
-    #[serde(default)]
+    #[serde(skip)]
     access_token: Option<String>,
-    #[serde(default)]
+    #[serde(skip)]
     refresh_token: Option<String>,
     #[serde(default)]
     account: Option<String>,
@@ -3855,7 +3987,11 @@ struct RawGraphDevicePoll {
 #[serde(rename_all = "camelCase")]
 struct RawGraphRefresh {
     status: String,
+    #[serde(default = "default_graph_expires_in")]
+    expires_in: u64,
+    #[serde(skip)]
     access_token: String,
+    #[serde(skip)]
     refresh_token: String,
 }
 
@@ -3969,10 +4105,13 @@ impl GraphSourceAdapter {
         workspace: &Path,
         client_id: &str,
     ) -> Result<RawGraphDeviceStart, SourceErrorCode> {
+        let channel = SecretChannel::create("device-start")?;
         let args = vec![
             OsString::from("device-start"),
             OsString::from("--workspace"),
             workspace.as_os_str().to_os_string(),
+            OsString::from("--secret-out"),
+            channel.path().as_os_str().to_os_string(),
         ];
         let request = serde_json::json!({ "clientId": client_id });
         let value = self
@@ -3984,15 +4123,20 @@ impl GraphSourceAdapter {
                 Some(SourceErrorCode::NetworkTimeout),
             )
             .map_err(adapter_error_to_source_code)?;
-        let raw: RawGraphDeviceStart =
+        let mut raw: RawGraphDeviceStart =
             serde_json::from_value(value).map_err(|_| SourceErrorCode::MalformedOutput)?;
-        if raw.status != "ok"
-            || raw.device_code.trim().is_empty()
+        if raw.status != "ok" {
+            return Err(SourceErrorCode::MalformedOutput);
+        }
+        let secrets = channel.read()?;
+        let device_code = secrets.device_code.unwrap_or_default();
+        if device_code.trim().is_empty()
             || raw.user_code.trim().is_empty()
             || raw.verification_uri.trim().is_empty()
         {
             return Err(SourceErrorCode::MalformedOutput);
         }
+        raw.device_code = device_code;
         Ok(raw)
     }
 
@@ -4002,10 +4146,13 @@ impl GraphSourceAdapter {
         client_id: &str,
         device_code: &str,
     ) -> Result<RawGraphDevicePoll, SourceErrorCode> {
+        let channel = SecretChannel::create("device-poll")?;
         let args = vec![
             OsString::from("device-poll"),
             OsString::from("--workspace"),
             workspace.as_os_str().to_os_string(),
+            OsString::from("--secret-out"),
+            channel.path().as_os_str().to_os_string(),
         ];
         let request = serde_json::json!({ "clientId": client_id, "deviceCode": device_code });
         let value = self
@@ -4017,10 +4164,15 @@ impl GraphSourceAdapter {
                 Some(SourceErrorCode::NetworkTimeout),
             )
             .map_err(adapter_error_to_source_code)?;
-        let raw: RawGraphDevicePoll =
+        let mut raw: RawGraphDevicePoll =
             serde_json::from_value(value).map_err(|_| SourceErrorCode::MalformedOutput)?;
         if raw.status != "ok" {
             return Err(SourceErrorCode::MalformedOutput);
+        }
+        if raw.state == "approved" {
+            let secrets = channel.read()?;
+            raw.access_token = secrets.access_token;
+            raw.refresh_token = secrets.refresh_token;
         }
         Ok(raw)
     }
@@ -4031,10 +4183,13 @@ impl GraphSourceAdapter {
         client_id: &str,
         refresh_token: &str,
     ) -> Result<GraphTokens, SourceErrorCode> {
+        let channel = SecretChannel::create("refresh")?;
         let args = vec![
             OsString::from("refresh"),
             OsString::from("--workspace"),
             workspace.as_os_str().to_os_string(),
+            OsString::from("--secret-out"),
+            channel.path().as_os_str().to_os_string(),
         ];
         let request = serde_json::json!({
             "clientId": client_id,
@@ -4049,17 +4204,23 @@ impl GraphSourceAdapter {
                 Some(SourceErrorCode::NetworkTimeout),
             )
             .map_err(adapter_error_to_source_code)?;
-        let raw: RawGraphRefresh =
+        let mut raw: RawGraphRefresh =
             serde_json::from_value(value).map_err(|_| SourceErrorCode::MalformedOutput)?;
-        if raw.status != "ok"
-            || raw.access_token.trim().is_empty()
-            || raw.refresh_token.trim().is_empty()
-        {
+        if raw.status != "ok" {
             return Err(SourceErrorCode::MalformedOutput);
         }
+        let secrets = channel.read()?;
+        let access_token = secrets.access_token.unwrap_or_default();
+        let refresh_token = secrets.refresh_token.unwrap_or_default();
+        if access_token.trim().is_empty() || refresh_token.trim().is_empty() {
+            return Err(SourceErrorCode::MalformedOutput);
+        }
+        raw.access_token = access_token;
+        raw.refresh_token = refresh_token;
         Ok(GraphTokens {
             access_token: raw.access_token,
             refresh_token: raw.refresh_token,
+            expires_in: raw.expires_in.max(1),
         })
     }
 
@@ -4067,6 +4228,7 @@ impl GraphSourceAdapter {
     /// returned verification URL/user code/sign-in id are safe for the UI;
     /// the device code stays in memory.
     pub fn start_sign_in(&self, workspace: &Path, client_id: &str) -> GraphSignInStartOutcome {
+        self.auth.prune_expired();
         if !is_valid_entra_client_id(client_id) {
             return graph_sign_in_error(SourceErrorCode::InvalidSettings);
         }
@@ -4122,6 +4284,7 @@ impl GraphSourceAdapter {
         if record.source_type != PROVIDER_MICROSOFT_GRAPH {
             return graph_sign_in_error(SourceErrorCode::UnsupportedSourceType);
         }
+        self.auth.clear_pending_rotation(source_id);
         let profile = match load_graph_profile(workspace, source_id) {
             Ok(Some(profile)) => profile,
             Ok(None) => return graph_sign_in_error(SourceErrorCode::ProfileMissing),
@@ -4133,6 +4296,7 @@ impl GraphSourceAdapter {
     /// Poll one pending device-code session. Pending/slow_down/approved are
     /// safe statuses; auth/consent/expiry errors map to safe presentations.
     pub fn poll_sign_in(&self, workspace: &Path, sign_in_id: &str) -> GraphSignInPollOutcome {
+        self.auth.prune_expired();
         let sign_in_id = sign_in_id.trim();
         let pending_inputs = {
             let mut sessions = self.auth.lock();
@@ -4244,6 +4408,7 @@ impl GraphSourceAdapter {
     }
 
     fn session_tokens(&self, sign_in_id: &str) -> Result<GraphSessionTokens, SourceErrorCode> {
+        self.auth.prune_expired();
         let mut sessions = self.auth.lock();
         let Some(session) = sessions.get(sign_in_id) else {
             return Err(SourceErrorCode::SignInExpired);
@@ -4268,6 +4433,7 @@ impl GraphSourceAdapter {
     }
 
     fn clear_session_refresh_token(&self, sign_in_id: &str) {
+        self.auth.prune_expired();
         let mut sessions = self.auth.lock();
         if let Some(session) = sessions.get_mut(sign_in_id)
             && let GraphSessionStatus::Approved { refresh_token, .. } = &mut session.status
@@ -4298,6 +4464,7 @@ impl GraphSourceAdapter {
         if let Some(sign_in_id) = nonempty_option(options, "signInId") {
             if let Some(source_id) = nonempty_option(options, "sourceId") {
                 registered_graph_source_check(workspace, source_id)?;
+                self.auth.clear_pending_rotation(source_id);
             }
             let tokens = self.session_tokens(sign_in_id)?;
             return Ok(SourceOptions::new()
@@ -4318,8 +4485,21 @@ impl GraphSourceAdapter {
             Ok(None) => return Err(SourceErrorCode::ProfileMissing),
             Err(error) => return Err(graph_profile_error(error)),
         };
-        let refresh = stored_imap_password(credentials, source_id)?;
+        let stored = stored_source_credential(credentials, source_id)?;
+        let refresh = self
+            .auth
+            .pending_rotation(source_id)
+            .unwrap_or_else(|| stored.clone());
         let refreshed = self.invoke_refresh(workspace, &profile.client_id, &refresh)?;
+        if refreshed.refresh_token != stored {
+            self.auth.record_pending_rotation(
+                source_id,
+                refreshed.refresh_token.clone(),
+                refreshed.expires_in,
+            );
+        } else {
+            self.auth.clear_pending_rotation(source_id);
+        }
         Ok(SourceOptions::new()
             .with("clientId", profile.client_id)
             .with("accessToken", refreshed.access_token))
@@ -4332,6 +4512,7 @@ impl GraphSourceAdapter {
         options: &SourceOptions,
         credentials: &dyn CredentialStore,
     ) -> Result<SourceOptions, SourceErrorCode> {
+        self.auth.prune_expired();
         if let Some(option_source_id) = nonempty_option(options, "sourceId")
             && option_source_id != source_id
         {
@@ -4372,6 +4553,7 @@ impl GraphSourceAdapter {
             if tokens.refresh_token.is_some() {
                 self.clear_session_refresh_token(sign_in_id);
             }
+            self.auth.clear_pending_rotation(source_id);
             return Ok(SourceOptions::new()
                 .with("clientId", tokens.client_id)
                 .with("accessToken", tokens.access_token));
@@ -4381,9 +4563,11 @@ impl GraphSourceAdapter {
             Ok(None) => return Err(SourceErrorCode::ProfileMissing),
             Err(error) => return Err(graph_profile_error(error)),
         };
-        let refresh = stored_imap_password(credentials, source_id)?;
+        let stored = stored_source_credential(credentials, source_id)?;
+        let pending = self.auth.pending_rotation(source_id);
+        let refresh = pending.clone().unwrap_or_else(|| stored.clone());
         let refreshed = self.invoke_refresh(workspace, &profile.client_id, &refresh)?;
-        if refreshed.refresh_token != refresh
+        if refreshed.refresh_token != stored
             && credentials
                 .save(
                     &source_credential_target(source_id),
@@ -4393,6 +4577,7 @@ impl GraphSourceAdapter {
         {
             return Err(SourceErrorCode::CredentialStoreFailed);
         }
+        self.auth.clear_pending_rotation(source_id);
         Ok(SourceOptions::new()
             .with("clientId", profile.client_id)
             .with("accessToken", refreshed.access_token))
@@ -4425,6 +4610,19 @@ impl SourceAdapter for GraphSourceAdapter {
         self.prepared_import_options(workspace, source_id, options, credentials)
     }
 
+    fn on_import_success(
+        &self,
+        _workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+    ) {
+        self.auth.clear_pending_rotation(source_id);
+        if let Some(sign_in_id) = nonempty_option(options, "signInId") {
+            self.auth.remove_session(sign_in_id);
+        }
+    }
+
     fn preview(
         &self,
         workspace: &Path,
@@ -4442,25 +4640,7 @@ impl SourceAdapter for GraphSourceAdapter {
             workspace.as_os_str().to_os_string(),
         ];
         let value = self.run(args, &request, workspace, self.preview_timeout, None)?;
-        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The Microsoft Graph Adapter preview could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourcePreview {
-            pst_file_name: raw.pst_file_name,
-            configured_address_count: raw.configured_address_count,
-            folders: raw.folders,
-            candidate_folder_count: raw.candidate_folder_count,
-            candidate_message_count: raw.candidate_message_count,
-            files: Vec::new(),
-            total_message_count: raw.total_message_count,
-            sent_label_message_count: 0,
-            from_match_message_count: raw.from_match_message_count,
-        })
+        preview_from_adapter_value(value, "Microsoft Graph")
     }
 
     fn import(
@@ -4488,25 +4668,7 @@ impl SourceAdapter for GraphSourceAdapter {
             output_dir.as_os_str().to_os_string(),
         ];
         let value = self.run(args, &request, workspace, self.import_timeout, None)?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The Microsoft Graph Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        import_result_from_adapter_value(value, "Microsoft Graph")
     }
 }
 
@@ -4615,31 +4777,14 @@ impl SourceAdapter for MboxFileSourceAdapter {
             args.push(OsString::from("--path"));
             args.push(path.as_os_str().to_os_string());
         }
-        let value = run_adapter_script(
+        adapter_preview_from_script(
             &self.paths,
             self.paths.mbox_file_adapter_script(),
             "MBOX",
             args,
             workspace,
             self.preview_timeout,
-        )?;
-        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed("The MBOX Adapter preview could not be parsed.".to_string())
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourcePreview {
-            pst_file_name: raw.pst_file_name,
-            configured_address_count: raw.configured_address_count,
-            folders: raw.folders,
-            candidate_folder_count: raw.candidate_folder_count,
-            candidate_message_count: raw.candidate_message_count,
-            files: Vec::new(),
-            total_message_count: raw.total_message_count,
-            sent_label_message_count: raw.sent_label_message_count,
-            from_match_message_count: raw.from_match_message_count,
-        })
+        )
     }
 
     fn import(
@@ -4675,33 +4820,14 @@ impl SourceAdapter for MboxFileSourceAdapter {
             args.push(OsString::from("--entry"));
             args.push(OsString::from(entry));
         }
-        let value = run_adapter_script(
+        adapter_import_from_script(
             &self.paths,
             self.paths.mbox_file_adapter_script(),
             "MBOX",
             args,
             workspace,
             self.import_timeout,
-        )?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The MBOX Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        )
     }
 }
 
@@ -4779,33 +4905,14 @@ impl SourceAdapter for ThunderbirdSourceAdapter {
             OsString::from("--path"),
             profile_path.as_os_str().to_os_string(),
         ];
-        let value = run_adapter_script(
+        adapter_preview_from_script(
             &self.paths,
             self.paths.thunderbird_adapter_script(),
             "Thunderbird",
             args,
             workspace,
             self.preview_timeout,
-        )?;
-        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The Thunderbird Adapter preview could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourcePreview {
-            pst_file_name: raw.pst_file_name,
-            configured_address_count: raw.configured_address_count,
-            folders: raw.folders,
-            candidate_folder_count: raw.candidate_folder_count,
-            candidate_message_count: raw.candidate_message_count,
-            files: Vec::new(),
-            total_message_count: raw.total_message_count,
-            sent_label_message_count: raw.sent_label_message_count,
-            from_match_message_count: raw.from_match_message_count,
-        })
+        )
     }
 
     fn import(
@@ -4839,32 +4946,34 @@ impl SourceAdapter for ThunderbirdSourceAdapter {
             args.push(OsString::from("--entry"));
             args.push(OsString::from(entry));
         }
-        let value = run_adapter_script(
+        adapter_import_from_script(
             &self.paths,
             self.paths.thunderbird_adapter_script(),
             "Thunderbird",
             args,
             workspace,
             self.import_timeout,
-        )?;
-        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
-            AdapterError::Malformed(
-                "The Thunderbird Adapter import result could not be parsed.".to_string(),
-            )
-        })?;
-        if raw.status != "ok" {
-            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
-        }
-        Ok(SourceImportResult {
-            source_id: raw.source_id,
-            imported: raw.imported,
-            skipped: raw.skipped,
-            dropped: raw.dropped,
-            skip_reasons: raw.skip_reasons,
-            drop_reasons: raw.drop_reasons,
-            folders: raw.folders,
-            eml_directory: raw.eml_directory,
-            manifest_path: raw.manifest_path,
-        })
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secret_channel_cleans_up_file_and_directory_on_drop_and_read_error() {
+        let channel = SecretChannel::create("unit").expect("channel");
+        let dir = channel.dir.clone();
+        let path = channel.path().to_path_buf();
+        assert!(path.is_file());
+        assert!(dir.is_dir());
+        let error = channel
+            .read()
+            .expect_err("empty secret file must fail parsing");
+        assert_eq!(error, SourceErrorCode::MalformedOutput);
+        drop(channel);
+        assert!(!path.exists());
+        assert!(!dir.exists());
     }
 }

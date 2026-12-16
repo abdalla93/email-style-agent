@@ -79,6 +79,8 @@ export interface SourceApi {
   startGraphReauth?(sourceId: string): Promise<GraphSignInStartOutcome>;
   pollGraphSignIn?(signInId: string): Promise<GraphSignInPollOutcome>;
   cancelGraphSignIn?(signInId: string): Promise<GraphSignInCancelOutcome>;
+  /** Drop any in-memory refresh-token rotation from an unconfirmed preview. */
+  cancelGraphPreview?(sourceId: string): Promise<void>;
   /** Open a Microsoft verification page in the default browser. */
   openExternalUrl?(url: string): Promise<void>;
 }
@@ -114,6 +116,8 @@ export const tauriSourceApi: SourceApi = {
     invoke<GraphSignInPollOutcome>("poll_graph_sign_in", { signInId }),
   cancelGraphSignIn: (signInId) =>
     invoke<GraphSignInCancelOutcome>("cancel_graph_sign_in", { signInId }),
+  cancelGraphPreview: (sourceId) =>
+    invoke<void>("cancel_graph_preview", { sourceId }),
   openExternalUrl: async (url) => {
     await invoke("open_external_url", { url });
   },

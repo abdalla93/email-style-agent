@@ -35,6 +35,7 @@ const providers: SourceProviderOption[] = [
     description: "Export Sent Items to a .pst file.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "gmail_takeout",
@@ -43,6 +44,7 @@ const providers: SourceProviderOption[] = [
       "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
 ];
 

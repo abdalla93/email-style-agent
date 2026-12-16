@@ -732,7 +732,13 @@ fn forget_source_credentials(app: tauri::AppHandle, source_id: String) -> Forget
         }
     };
     let credentials = WindowsCredentialStore::new();
-    sources::forget_source_credentials(&workspace, &credentials, &source_id)
+    let outcome = sources::forget_source_credentials(&workspace, &credentials, &source_id);
+    if matches!(&outcome, ForgetCredentialsOutcome::Forgotten { .. }) {
+        app.state::<sources::GraphAuthState>()
+            .inner()
+            .clear_pending_rotation(&source_id);
+    }
+    outcome
 }
 
 fn graph_start_failure() -> GraphSignInStartOutcome {
@@ -820,6 +826,15 @@ fn cancel_graph_sign_in(app: tauri::AppHandle, sign_in_id: String) -> GraphSignI
     app.state::<sources::GraphAuthState>()
         .inner()
         .cancel_sign_in(&sign_in_id)
+}
+
+/// Thin Tauri adapter: cancel one Source's unconfirmed preview and drop any
+/// in-memory rotated refresh token that preview did not persist.
+#[tauri::command]
+fn cancel_graph_preview(app: tauri::AppHandle, source_id: String) {
+    app.state::<sources::GraphAuthState>()
+        .inner()
+        .clear_pending_rotation(&source_id);
 }
 
 fn verification_host_allowed(host: &str) -> bool {
@@ -2040,6 +2055,7 @@ pub fn run() {
             start_graph_reauth,
             poll_graph_sign_in,
             cancel_graph_sign_in,
+            cancel_graph_preview,
             open_external_url,
             run_pilot,
             get_redaction_review,

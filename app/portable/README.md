@@ -185,7 +185,7 @@ exports, folders, archives, and profiles are never modified.
 
 ### 7. IMAP (read-only) — optional Network Source
 
-1. Turn on the required account security and create a provider app password
+1. Turn on the required account security and create an app password for your mail service
    when your mail service requires one:
    - **Gmail** — `imap.gmail.com:993`, implicit TLS. Turn on 2-Step Verification
      and create an app password (Google Account → Security → App passwords).

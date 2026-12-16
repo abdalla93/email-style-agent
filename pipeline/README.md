@@ -226,7 +226,7 @@ pipeline\vendor\python\python.exe pipeline\scripts\pst_adapter.py import `
   `invalid_source_id`, `adapter_unavailable`); unexpected failures go through
   the shared safe-print wrapper (`<ErrorClass> at <file>:<line>` only).
 - **Sources metadata:** the App's Rust core owns `data/safe/sources.json`
-  (provider type, label, stable `source_id` such as `src_outlook_0001`, status,
+  (Source Type, label, stable `source_id` such as `src_outlook_0001`, status,
   import counts). Multiple Sources are additive with no schema change; each
   gets its own `source_id` and its own `data/private/eml/<source_id>/` folder.
 - **Decision & fallback:** `libpff-python` 20261030 was vendored and validated on

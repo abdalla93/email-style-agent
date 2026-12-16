@@ -257,7 +257,7 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
   `gmail_takeout_adapter.py`, `mbox_file_adapter.py`, `thunderbird_adapter.py`,
   `imap_adapter.py`, and `graph_adapter.py` (see "Mail Source expansion" below).
 - `src-tauri/tests/outlook_pst_contract.rs` — 7 workflow-seam tests through the real embedded
-  interpreter + libpff-python on a temporary Workspace with the synthetic PST fixture: provider
+  interpreter + libpff-python on a temporary Workspace with the synthetic PST fixture: Source Type
   catalog, add source registry/rejections, preview folder candidates/counts and PST errors,
   confirmation requirement, import counts/manifest rows with `source_id`, untouched original
   PST, classic error presentations, and second-source readiness.

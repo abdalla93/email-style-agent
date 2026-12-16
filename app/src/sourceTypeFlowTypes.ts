@@ -55,6 +55,8 @@ export interface SourceTypeFlowDefinition {
   ReimportStep?: ComponentType<SourceFormStepProps>;
   previewHeading?: string;
   originalNote?: string;
+  /** Optional cleanup when the user leaves a preview without confirming. */
+  cancelPreview?: (api: SourceApi, source: SourceView) => void;
   /** Label for the selected entries in the import result facts (default Entries/Files/Folders). */
   selectionLabel?: string;
   /**
