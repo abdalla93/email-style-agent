@@ -22,6 +22,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,16 @@ pub const MAX_LABEL_CHARS: usize = 80;
 const SOURCES_SCHEMA: u32 = 1;
 const COMING_LATER_NOTE: &str = "Coming later";
 const PST_PATH_OPTION: &str = "pstPath";
+const IMPORT_MANIFEST_FILE: &str = "import_manifest.jsonl";
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn unique_suffix() -> String {
+    format!(
+        "{}-{}",
+        std::process::id(),
+        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    )
+}
 
 /// Static descriptor for one Source Type in the Add source catalog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,6 +365,8 @@ pub enum SourceErrorCode {
     Timeout,
     MalformedOutput,
     StoreFailed,
+    ReplaceFailed,
+    InvalidLabel,
     SourcesStoreCorrupt,
 }
 
@@ -378,6 +391,8 @@ impl SourceErrorCode {
             "timeout" => Self::Timeout,
             "malformed_output" => Self::MalformedOutput,
             "store_failed" => Self::StoreFailed,
+            "replace_failed" => Self::ReplaceFailed,
+            "invalid_label" => Self::InvalidLabel,
             "sources_store_corrupt" => Self::SourcesStoreCorrupt,
             _ => Self::AdapterFailed,
         }
@@ -463,8 +478,18 @@ impl SourceErrorCode {
             ),
             Self::StoreFailed => (
                 "Source list could not be saved",
-                "The Workspace source list (data/safe/sources.json) could not be written.",
+                "The Workspace source list (data/safe/sources.json) could not be written. Your previous converted mail was kept.",
                 "Check that the Workspace folder is writable, then try again.",
+            ),
+            Self::ReplaceFailed => (
+                "Converted mail could not be replaced",
+                "The new export could not be swapped into the Private Zone. Your previous converted mail was kept.",
+                "Check that the Workspace folder is writable, then try again.",
+            ),
+            Self::InvalidLabel => (
+                "Source name is invalid",
+                "Source names must be 1 to 80 characters and cannot contain control characters.",
+                "Change the source name, then try again.",
             ),
             Self::SourcesStoreCorrupt => (
                 "Source list could not be read",
@@ -572,6 +597,14 @@ pub trait SourceAdapter: Send + Sync {
         options: &SourceOptions,
     ) -> Result<SourcePreview, AdapterError>;
 
+    /// Convert the confirmed candidates into `.eml` files and
+    /// `import_manifest.jsonl` inside `output_dir`, which is a workflow-owned
+    /// staging directory in the Private Zone. Adapters must never write to or
+    /// replace the final `data/private/eml/<source_id>/` directory themselves:
+    /// the shared workflow swaps staging into place atomically only after the
+    /// adapter succeeds and the Source registry is updated. This one contract
+    /// gives first import, Import again, and every later Source Type the same
+    /// failure-safe replacement behavior.
     fn import(
         &self,
         workspace: &Path,
@@ -579,6 +612,7 @@ pub trait SourceAdapter: Send + Sync {
         source_id: &str,
         options: &SourceOptions,
         selection: &[String],
+        output_dir: &Path,
     ) -> Result<SourceImportResult, AdapterError>;
 }
 
@@ -650,7 +684,20 @@ fn write_store(workspace: &Path, file: &SourcesFile) -> Result<(), String> {
     }
     let mut text = serde_json::to_string_pretty(file).map_err(|err| err.to_string())?;
     text.push('\n');
-    fs::write(&path, text).map_err(|err| err.to_string())
+    // Write a sibling temp file and replace the registry so a failed write
+    // cannot leave a truncated sources.json behind.
+    let temp_path = path.with_file_name(format!(".sources.json.tmp-{}", unique_suffix()));
+    if let Err(err) = fs::write(&temp_path, text) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(err.to_string());
+    }
+    match fs::rename(&temp_path, &path) {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            let _ = fs::remove_file(&temp_path);
+            Err(err.to_string())
+        }
+    }
 }
 
 fn source_view(record: &SourceRecord) -> SourceView {
@@ -721,6 +768,22 @@ fn next_source_id(store: &SourcesFile, prefix: &str) -> String {
     }
 }
 
+fn validate_source_label(label: &str) -> Result<String, String> {
+    let trimmed = label.trim();
+    if trimmed.is_empty() {
+        return Err("Enter a name for this source.".to_string());
+    }
+    if trimmed.chars().count() > MAX_LABEL_CHARS {
+        return Err(format!(
+            "Source name must be {MAX_LABEL_CHARS} characters or fewer."
+        ));
+    }
+    if trimmed.chars().any(|ch| ch.is_control()) {
+        return Err("Source name cannot contain control characters.".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
 /// Add a Source: validates the Source Type and label and persists a stable
 /// `source_id` in `data/safe/sources.json`. Coming-later Source Types are
 /// rejected with a clear message; ids increment per Source Type prefix and the
@@ -755,25 +818,15 @@ pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -
         };
     }
 
-    let trimmed = label.trim();
-    if trimmed.is_empty() {
-        return AddSourceOutcome::Invalid {
-            field: "label".to_string(),
-            message: "Enter a name for this source.".to_string(),
-        };
-    }
-    if trimmed.chars().count() > MAX_LABEL_CHARS {
-        return AddSourceOutcome::Invalid {
-            field: "label".to_string(),
-            message: format!("Source name must be {MAX_LABEL_CHARS} characters or fewer."),
-        };
-    }
-    if trimmed.chars().any(|ch| ch.is_control()) {
-        return AddSourceOutcome::Invalid {
-            field: "label".to_string(),
-            message: "Source name cannot contain control characters.".to_string(),
-        };
-    }
+    let trimmed = match validate_source_label(label) {
+        Ok(value) => value,
+        Err(message) => {
+            return AddSourceOutcome::Invalid {
+                field: "label".to_string(),
+                message,
+            };
+        }
+    };
 
     let mut store = match load_store(workspace) {
         Ok(store) => store,
@@ -785,7 +838,7 @@ pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -
     let record = SourceRecord {
         source_id,
         source_type: descriptor.id.to_string(),
-        label: trimmed.to_string(),
+        label: trimmed,
         created_at: now.to_string(),
         status: SourceStatus::Registered,
         import: None,
@@ -913,6 +966,10 @@ pub fn preview_pst(
     )
 }
 
+fn remove_dir_if_exists(path: &Path) {
+    let _ = fs::remove_dir_all(path);
+}
+
 fn import_into_store(
     workspace: &Path,
     mut store: SourcesFile,
@@ -921,6 +978,7 @@ fn import_into_store(
     source_type: &str,
     now: &str,
     source_id: &str,
+    label_update: Option<&str>,
     options: &SourceOptions,
     selection: &[String],
 ) -> SourceImportOutcome {
@@ -932,10 +990,34 @@ fn import_into_store(
     if selection.iter().all(|item| item.trim().is_empty()) {
         return import_error(SourceErrorCode::NoFoldersSelected, None);
     }
+    let validated_label = match label_update {
+        Some(label) => match validate_source_label(label) {
+            Ok(label) => Some(label),
+            Err(_) => return import_error(SourceErrorCode::InvalidLabel, None),
+        },
+        None => None,
+    };
 
-    let result = match adapter.import(workspace, source_type, source_id, options, selection) {
+    let eml_root = workspace.join("data").join("private").join("eml");
+    if fs::create_dir_all(&eml_root).is_err() {
+        return import_error(SourceErrorCode::ReplaceFailed, None);
+    }
+    let staging_dir = eml_root.join(format!(".staging-{source_id}-{}", unique_suffix()));
+    if fs::create_dir_all(&staging_dir).is_err() {
+        return import_error(SourceErrorCode::ReplaceFailed, None);
+    }
+
+    let result = match adapter.import(
+        workspace,
+        source_type,
+        source_id,
+        options,
+        selection,
+        &staging_dir,
+    ) {
         Ok(result) => result,
         Err(error) => {
+            remove_dir_if_exists(&staging_dir);
             let (code, title, message, hint) = adapter_error_parts(error);
             return SourceImportOutcome::Error {
                 code,
@@ -945,11 +1027,33 @@ fn import_into_store(
             };
         }
     };
-    if result.source_id != source_id {
+    if result.source_id != source_id || !staging_dir.join(IMPORT_MANIFEST_FILE).is_file() {
+        remove_dir_if_exists(&staging_dir);
         return import_error(SourceErrorCode::MalformedOutput, None);
     }
 
+    let final_dir = eml_root.join(source_id);
+    let backup_dir = eml_root.join(format!(".backup-{source_id}-{}", unique_suffix()));
+    let mut moved_previous = false;
+    if final_dir.exists() {
+        if fs::rename(&final_dir, &backup_dir).is_err() {
+            remove_dir_if_exists(&staging_dir);
+            return import_error(SourceErrorCode::ReplaceFailed, None);
+        }
+        moved_previous = true;
+    }
+    if fs::rename(&staging_dir, &final_dir).is_err() {
+        if moved_previous {
+            let _ = fs::rename(&backup_dir, &final_dir);
+        }
+        remove_dir_if_exists(&staging_dir);
+        return import_error(SourceErrorCode::ReplaceFailed, None);
+    }
+
     let record = &mut store.sources[index];
+    if let Some(label) = validated_label {
+        record.label = label;
+    }
     record.status = SourceStatus::Imported;
     record.import = Some(ImportSummary {
         imported: result.imported,
@@ -961,7 +1065,17 @@ fn import_into_store(
         imported_at: now.to_string(),
     });
     if write_store(workspace, &store).is_err() {
+        // Keep the previous converted-mail set and manifest intact if the
+        // Source registry cannot be updated.
+        remove_dir_if_exists(&final_dir);
+        if moved_previous {
+            let _ = fs::rename(&backup_dir, &final_dir);
+        }
+        remove_dir_if_exists(&staging_dir);
         return import_error(SourceErrorCode::StoreFailed, None);
+    }
+    if moved_previous {
+        remove_dir_if_exists(&backup_dir);
     }
     SourceImportOutcome::Imported {
         result,
@@ -969,13 +1083,12 @@ fn import_into_store(
     }
 }
 
-/// Import confirmed Sent candidates for a registered Source, dispatching by
-/// the Source Type stored in the Source registry.
-pub fn import_source(
+fn import_registered_source(
     workspace: &Path,
     adapters: &SourceAdapterRegistry,
     now: &str,
     source_id: &str,
+    label_update: Option<&str>,
     options: &SourceOptions,
     selection: &[String],
 ) -> SourceImportOutcome {
@@ -1002,6 +1115,48 @@ pub fn import_source(
         &source_type,
         now,
         source_id,
+        label_update,
+        options,
+        selection,
+    )
+}
+
+/// Import confirmed Sent candidates for a registered Source, dispatching by
+/// the Source Type stored in the Source registry. Staging output is swapped
+/// into `data/private/eml/<source_id>/` only after conversion succeeds and the
+/// registry update succeeds.
+pub fn import_source(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    now: &str,
+    source_id: &str,
+    options: &SourceOptions,
+    selection: &[String],
+) -> SourceImportOutcome {
+    import_registered_source(
+        workspace, adapters, now, source_id, None, options, selection,
+    )
+}
+
+/// Import again for an existing Source: same `source_id` and Source record,
+/// fresh Adapter input/selection, updated label/counts/folders/paths/time, and
+/// atomic replacement of the converted mail set. Any failure keeps the previous
+/// `.eml` set, manifest, counts, and timestamp intact and cleans up staging.
+pub fn reimport_source(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    now: &str,
+    source_id: &str,
+    label: &str,
+    options: &SourceOptions,
+    selection: &[String],
+) -> SourceImportOutcome {
+    import_registered_source(
+        workspace,
+        adapters,
+        now,
+        source_id,
+        Some(label),
         options,
         selection,
     )
@@ -1037,6 +1192,7 @@ pub fn import_pst(
         &source_type,
         now,
         source_id,
+        None,
         &SourceOptions::pst_path(pst_path),
         folders,
     )
@@ -1240,6 +1396,7 @@ impl SourceAdapter for PstSourceAdapter {
         source_id: &str,
         options: &SourceOptions,
         folders: &[String],
+        output_dir: &Path,
     ) -> Result<SourceImportResult, AdapterError> {
         let pst_path = pst_path_from_options(options, "Choose a .pst file to import.")?;
         let mut args = vec![
@@ -1250,6 +1407,8 @@ impl SourceAdapter for PstSourceAdapter {
             pst_path.as_os_str().to_os_string(),
             OsString::from("--source-id"),
             OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
         ];
         for folder in folders {
             args.push(OsString::from("--folder"));

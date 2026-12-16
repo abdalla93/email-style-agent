@@ -91,6 +91,15 @@
   font-size: 18px;
 }
 
+.source-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .source-type {
   color: var(--muted);
   font-size: 14px;

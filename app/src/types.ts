@@ -337,6 +337,8 @@ export type SourceErrorCode =
   | "timeout"
   | "malformed_output"
   | "store_failed"
+  | "replace_failed"
+  | "invalid_label"
   | "sources_store_corrupt";
 
 export type SourcePreviewOutcome =

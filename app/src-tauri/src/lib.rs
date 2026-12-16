@@ -607,6 +607,35 @@ async fn import_source(
     }
 }
 
+/// Thin Tauri adapter: Import again for an existing Source using a fresh
+/// Adapter input/selection, keeping the same source_id and updating the record
+/// only after atomic replacement succeeds.
+#[tauri::command]
+async fn reimport_source(
+    app: tauri::AppHandle,
+    source_id: String,
+    label: String,
+    options: sources::SourceOptions,
+    selection: Vec<String>,
+) -> SourceImportOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(_) => return import_setup_failure(),
+    };
+    let adapters = sources::SourceAdapterRegistry::with_pst(pipeline_paths(&app));
+    let now = workspace::utc_timestamp_now();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        sources::reimport_source(
+            &workspace, &adapters, &now, &source_id, &label, &options, &selection,
+        )
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => import_setup_failure(),
+    }
+}
+
 fn index_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
@@ -1764,6 +1793,7 @@ pub fn run() {
             add_source,
             preview_source,
             import_source,
+            reimport_source,
             run_pilot,
             get_redaction_review,
             add_private_name,
