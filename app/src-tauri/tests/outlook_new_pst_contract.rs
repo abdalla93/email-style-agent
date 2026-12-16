@@ -258,20 +258,27 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
         .unwrap();
     assert!(mbox.available);
     assert!(mbox.availability_note.is_none());
-    for coming in [PROVIDER_THUNDERBIRD, PROVIDER_MICROSOFT_GRAPH] {
-        let provider = catalog.iter().find(|item| item.id == coming).unwrap();
-        assert!(!provider.available, "{coming} must be coming later");
-        assert!(
-            !provider.description.trim().is_empty(),
-            "{coming} needs a description"
-        );
-        let note = provider
-            .availability_note
-            .as_deref()
-            .unwrap_or_default()
-            .to_lowercase();
-        assert!(note.contains("coming later"), "note for {coming}: {note}");
-    }
+    let thunderbird = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_THUNDERBIRD)
+        .unwrap();
+    assert!(thunderbird.available);
+    assert!(thunderbird.availability_note.is_none());
+    let graph = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
+        .unwrap();
+    assert!(!graph.available, "Microsoft Graph must be coming later");
+    assert!(
+        !graph.description.trim().is_empty(),
+        "Microsoft Graph needs a description"
+    );
+    let note = graph
+        .availability_note
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase();
+    assert!(note.contains("coming later"), "note for graph: {note}");
     let imap = catalog
         .iter()
         .find(|item| item.id == PROVIDER_IMAP)

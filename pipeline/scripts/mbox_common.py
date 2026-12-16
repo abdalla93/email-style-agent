@@ -1,7 +1,7 @@
 """Reusable Python standard-library mbox reader and .eml converter.
 
 Used by file Source Adapters that read mbox exports (Gmail / Google
-Workspace Takeout and generic MBOX files). It only reads the
+Workspace Takeout, Thunderbird profiles, and generic MBOX files). It only reads the
 original export and returns raw RFC 5322 message bytes for the Adapter to write
 as plain ``.eml`` files; it never writes to the export or parses mail into
 downstream records.

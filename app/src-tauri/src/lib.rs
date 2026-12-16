@@ -541,6 +541,13 @@ fn get_sources(app: tauri::AppHandle) -> SourcesView {
     }
 }
 
+/// Thin Tauri adapter: discover default local Thunderbird profiles on Windows
+/// (profiles.ini / standard Profiles folders). Read-only and secret-free.
+#[tauri::command]
+fn discover_thunderbird_profiles() -> sources::ThunderbirdDiscoveryView {
+    sources::discover_thunderbird_profiles(&sources::ThunderbirdProfileDiscovery::for_current_user())
+}
+
 /// Thin Tauri adapter: "Add source" → register a Source with a stable id.
 #[tauri::command]
 fn add_source(app: tauri::AppHandle, source_type: String, label: String) -> AddSourceOutcome {
@@ -1869,6 +1876,7 @@ pub fn run() {
             save_prompt_override,
             reset_prompt_override,
             get_sources,
+            discover_thunderbird_profiles,
             add_source,
             preview_source,
             import_source,

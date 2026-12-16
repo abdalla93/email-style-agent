@@ -17,10 +17,14 @@
 //! [`EmlSourceAdapter`], which runs the stdlib-only `scripts/eml_adapter.py`.
 //! Gmail / Google Workspace runs the stdlib-only [`GmailTakeoutSourceAdapter`]
 //! (`scripts/gmail_takeout_adapter.py`) for Takeout `.mbox`/`.zip`/`.tgz`
-//! exports, and MBOX file runs the stdlib-only [`MboxFileSourceAdapter`]
-//! (`scripts/mbox_file_adapter.py`) for generic `.mbox` files/folders. Adding a
-//! future Adapter only needs to implement [`SourceAdapter`], register it, and
-//! produce the same `.eml` + manifest layout; downstream stages stay
+//! exports. Thunderbird runs the stdlib-only [`ThunderbirdSourceAdapter`]
+//! (`scripts/thunderbird_adapter.py`) for local Sent mbox files in profiles or
+//! folders, with injectable profile discovery in [`ThunderbirdProfileDiscovery`].
+//! MBOX file runs the stdlib-only [`MboxFileSourceAdapter`]
+//! (`scripts/mbox_file_adapter.py`) for generic `.mbox` files/folders. IMAP
+//! runs the stdlib-only [`ImapSourceAdapter`] (`scripts/imap_adapter.py`).
+//! Adding a future Adapter only needs to implement [`SourceAdapter`], register
+//! it, and produce the same `.eml` + manifest layout; downstream stages stay
 //! provider-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,6 +65,7 @@ const PST_PATH_OPTION: &str = "pstPath";
 const EML_PATH_OPTION: &str = "emlPath";
 const GMAIL_PATHS_OPTION: &str = "gmailPaths";
 const GMAIL_PATH_OPTION: &str = "gmailPath";
+const THUNDERBIRD_PATH_OPTION: &str = "thunderbirdPath";
 const MBOX_PATHS_OPTION: &str = "mboxPaths";
 const MBOX_PATH_OPTION: &str = "mboxPath";
 const IMPORT_MANIFEST_FILE: &str = "import_manifest.jsonl";
@@ -90,9 +95,9 @@ pub struct SourceTypeDescriptor {
 }
 
 /// The eight Source Types in the agreed display order. Classic Outlook, new
-/// Outlook, Gmail / Google Workspace, MBOX file, EML files, and read-only IMAP
-/// are available; Thunderbird and Microsoft Graph stay listed as coming later
-/// until their Adapter tickets land.
+/// Outlook, Gmail / Google Workspace, MBOX file, EML files, Thunderbird, and
+/// read-only IMAP are available; Microsoft Graph stays listed as coming later
+/// until its Adapter ticket lands.
 pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_PST,
@@ -138,9 +143,9 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         id: PROVIDER_THUNDERBIRD,
         label: "Thunderbird",
         prefix: "thunderbird",
-        description: "Local Thunderbird Sent mbox file.",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        description: "Import local Sent mail from a Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
+        available: true,
+        availability_note: None,
     },
     SourceTypeDescriptor {
         id: PROVIDER_IMAP,
@@ -756,6 +761,60 @@ impl SourceErrorCode {
                 ),
                 _ => self.presentation(),
             }
+        } else if source_type == PROVIDER_THUNDERBIRD {
+            match self {
+                Self::AdapterUnavailable | Self::AdapterMissing => (
+                    "Thunderbird Adapter is missing",
+                    "The bundled Python pipeline is not available.",
+                    pipeline::VENDOR_HINT,
+                ),
+                Self::AdapterFailed => (
+                    "Thunderbird import failed",
+                    "The Thunderbird Adapter could not complete. The original Thunderbird profile was not modified.",
+                    "Close Thunderbird, check the profile folder or mbox file and try again, or run Diagnostics.",
+                ),
+                Self::Timeout => (
+                    "Thunderbird Adapter timed out",
+                    "The Thunderbird Adapter did not finish in time.",
+                    "Close Thunderbird and try again; for a very large profile, choose a smaller mail folder or Sent mbox file first.",
+                ),
+                Self::MalformedOutput => (
+                    "Unexpected Thunderbird Adapter output",
+                    "The Thunderbird Adapter returned output that could not be read. No mail was modified.",
+                    "Run Diagnostics to verify the bundled pipeline, then try again.",
+                ),
+                Self::ExportNotFound => (
+                    "Thunderbird profile or mbox not found",
+                    "The selected Thunderbird profile folder, mail folder, or mbox file was not found. It may have been moved or renamed.",
+                    "Close Thunderbird, then choose a Thunderbird profile folder, mail folder, or Sent mbox file, or type its path.",
+                ),
+                Self::EmptyExport => (
+                    "Thunderbird profile has no Sent mail",
+                    "No Sent-named mbox files such as Sent or Sent Items were found in the selected Thunderbird profile or folder.",
+                    "Close Thunderbird and choose a Thunderbird profile folder that contains Sent or Sent Items mbox files, or choose a Sent mbox file directly.",
+                ),
+                Self::InvalidExport => (
+                    "Thunderbird mail could not be read",
+                    "A selected Thunderbird profile or Sent mbox file could not be read. The original profile was not modified.",
+                    "Close Thunderbird, check that the profile folder is readable, or choose a plain local Sent mbox file, then try again.",
+                ),
+                Self::NoSentCandidates => (
+                    "No Thunderbird Sent mail candidates found",
+                    "No messages in the Sent-named Thunderbird mbox files matched your configured sending addresses.",
+                    "Close Thunderbird, check that the Sent mbox files contain mail from your configured addresses, then try again.",
+                ),
+                Self::UnknownEntry => (
+                    "Mbox file not found in Thunderbird profile",
+                    "One of the selected Sent mbox files is not present in the selected Thunderbird profile or folder.",
+                    "Close Thunderbird, inspect the profile folder again, and choose from the listed Sent mbox files.",
+                ),
+                Self::NoFoldersSelected => (
+                    "No Sent mbox files selected",
+                    "Select at least one Sent mbox file to import.",
+                    "Go back, select a Sent mbox file, and confirm the import.",
+                ),
+                _ => self.presentation(),
+            }
         } else if source_type == PROVIDER_MBOX_FILE {
             match self {
                 Self::ExportNotFound => (
@@ -915,6 +974,10 @@ impl SourceOptions {
         Self::new().with(GMAIL_PATHS_OPTION, serde_json::Value::Array(values))
     }
 
+    pub fn thunderbird_path(path: impl Into<String>) -> Self {
+        Self::new().with(THUNDERBIRD_PATH_OPTION, path.into())
+    }
+
     pub fn mbox_paths<I, S>(paths: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -1015,6 +1078,302 @@ impl CredentialStore for NoCredentialStore {
     }
 }
 
+/// One detected local Thunderbird profile option shown in the Add source flow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThunderbirdProfileView {
+    pub name: String,
+    pub profile_path: String,
+    pub is_default: bool,
+}
+
+/// Result of discovering default local Thunderbird profiles. `problem` is a
+/// safe message (never mail content or password-store data) when a default
+/// location, `profiles.ini`, or a listed profile folder was unreadable/missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThunderbirdDiscoveryView {
+    pub profiles: Vec<ThunderbirdProfileView>,
+    pub problem: Option<String>,
+}
+
+/// Injectable Thunderbird profile discovery over explicit default profile roots
+/// (production uses `%APPDATA%\Thunderbird` roots; tests inject synthetic temp
+/// roots and never read real user profiles).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThunderbirdProfileDiscovery {
+    roots: Vec<PathBuf>,
+}
+
+impl ThunderbirdProfileDiscovery {
+    pub fn for_current_user() -> Self {
+        let mut roots = Vec::new();
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let base = PathBuf::from(appdata);
+            roots.push(base.join("Thunderbird"));
+            roots.push(base.join("Mozilla").join("Thunderbird"));
+        }
+        Self { roots }
+    }
+
+    pub fn with_roots<I, P>(roots: I) -> Self
+    where
+        I: IntoIterator<Item = P>,
+        P: Into<PathBuf>,
+    {
+        Self {
+            roots: roots.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    pub fn discover(&self) -> ThunderbirdDiscoveryView {
+        let mut profiles: Vec<ThunderbirdProfileView> = Vec::new();
+        let mut problem: Option<String> = None;
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for root in &self.roots {
+            if !root.exists() {
+                continue;
+            }
+            if !root.is_dir() {
+                problem.get_or_insert_with(|| {
+                    "A default Thunderbird profile location could not be read. Browse to a profile folder or mbox below."
+                        .to_string()
+                });
+                continue;
+            }
+            if let Some(ini_path) = find_profiles_ini(root, &mut problem) {
+                if !ini_path.is_file() {
+                    problem.get_or_insert_with(|| {
+                        "Thunderbird profile list (profiles.ini) could not be read. Browse to a profile folder or mbox below."
+                            .to_string()
+                    });
+                } else {
+                    match fs::read_to_string(&ini_path) {
+                        Ok(text) => {
+                            for raw in parse_thunderbird_profiles_ini(&text) {
+                                let normalized = normalize_thunderbird_path(&raw.path);
+                                let resolved = if raw.is_relative {
+                                    root.join(normalized)
+                                } else {
+                                    PathBuf::from(normalized)
+                                };
+                                add_thunderbird_profile_candidate(
+                                    &resolved,
+                                    raw.name,
+                                    raw.is_default,
+                                    &mut profiles,
+                                    &mut seen,
+                                    &mut problem,
+                                );
+                            }
+                        }
+                        Err(_) => {
+                            problem.get_or_insert_with(|| {
+                                "Thunderbird profile list (profiles.ini) could not be read. Browse to a profile folder or mbox below."
+                                    .to_string()
+                            });
+                        }
+                    }
+                }
+            }
+            for folder_name in ["Profiles", "profiles"] {
+                let profiles_dir = root.join(folder_name);
+                if !profiles_dir.is_dir() {
+                    continue;
+                }
+                match fs::read_dir(&profiles_dir) {
+                    Ok(entries) => {
+                        let mut candidates: Vec<PathBuf> = entries
+                            .filter_map(|entry| entry.ok())
+                            .map(|entry| entry.path())
+                            .collect();
+                        candidates.sort();
+                        for path in candidates {
+                            if !path.is_dir() {
+                                continue;
+                            }
+                            let name = path
+                                .file_name()
+                                .map(|value| value.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "Thunderbird profile".to_string());
+                            add_thunderbird_profile_candidate(
+                                &path,
+                                name,
+                                false,
+                                &mut profiles,
+                                &mut seen,
+                                &mut problem,
+                            );
+                        }
+                    }
+                    Err(_) => {
+                        problem.get_or_insert_with(|| {
+                            "Default Thunderbird profile folders could not be read. Browse to a profile folder or mbox below."
+                                .to_string()
+                        });
+                    }
+                }
+            }
+        }
+        ThunderbirdDiscoveryView { profiles, problem }
+    }
+}
+
+fn find_profiles_ini(root: &Path, problem: &mut Option<String>) -> Option<PathBuf> {
+    for candidate in ["profiles.ini", "Profiles.ini"] {
+        let path = root.join(candidate);
+        if path.exists() {
+            return Some(path);
+        }
+    }
+    match fs::read_dir(root) {
+        Ok(entries) => entries.filter_map(|entry| entry.ok()).find_map(|entry| {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("profiles.ini")
+            {
+                Some(entry.path())
+            } else {
+                None
+            }
+        }),
+        Err(_) => {
+            problem.get_or_insert_with(|| {
+                "Default Thunderbird profile locations could not be read. Browse to a profile folder or mbox below."
+                    .to_string()
+            });
+            None
+        }
+    }
+}
+
+fn normalize_thunderbird_path(raw: &str) -> String {
+    raw.chars()
+        .map(|ch| {
+            if ch == '/' || ch == '\\' {
+                std::path::MAIN_SEPARATOR
+            } else {
+                ch
+            }
+        })
+        .collect()
+}
+
+struct RawThunderbirdIniProfile {
+    name: String,
+    path: String,
+    is_relative: bool,
+    is_default: bool,
+}
+
+fn parse_thunderbird_profiles_ini(text: &str) -> Vec<RawThunderbirdIniProfile> {
+    let mut sections: Vec<(String, BTreeMap<String, String>)> = Vec::new();
+    let mut current_section: Option<String> = None;
+    let mut current_values: BTreeMap<String, String> = BTreeMap::new();
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            if let Some(name) = current_section.take() {
+                sections.push((name, std::mem::take(&mut current_values)));
+            }
+            current_section = Some(line[1..line.len() - 1].trim().to_string());
+            current_values.clear();
+            continue;
+        }
+        if current_section.is_some()
+            && let Some((key, value)) = line.split_once('=')
+        {
+            current_values.insert(key.trim().to_ascii_lowercase(), value.trim().to_string());
+        }
+    }
+    if let Some(name) = current_section {
+        sections.push((name, current_values));
+    }
+    sections
+        .into_iter()
+        .filter(|(section, _)| section.to_ascii_lowercase().starts_with("profile"))
+        .filter_map(|(_, values)| {
+            let path = values.get("path").cloned().unwrap_or_default();
+            let trimmed_path = path.trim().trim_matches('"').to_string();
+            if trimmed_path.is_empty() {
+                return None;
+            }
+            let name = values
+                .get("name")
+                .map(|value| value.trim().trim_matches('"').to_string())
+                .unwrap_or_default();
+            let is_relative = values
+                .get("isrelative")
+                .map(|value| value.trim() != "0")
+                .unwrap_or(true);
+            let is_default = values
+                .get("default")
+                .map(|value| value.trim() == "1")
+                .unwrap_or(false);
+            Some(RawThunderbirdIniProfile {
+                name,
+                path: trimmed_path,
+                is_relative,
+                is_default,
+            })
+        })
+        .collect()
+}
+
+fn add_thunderbird_profile_candidate(
+    path: &Path,
+    name: String,
+    is_default: bool,
+    profiles: &mut Vec<ThunderbirdProfileView>,
+    seen: &mut BTreeSet<String>,
+    problem: &mut Option<String>,
+) {
+    if !path.is_dir() {
+        problem.get_or_insert_with(|| {
+            "Some Thunderbird profile folders listed in profiles.ini were not found. Browse to a profile folder or mbox below."
+                .to_string()
+        });
+        return;
+    }
+    if fs::read_dir(path).is_err() {
+        problem.get_or_insert_with(|| {
+            "A Thunderbird profile folder could not be read. Browse to a profile folder or mbox below."
+                .to_string()
+        });
+        return;
+    }
+    let display = path.to_string_lossy().into_owned();
+    if !seen.insert(display.to_lowercase()) {
+        return;
+    }
+    let trimmed_name = name.trim();
+    let final_name = if trimmed_name.is_empty() {
+        path.file_name()
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Thunderbird profile".to_string())
+    } else {
+        trimmed_name.to_string()
+    };
+    profiles.push(ThunderbirdProfileView {
+        name: final_name,
+        profile_path: display,
+        is_default,
+    });
+}
+
+/// Discover default local Thunderbird profiles through an injectable discovery
+/// seam. Production uses [`ThunderbirdProfileDiscovery::for_current_user`];
+/// tests inject synthetic roots and never touch real profiles.
+pub fn discover_thunderbird_profiles(
+    discovery: &ThunderbirdProfileDiscovery,
+) -> ThunderbirdDiscoveryView {
+    discovery.discover()
+}
+
 /// Adapter error before mapping to user-facing outcome text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdapterError {
@@ -1084,13 +1443,14 @@ impl SourceAdapterRegistry {
     }
 
     /// All builtin Source Adapters for production workflows: PST (classic and
-    /// new Outlook), EML files, Gmail / Google Workspace Takeout, generic MBOX
-    /// files, and read-only IMAP.
+    /// new Outlook), EML files, Gmail / Google Workspace Takeout, Thunderbird,
+    /// generic MBOX files, and read-only IMAP.
     pub fn with_builtin_adapters(paths: PipelinePaths) -> Self {
         Self::new()
             .register(Box::new(PstSourceAdapter::new(paths.clone())))
             .register(Box::new(EmlSourceAdapter::new(paths.clone())))
             .register(Box::new(GmailTakeoutSourceAdapter::new(paths.clone())))
+            .register(Box::new(ThunderbirdSourceAdapter::new(paths.clone())))
             .register(Box::new(MboxFileSourceAdapter::new(paths.clone())))
             .register(Box::new(ImapSourceAdapter::new(paths)))
     }
@@ -3165,6 +3525,170 @@ impl SourceAdapter for MboxFileSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The MBOX Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+fn thunderbird_path_from_options(
+    options: &SourceOptions,
+    missing_detail: &str,
+) -> Result<PathBuf, AdapterError> {
+    let trimmed = options
+        .get_str(THUNDERBIRD_PATH_OPTION)
+        .map(str::trim)
+        .unwrap_or("");
+    if trimmed.is_empty() {
+        return Err(AdapterError::DomainDetail(
+            SourceErrorCode::ExportNotFound,
+            missing_detail.to_string(),
+        ));
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.exists() {
+        return Err(AdapterError::Domain(SourceErrorCode::ExportNotFound));
+    }
+    Ok(path)
+}
+
+/// Production Thunderbird Adapter backed by the bundled stdlib-only Python
+/// pipeline (`scripts/thunderbird_adapter.py`). It reads plain local Sent mbox
+/// files from a profile/folder or mbox path and never modifies the profile.
+pub struct ThunderbirdSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+}
+
+impl ThunderbirdSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+        }
+    }
+}
+
+impl SourceAdapter for ThunderbirdSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_THUNDERBIRD]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let profile_path = thunderbird_path_from_options(
+            options,
+            "Choose a Thunderbird profile folder, mail folder, or mbox file to inspect.",
+        )?;
+        let args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--path"),
+            profile_path.as_os_str().to_os_string(),
+        ];
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.thunderbird_adapter_script(),
+            "Thunderbird",
+            args,
+            workspace,
+            self.preview_timeout,
+        )?;
+        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The Thunderbird Adapter preview could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: raw.pst_file_name,
+            configured_address_count: raw.configured_address_count,
+            folders: raw.folders,
+            candidate_folder_count: raw.candidate_folder_count,
+            candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: raw.sent_label_message_count,
+            from_match_message_count: raw.from_match_message_count,
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        entries: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let profile_path = thunderbird_path_from_options(
+            options,
+            "Choose a Thunderbird profile folder, mail folder, or mbox file to import.",
+        )?;
+        let mut args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--path"),
+            profile_path.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        for entry in entries {
+            if entry.trim().is_empty() {
+                continue;
+            }
+            args.push(OsString::from("--entry"));
+            args.push(OsString::from(entry));
+        }
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.thunderbird_adapter_script(),
+            "Thunderbird",
+            args,
+            workspace,
+            self.import_timeout,
+        )?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The Thunderbird Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {
