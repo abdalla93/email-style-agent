@@ -6,7 +6,7 @@
 
 **Decision refs:** Q26, Q29, Q31, Q33, Q34, Q35, Q36 · ADR 0004, ADR 0005
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The catalog enables **Microsoft 365 / Outlook.com (read-only)** in order; adding a Source uses type `microsoft_graph` and `src_graph_0001`-style ids.
 - [ ] The flow shows guided instructions for registering a free personal Entra app (supported accounts, public client flows enabled, delegated `Mail.Read`, no client secret, work/school admin-consent caveat) and validates/stores a user-supplied client ID; no project-owned client ID is assumed.
@@ -16,3 +16,7 @@
 - [ ] Import again reuses stored profile/valid refresh token (or prompts sign-in), previews/confirms, and atomically replaces the same Source's `.eml` set/manifest while preserving the previous import on failure; **Forget credentials** deletes the refresh token idempotently, keeps the Source record/`.eml`, and updates saved-credentials status.
 - [ ] Graph HTTP transport is an injectable seam (production uses TLS-verifying standard-library HTTP; tests use a deterministic fake transport recording methods, scopes, paging, and token requests; no sockets/DNS in tests). Python adapter tests cover device-code polling/expiry/cancel, token refresh, paging, throttling retry, MIME fetch, From filtering, and errors; Rust workflow-seam contract tests use real embedded Python + fake transport + in-memory credential store for add/preview/confirm/import/re-import/forget/admin-consent and secret non-leak; Vitest covers the tile, instructions, client ID/device-code panel, preview/confirm/result/errors, re-import/forget, saved status, and secret-safe rendering.
 - [ ] `scripts/check.ps1` passes on the ticket branch; no new wheels or third-party notices.
+
+## Comments
+
+Closed 2026-12-16. Merged `ticket/09-microsoft-graph-source` (8afbeaa) into `feat/mail-source-expansion` at 790523b; resolved merge conflicts with Thunderbird (catalog comment, registry doc, Outlook contract catalog assertions, `sourceTypeFlows` imports), removed the now-unused `COMING_LATER_NOTE`, and updated stale coming-later assertions in Gmail/Outlook/Thunderbird contract tests. Verified full check gate green (pipeline, rust fmt/clippy/tests, frontend tests/build, lints); targeted Graph contract 10, Graph Python 25, Graph Vitest 15 reported passing on the feature branch. Added `microsoft_graph` Source Type/prefix, stdlib `graph_adapter.py` with injectable HTTP transport + fake tests, device-code sign-in state/commands, refresh tokens in per-Source Credential Manager targets and client/account profiles in Private Zone, GET-only paged `sentitems` preview/import with raw MIME via `/me/messages/{id}/$value`, throttling backoff, and Graph form/flow plus portable required-script entries. Live device-code sign-in/fetch remain manual follow-ups.
