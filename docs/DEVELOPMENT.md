@@ -14,6 +14,7 @@ Deeper references:
 - [pipeline/README.md](../pipeline/README.md) — Python pipeline scripts, adapters, vendoring, and tests
 - [docs/device-proof-v1.md](device-proof-v1.md) — real Windows device-proof results and known limitations
 - [docs/device-proof-mail-expansion.md](device-proof-mail-expansion.md) — Mail Source expansion Windows device proof, evidence, and manual follow-ups
+- [docs/agents/spec-checklist.md](agents/spec-checklist.md) — spec/ticket rules: contract checks, parallel composition, device-proof ownership, worktree env, tool economy
 - [CODING_STANDARDS.md](../CODING_STANDARDS.md) — review-time judgement calls (tests, docs/steering, tooling hygiene)
 
 ## Repository layout
@@ -33,7 +34,7 @@ Deeper references:
 ├── THIRD_PARTY_NOTICES.md     third-party notices + libpff-python source link
 ├── CODING_STANDARDS.md        review-time judgement calls
 ├── PLAN.md · GLOSSARY.md · README.md · AGENTS.md
-├── .cargo/config.toml         Cargo target directory (pinned to H:\work\email-target\cargo)
+├── .cargo/config.toml         shared Cargo target base (scripts default each worktree to <base>\<worktree-leaf>)
 ├── .githooks/pre-commit       runs scripts/check.ps1
 └── .gitignore                 excludes build outputs, vendored Python, model caches, local Workspaces
 ```
@@ -50,7 +51,7 @@ On the Windows build machine:
 - **OpenCode CLI v2.5.1+** on `PATH` (or `%USERPROFILE%\.opencode\bin`), signed in once with `opencode auth login`, for the default free Provider. Model calls are only needed for live/manual runs, never for the automated test gate.
 - **Git** and **PowerShell 5.1+**.
 
-Cargo output is pinned by `.cargo/config.toml` to `H:\work\email-target\cargo`. On a machine without `H:`, override `CARGO_TARGET_DIR` in your environment for the session (the verification scripts inherit it).
+`.cargo/config.toml` sets the shared Cargo build base to `H:\work\email-target\cargo`. To avoid parallel-worktree collisions, `scripts/check.ps1`, `scripts/verify-portable.ps1`, and `app/scripts/build-portable.ps1` default each worktree to its own subdirectory `<base>\<worktree-leaf>` (for example `H:\work\email-target\cargo\t3-706c6942-0a34ee32083cd2d8`) unless `CARGO_TARGET_DIR` is explicitly set; an explicit value always wins. On a machine without `H:`, set `CARGO_TARGET_DIR` for the session (the verification scripts inherit it) or use the fallback path selected when the `H:` drive is absent. A manual `cargo` command that bypasses these scripts uses the shared base in `.cargo/config.toml`, so prefer the scripts or export a per-worktree `CARGO_TARGET_DIR` yourself.
 
 ## Bootstrap a fresh checkout or worktree
 
@@ -141,7 +142,7 @@ It auto-bootstraps if the vendored Python or `app/node_modules/` is missing, the
 
 Portable package verification (`scripts/verify-portable.ps1`) is intentionally **not** part of the default fast gate: it builds the release binary, assembles the 170 MiB portable folder, creates/extracts the zip, and runs the embedded pipeline suite. Run it directly (or pass `-WithPortable` to `scripts/check.ps1`) whenever packaging, workflow, legal files, or the portable guide change; the release workflow runs it after the fast gate and publishes that exact verified archive.
 
-Local switches: `-Quiet` prints only step results and the summary, writing full output to `-LogPath` (default `%TEMP%\email-style-agent-check-last.log`) and printing the failing tail on error. Targeted skips: `-SkipPipeline`, `-SkipRust`, `-SkipFrontend`, `-SkipLint`, `-NoBootstrap`. The final check before handoff or merge must run with no skip switches.
+Local switches: `-Quiet` prints only step results and the summary, writing full output to `-LogPath` and printing the failing tail on error. The default `-LogPath` is unique per worktree/run under `%TEMP%` (`email-style-agent-check-<worktree-leaf>-<pid>-<timestamp>.log`), so parallel worktrees never overwrite each other's logs. Targeted skips: `-SkipPipeline`, `-SkipRust`, `-SkipFrontend`, `-SkipLint`, `-NoBootstrap`. The final check before handoff or merge must run with no skip switches. To inspect a saved log without dumping per-test lines or the `PIPELINE_RESULT` JSON, run `node scripts/summarize-check-log.mjs <log-path>`; it prints the step results and test counts only.
 
 Test rules: use the workflow contract seams (`FakeComposer`, fake HTTP transport, fake embedder, temp Workspace, real embedded Python). Tests never download models, call live model Providers, or touch real mail. Add tests for new behavior and keep existing suites green; do not weaken or skip failing tests to pass. Review-time judgement calls live in [CODING_STANDARDS.md](../CODING_STANDARDS.md).
 
@@ -155,7 +156,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.p
 ```
 
 - `-Destination` is replaced on each build. The script refuses a drive root, the repository root, or the App source tree. Close a running portable App before rebuilding.
-- The script runs `npm run build` (skip with `-SkipFrontend`), then `cargo build --release --features tauri/custom-protocol` (skip with `-SkipBuild`). The `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain `cargo build --release` leaves WebView2 pointing at the Vite dev URL. Cargo honors `CARGO_TARGET_DIR` from `.cargo/config.toml` or the environment.
+- The script runs `npm run build` (skip with `-SkipFrontend`), then `cargo build --release --features tauri/custom-protocol` (skip with `-SkipBuild`). The `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain `cargo build --release` leaves WebView2 pointing at the Vite dev URL. Cargo defaults to this worktree's `<base>\<worktree-leaf>` target directory derived from `.cargo/config.toml` unless `CARGO_TARGET_DIR` or `-TargetDir` is set.
 - It assembles the portable folder with the release executable, the `pipeline\` resource tree (scripts, tests, model manifest, vendored CPython 3.13.17 + wheels, without `__pycache__`), `Start Email Style Agent.cmd`, `README.md` (copied from `app/portable/README.md`), `BUILD-INFO.txt`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `LICENSES\` (LGPL-3.0-or-later and GPL-3.0-or-later texts).
 - `BUILD-INFO.txt` records the build UTC time, build commit, executable SHA-256, total size (bytes and MiB), embedded Python version, and a model-weights note. Model weights and mail/Workspace data are never included.
 - `-Zip` (or `-ZipPath <path>`) also produces `email-style-agent-portable-win-x64.zip` with one top-level folder named `email-style-agent-portable`, and prints the zip SHA-256. With plain `-Zip`, the zip is written next to the destination folder.
@@ -248,5 +249,6 @@ The 2026-12-16 Mail Source expansion (tickets 01–11) is implemented and its in
 | [app/portable/README.md](../app/portable/README.md) | Portable user guide shipped inside the zip |
 | [AGENTS.md](../AGENTS.md) | Agent entry point and pointers |
 | [docs/agents/ticket-runner-brief.md](agents/ticket-runner-brief.md) | Ticket workflow, bootstrap, verification, and reporting rules |
+| [docs/agents/spec-checklist.md](agents/spec-checklist.md) | Spec/ticket rules: contract checks, shared composition, device-proof ownership, worktree env, tool economy |
 | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Third-party notices and license pointers |
 | [LICENSE](../LICENSE) | MIT license text |

@@ -13,10 +13,12 @@ import type {
   SourceImportOutcome,
   SourceImportResult,
   SourcePreview,
-  SourceProviderOption,
   SourceView,
   SourcesView,
 } from "./types";
+
+import { sourceTypeCatalogFixture } from "./sourceCatalogTestFixtures";
+import { expectNoSecretInDom } from "./test/secretAssertions";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
@@ -30,72 +32,7 @@ const ACCESS_TOKEN = "synthetic-graph-access-token-hidden-91f";
 const REFRESH_TOKEN = "synthetic-graph-refresh-token-hidden-42d";
 const DEVICE_CODE = "synthetic-device-code-hidden-77c";
 
-const providers: SourceProviderOption[] = [
-  {
-    id: "outlook_pst",
-    label: "Outlook (classic desktop)",
-    description: "Classic PST.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "outlook_new_pst",
-    label: "Outlook (new for Windows)",
-    description: "New Outlook PST.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "gmail_takeout",
-    label: "Gmail / Google Workspace",
-    description: "Takeout.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "mbox_file",
-    label: "MBOX file",
-    description: "Generic mbox.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "eml_files",
-    label: "EML files",
-    description: "EML folder/zip.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "thunderbird",
-    label: "Thunderbird",
-    description: "Thunderbird mbox.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "imap",
-    label: "IMAP (read-only)",
-    description: "Read-only IMAP.",
-    available: true,
-    availabilityNote: null,
-    network: true,
-  },
-  {
-    id: "microsoft_graph",
-    label: "Microsoft 365 / Outlook.com (read-only)",
-    description: "Read-only Sent Items through Microsoft Graph.",
-    available: true,
-    availabilityNote: null,
-    network: true,
-  },
-];
+const providers = sourceTypeCatalogFixture();
 
 function makeSource(overrides: Partial<SourceView> = {}): SourceView {
   return {
@@ -423,8 +360,8 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
         "accessToken",
         "refreshToken",
       ]) {
-        expect(document.body.textContent).not.toContain(secret);
-        expect(document.body.innerHTML).not.toContain(secret);
+        expectNoSecretInDom(secret);
+
       }
       for (const spy of consoleSpies) {
         for (const call of spy.mock.calls) {
@@ -571,7 +508,7 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
         screen.getByRole("button", { name: "Sign in with Microsoft" }),
       ).toBeEnabled();
       for (const secret of [ACCESS_TOKEN, REFRESH_TOKEN, DEVICE_CODE]) {
-        expect(document.body.textContent).not.toContain(secret);
+        expectNoSecretInDom(secret);
         expect(alert).not.toHaveTextContent(secret);
       }
       expect(api.pollGraphSignIn).toHaveBeenCalledTimes(1);
@@ -734,8 +671,8 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
     );
     expect(result).toHaveTextContent(/GET requests only/i);
     for (const secret of [ACCESS_TOKEN, REFRESH_TOKEN, DEVICE_CODE, ACCOUNT]) {
-      expect(document.body.textContent).not.toContain(secret);
-      expect(document.body.innerHTML).not.toContain(secret);
+      expectNoSecretInDom(secret);
+
     }
 
     expect(api.cancelGraphSignIn).not.toHaveBeenCalled();
@@ -891,7 +828,7 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     );
     expect(result).toHaveTextContent("src_graph_0001");
     expect(result).toHaveTextContent(/GET requests only/i);
-    expect(document.body.textContent).not.toContain(REFRESH_TOKEN);
+    expectNoSecretInDom(REFRESH_TOKEN);
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Mira Graph Refreshed");
@@ -1077,7 +1014,7 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     expect(
       within(updated).getByRole("button", { name: "Import again" }),
     ).toBeEnabled();
-    expect(document.body.textContent).not.toContain(REFRESH_TOKEN);
+    expectNoSecretInDom(REFRESH_TOKEN);
   });
 
   it("shows safe Forget credentials errors and keeps the saved source usable", async () => {

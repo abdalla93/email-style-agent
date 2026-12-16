@@ -10,7 +10,9 @@
   suite. Pass -WithPortable to include it here (useful for packaging changes).
   Auto-bootstraps a fresh worktree once via scripts/setup-worktree.ps1 unless -NoBootstrap is passed.
   Use -Skip* switches only for targeted local runs. Use -Quiet in hooks/agent runs to print only step
-  results and the summary; full output is written to -LogPath and the tail is printed on failure.
+  results and the summary; full output is written to -LogPath (defaults to a unique per-worktree/run
+  temp file) and the tail is printed on failure. Cargo output defaults to this worktree's own
+  subdirectory under the .cargo/config.toml base unless CARGO_TARGET_DIR is already set.
 #>
 [CmdletBinding()]
 param(
@@ -28,9 +30,16 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $root
 $env:PATH = (Join-Path $env:USERPROFILE ".cargo\bin") + ";" + $env:PATH
+. (Join-Path $PSScriptRoot "worktree-env.ps1")
+
+# Default Cargo output to this worktree's own subdirectory under the shared
+# H: build root so parallel worktrees do not collide; explicit env wins.
+if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
+    $env:CARGO_TARGET_DIR = Get-WorktreeCargoTargetDir $root
+}
 
 if ([string]::IsNullOrWhiteSpace($LogPath)) {
-    $LogPath = Join-Path ([System.IO.Path]::GetTempPath()) "email-style-agent-check-last.log"
+    $LogPath = Get-WorktreeCheckLogPath $root
 }
 if ($Quiet) {
     Set-Content -LiteralPath $LogPath -Value "" -Encoding UTF8

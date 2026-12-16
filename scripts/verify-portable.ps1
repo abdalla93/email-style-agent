@@ -21,6 +21,10 @@ param(
 $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptDir "..")).Path
+. (Join-Path $repoRoot "scripts\worktree-env.ps1")
+if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
+    $env:CARGO_TARGET_DIR = Get-WorktreeCargoTargetDir $repoRoot
+}
 $appDir = Join-Path $repoRoot "app"
 $buildScript = Join-Path $appDir "scripts\build-portable.ps1"
 $portableName = "email-style-agent-portable"

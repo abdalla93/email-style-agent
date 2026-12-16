@@ -17,12 +17,14 @@ use email_style_agent_lib::sources::{
     AddSourceOutcome, PROVIDER_GMAIL_TAKEOUT, SOURCES_REL_PATH, SourceAdapterRegistry,
     SourceErrorCode, SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview,
     SourcePreviewOutcome, SourceStatus, SourceView, add_source, import_source, preview_source,
-    provider_catalog, reimport_source, sources_view,
+    reimport_source, sources_view,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -335,30 +337,10 @@ fn preview_folder<'a>(
 }
 
 #[test]
-fn gmail_catalog_is_enabled_and_add_source_uses_gmail_prefix_and_schema_v1() {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "outlook_pst",
-            "outlook_new_pst",
-            PROVIDER_GMAIL_TAKEOUT,
-            "mbox_file",
-            "eml_files",
-            "thunderbird",
-            "imap",
-            "microsoft_graph",
-        ]
-    );
-    let gmail = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_GMAIL_TAKEOUT)
-        .expect("Gmail catalog entry");
-    assert_eq!(gmail.label, "Gmail / Google Workspace");
-    assert!(gmail.available);
-    assert!(gmail.availability_note.is_none());
-    let description = gmail.description.to_lowercase();
+fn gmail_catalog_is_enabled_with_gmail_prefix_and_add_source_uses_schema_v1() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_GMAIL_TAKEOUT);
+    assert_eq!(descriptor.prefix, "gmail");
+    let description = descriptor.description.to_lowercase();
     for needle in [
         "takeout", "mail", "sent", "all mail", "download", "unzip", ".mbox", ".zip", ".tgz",
     ] {

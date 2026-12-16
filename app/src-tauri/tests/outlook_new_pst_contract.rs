@@ -14,17 +14,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::sources::{
-    AdapterError, AddSourceOutcome, PROVIDER_EML_FILES, PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP,
-    PROVIDER_MBOX_FILE, PROVIDER_MICROSOFT_GRAPH, PROVIDER_OUTLOOK_NEW_PST, PROVIDER_OUTLOOK_PST,
-    PROVIDER_THUNDERBIRD, SOURCES_REL_PATH, SourceAdapter, SourceAdapterRegistry, SourceErrorCode,
+    AdapterError, AddSourceOutcome, PROVIDER_GMAIL_TAKEOUT, PROVIDER_OUTLOOK_NEW_PST,
+    PROVIDER_OUTLOOK_PST, SOURCES_REL_PATH, SourceAdapter, SourceAdapterRegistry, SourceErrorCode,
     SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview, SourcePreviewOutcome,
-    SourceStatus, SourceView, add_source, import_source, preview_source, provider_catalog,
-    source_type_catalog, sources_view,
+    SourceStatus, SourceView, add_source, import_source, preview_source, sources_view,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -167,55 +167,10 @@ fn read_manifest(path: &Path) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_enabled() {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            PROVIDER_OUTLOOK_PST,
-            PROVIDER_OUTLOOK_NEW_PST,
-            PROVIDER_GMAIL_TAKEOUT,
-            PROVIDER_MBOX_FILE,
-            PROVIDER_EML_FILES,
-            PROVIDER_THUNDERBIRD,
-            PROVIDER_IMAP,
-            PROVIDER_MICROSOFT_GRAPH,
-        ]
-    );
-    let labels: Vec<&str> = catalog.iter().map(|item| item.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        vec![
-            "Outlook (classic desktop)",
-            "Outlook (new for Windows)",
-            "Gmail / Google Workspace",
-            "MBOX file",
-            "EML files",
-            "Thunderbird",
-            "IMAP (read-only)",
-            "Microsoft 365 / Outlook.com (read-only)",
-        ]
-    );
-
-    let classic = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_OUTLOOK_PST)
-        .unwrap();
-    assert!(classic.available);
-    assert!(classic.availability_note.is_none());
-    assert_eq!(
-        classic.description,
-        "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone."
-    );
-
-    let new_outlook = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_OUTLOOK_NEW_PST)
-        .unwrap();
-    assert!(new_outlook.available);
-    assert!(new_outlook.availability_note.is_none());
-    let description = new_outlook.description.to_lowercase();
+fn outlook_new_catalog_entry_is_enabled_with_outlook_new_prefix() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_OUTLOOK_NEW_PST);
+    assert_eq!(descriptor.prefix, "outlook_new");
+    let description = descriptor.description.to_lowercase();
     for needle in [
         "mail-only",
         "settings",
@@ -230,72 +185,6 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
             "new Outlook description should mention {needle}: {description}"
         );
     }
-
-    let gmail = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_GMAIL_TAKEOUT)
-        .unwrap();
-    assert!(gmail.available);
-    assert!(gmail.availability_note.is_none());
-    let gmail_description = gmail.description.to_lowercase();
-    for needle in [
-        "takeout", "mail", "sent", "all mail", ".mbox", ".zip", ".tgz",
-    ] {
-        assert!(
-            gmail_description.contains(needle),
-            "Gmail description should mention {needle}: {gmail_description}"
-        );
-    }
-    let eml_files = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_EML_FILES)
-        .unwrap();
-    assert!(eml_files.available);
-    assert!(eml_files.availability_note.is_none());
-    let mbox = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MBOX_FILE)
-        .unwrap();
-    assert!(mbox.available);
-    assert!(mbox.availability_note.is_none());
-    let thunderbird = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_THUNDERBIRD)
-        .unwrap();
-    assert!(thunderbird.available);
-    assert!(thunderbird.availability_note.is_none());
-    let imap = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_IMAP)
-        .unwrap();
-    assert!(imap.available);
-    assert!(imap.availability_note.is_none());
-    let graph = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
-        .unwrap();
-    assert!(graph.available);
-    assert!(graph.availability_note.is_none());
-
-    let descriptors = source_type_catalog();
-    assert_eq!(descriptors.len(), 8);
-    let prefixes: BTreeMap<&str, &str> = descriptors
-        .iter()
-        .map(|descriptor| (descriptor.id, descriptor.prefix))
-        .collect();
-    assert_eq!(
-        prefixes,
-        BTreeMap::from([
-            (PROVIDER_OUTLOOK_PST, "outlook"),
-            (PROVIDER_OUTLOOK_NEW_PST, "outlook_new"),
-            (PROVIDER_GMAIL_TAKEOUT, "gmail"),
-            (PROVIDER_MBOX_FILE, "mbox"),
-            (PROVIDER_EML_FILES, "eml"),
-            (PROVIDER_THUNDERBIRD, "thunderbird"),
-            (PROVIDER_IMAP, "imap"),
-            (PROVIDER_MICROSOFT_GRAPH, "graph"),
-        ])
-    );
 }
 
 #[test]

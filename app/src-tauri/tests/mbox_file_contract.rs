@@ -14,17 +14,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::sources::{
-    AddSourceOutcome, PROVIDER_EML_FILES, PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP,
-    PROVIDER_MBOX_FILE, PROVIDER_MICROSOFT_GRAPH, PROVIDER_OUTLOOK_NEW_PST, PROVIDER_OUTLOOK_PST,
-    PROVIDER_THUNDERBIRD, SOURCES_REL_PATH, SourceAdapterRegistry, SourceErrorCode,
+    AddSourceOutcome, PROVIDER_MBOX_FILE, SOURCES_REL_PATH, SourceAdapterRegistry, SourceErrorCode,
     SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview, SourcePreviewOutcome,
-    SourceStatus, SourceView, add_source, import_source, preview_source, provider_catalog,
-    reimport_source, source_type_catalog, sources_view,
+    SourceStatus, SourceView, add_source, import_source, preview_source, reimport_source,
+    sources_view,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -289,44 +289,10 @@ const RAW_SECRETS: &[&str] = &[
 ];
 
 #[test]
-fn mbox_catalog_is_enabled_in_order_with_mbox_prefix_and_add_source_ids() {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            PROVIDER_OUTLOOK_PST,
-            PROVIDER_OUTLOOK_NEW_PST,
-            PROVIDER_GMAIL_TAKEOUT,
-            PROVIDER_MBOX_FILE,
-            PROVIDER_EML_FILES,
-            PROVIDER_THUNDERBIRD,
-            PROVIDER_IMAP,
-            PROVIDER_MICROSOFT_GRAPH,
-        ]
-    );
-    let labels: Vec<&str> = catalog.iter().map(|item| item.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        vec![
-            "Outlook (classic desktop)",
-            "Outlook (new for Windows)",
-            "Gmail / Google Workspace",
-            "MBOX file",
-            "EML files",
-            "Thunderbird",
-            "IMAP (read-only)",
-            "Microsoft 365 / Outlook.com (read-only)",
-        ]
-    );
-    let mbox = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MBOX_FILE)
-        .expect("MBOX catalog entry");
-    assert_eq!(mbox.label, "MBOX file");
-    assert!(mbox.available, "MBOX file must be available");
-    assert!(mbox.availability_note.is_none());
-    let description = mbox.description.to_lowercase();
+fn mbox_catalog_is_enabled_with_mbox_prefix_and_add_source_ids() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_MBOX_FILE);
+    assert_eq!(descriptor.prefix, "mbox");
+    let description = descriptor.description.to_lowercase();
     for needle in [
         "apple mail",
         "thunderbird",
@@ -339,11 +305,6 @@ fn mbox_catalog_is_enabled_in_order_with_mbox_prefix_and_add_source_ids() {
             "MBOX description should mention {needle}: {description}"
         );
     }
-    let descriptor = source_type_catalog()
-        .iter()
-        .find(|item| item.id == PROVIDER_MBOX_FILE)
-        .expect("MBOX descriptor");
-    assert_eq!(descriptor.prefix, "mbox");
 
     let harness = Harness::new("catalog-add");
     let workspace = create_temp_workspace(&harness.root);

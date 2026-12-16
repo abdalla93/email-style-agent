@@ -14,16 +14,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::sources::{
-    AddSourceOutcome, PROVIDER_EML_FILES, PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP,
-    PROVIDER_MBOX_FILE, PROVIDER_MICROSOFT_GRAPH, PROVIDER_OUTLOOK_NEW_PST, PROVIDER_OUTLOOK_PST,
-    PROVIDER_THUNDERBIRD, PstImportOutcome, PstPreviewOutcome, PstSourceAdapter, SOURCES_REL_PATH,
-    SourceErrorCode, SourceStatus, add_source, import_pst, preview_pst, provider_catalog,
+    AddSourceOutcome, PROVIDER_OUTLOOK_PST, PstImportOutcome, PstPreviewOutcome, PstSourceAdapter,
+    SOURCES_REL_PATH, SourceErrorCode, SourceStatus, add_source, import_pst, preview_pst,
     sources_view,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -244,109 +244,16 @@ fn classic_outlook_error_presentations_are_preserved_exactly() {
 }
 
 #[test]
-fn provider_catalog_offers_both_outlook_types_first_and_keeps_agreed_order() {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            PROVIDER_OUTLOOK_PST,
-            PROVIDER_OUTLOOK_NEW_PST,
-            PROVIDER_GMAIL_TAKEOUT,
-            PROVIDER_MBOX_FILE,
-            PROVIDER_EML_FILES,
-            PROVIDER_THUNDERBIRD,
-            PROVIDER_IMAP,
-            PROVIDER_MICROSOFT_GRAPH
-        ]
-    );
-    let labels: Vec<&str> = catalog.iter().map(|item| item.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        vec![
-            "Outlook (classic desktop)",
-            "Outlook (new for Windows)",
-            "Gmail / Google Workspace",
-            "MBOX file",
-            "EML files",
-            "Thunderbird",
-            "IMAP (read-only)",
-            "Microsoft 365 / Outlook.com (read-only)"
-        ]
-    );
-    let outlook = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_OUTLOOK_PST)
-        .unwrap();
-    assert!(outlook.available);
-    assert!(outlook.label.to_lowercase().contains("outlook"));
-    assert!(outlook.availability_note.is_none());
-    let outlook_new = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_OUTLOOK_NEW_PST)
-        .unwrap();
-    assert!(outlook_new.available);
-    assert!(outlook_new.availability_note.is_none());
-    let description = outlook_new.description.to_lowercase();
-    for needle in [
-        "mail-only",
-        "settings",
-        "files",
-        "export",
-        "get started",
-        "calendar",
-        "contacts",
-    ] {
+fn outlook_classic_catalog_entry_is_enabled_with_outlook_prefix() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_OUTLOOK_PST);
+    assert_eq!(descriptor.prefix, "outlook");
+    let description = descriptor.description.to_lowercase();
+    for needle in ["sent items", ".pst", ".eml", "private zone"] {
         assert!(
             description.contains(needle),
-            "new Outlook description should mention {needle}: {description}"
+            "classic Outlook description should mention {needle}: {description}"
         );
     }
-    let gmail = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_GMAIL_TAKEOUT)
-        .unwrap();
-    assert!(gmail.available);
-    assert!(gmail.availability_note.is_none());
-    let gmail_description = gmail.description.to_lowercase();
-    for needle in [
-        "takeout", "mail", "sent", "all mail", ".mbox", ".zip", ".tgz",
-    ] {
-        assert!(
-            gmail_description.contains(needle),
-            "Gmail description should mention {needle}: {gmail_description}"
-        );
-    }
-    let eml_files = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_EML_FILES)
-        .unwrap();
-    assert!(eml_files.available);
-    assert!(eml_files.availability_note.is_none());
-    let mbox = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MBOX_FILE)
-        .unwrap();
-    assert!(mbox.available);
-    assert!(mbox.availability_note.is_none());
-    let thunderbird = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_THUNDERBIRD)
-        .unwrap();
-    assert!(thunderbird.available);
-    assert!(thunderbird.availability_note.is_none());
-    let imap = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_IMAP)
-        .unwrap();
-    assert!(imap.available);
-    assert!(imap.availability_note.is_none());
-    let graph = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
-        .unwrap();
-    assert!(graph.available);
-    assert!(graph.availability_note.is_none());
 }
 
 #[test]

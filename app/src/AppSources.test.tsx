@@ -7,9 +7,10 @@ import App from "./App";
 import type {
   FreeModelProfile,
   SetupSnapshot,
-  SourceProviderOption,
   SourcesView,
 } from "./types";
+
+import { sourceTypeCatalogFixture } from "./sourceCatalogTestFixtures";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -28,25 +29,7 @@ const profile: FreeModelProfile = {
   isDefault: true,
 };
 
-const providers: SourceProviderOption[] = [
-  {
-    id: "outlook_pst",
-    label: "Outlook (classic desktop)",
-    description: "Export Sent Items to a .pst file.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "gmail_takeout",
-    label: "Gmail / Google Workspace",
-    description:
-      "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-];
+const providers = sourceTypeCatalogFixture();
 
 const completedWorkspace: SetupSnapshot = {
   os: { id: "windows", label: "Windows" },

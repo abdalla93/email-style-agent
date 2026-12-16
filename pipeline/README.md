@@ -448,7 +448,7 @@ keeping the Source record, profile, and imported `.eml` files). Preview never
 persists credentials or writes `.eml` files. Safe errors never include secrets
 or mail content; `SourceOptions` Debug redacts secret-like keys.
 
-All pipeline suites now total **280 tests** (run with
+All pipeline suites now total **282 tests** (run with
 `pipeline\vendor\python\python.exe pipeline\run_tests.py`): the mail-expansion
 suites are `test_pst_adapter.py` (10 including staging), `test_eml_adapter.py`
 (12), `test_gmail_takeout_adapter.py` (8), `test_mbox_common.py` (8),
@@ -459,9 +459,10 @@ Workspaces, injected in-memory `CredentialStore`, and fake transports:
 `outlook_new_pst_contract.rs` (5), `import_again_contract.rs` (6),
 `gmail_takeout_contract.rs` (5), `thunderbird_source_contract.rs` (6),
 `mbox_file_contract.rs` (5), `eml_files_contract.rs` (4), `imap_contract.rs`
-(9), and `graph_contract.rs` (10), alongside `outlook_pst_contract.rs` (7).
-No test downloads models, opens a network socket, contacts a live account, or
-uses real mail.
+(9), and `graph_contract.rs` (10), alongside `outlook_pst_contract.rs` (7) and
+the shared `source_catalog_contract.rs` (1) with catalog fixtures in
+`tests/support/mod.rs`. No test downloads models, opens a network socket,
+contacts a live account, or uses real mail.
 
 ## Stage 2 parse, redaction, and pilot (ticket 07)
 

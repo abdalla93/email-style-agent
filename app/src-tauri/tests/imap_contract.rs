@@ -20,14 +20,16 @@ use email_style_agent_lib::sources::{
     PROVIDER_OUTLOOK_PST, SOURCES_REL_PATH, SourceAdapterRegistry, SourceCredentialsStatusOutcome,
     SourceErrorCode, SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview,
     SourcePreviewOutcome, SourceStatus, SourceView, add_source, forget_source_credentials,
-    import_source_with_credentials, preview_source_with_credentials, provider_catalog,
-    reimport_source_with_credentials, source_credentials_status, source_type_catalog, sources_view,
+    import_source_with_credentials, preview_source_with_credentials,
+    reimport_source_with_credentials, source_credentials_status, sources_view,
     sources_view_with_credentials,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 const PASSWORD: &str = "synthetic-imap-app-password-9f3a";
 const UPDATED_PASSWORD: &str = "synthetic-updated-app-password-4c7d";
@@ -515,35 +517,10 @@ impl CredentialStore for ScriptedStore {
 }
 
 #[test]
-fn catalog_enables_imap_in_order_with_prefix_and_registers_source_without_private_connection_details()
- {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            PROVIDER_OUTLOOK_PST,
-            PROVIDER_OUTLOOK_NEW_PST,
-            "gmail_takeout",
-            "mbox_file",
-            "eml_files",
-            "thunderbird",
-            PROVIDER_IMAP,
-            "microsoft_graph"
-        ]
-    );
-    let imap = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_IMAP)
-        .expect("imap catalog entry");
-    assert!(imap.available);
-    assert!(imap.availability_note.is_none());
-    assert_eq!(imap.label, "IMAP (read-only)");
-    let descriptor = source_type_catalog()
-        .iter()
-        .find(|item| item.id == PROVIDER_IMAP)
-        .expect("imap descriptor");
+fn catalog_enables_imap_with_prefix_and_registers_source_without_private_connection_details() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_IMAP);
     assert_eq!(descriptor.prefix, "imap");
+    assert!(descriptor.network, "IMAP must be a Network Source");
     assert_eq!(
         source_credential_target("src_imap_0001"),
         "email-style-agent/source/src_imap_0001"

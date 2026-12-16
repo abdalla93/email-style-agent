@@ -16,6 +16,8 @@ import type {
   ProviderProfilesView,
 } from "./types";
 
+import { expectNoSecretInDom } from "./test/secretAssertions";
+
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
@@ -259,7 +261,7 @@ describe("Settings Provider profiles", () => {
     );
     expect(within(panel).getByRole("button", { name: "Replace API key" })).toBeInTheDocument();
     // Key non-disclosure in the UI: never rendered or left in an input.
-    expect(document.body.textContent).not.toContain(secret);
+    expectNoSecretInDom(secret);
     expect(screen.queryByDisplayValue(secret)).toBeNull();
   });
 
@@ -278,7 +280,7 @@ describe("Settings Provider profiles", () => {
 
     expect(await within(panel).findByTestId("nim-key-error")).toHaveTextContent(/nvapi-/);
     expect(input).toHaveValue("");
-    expect(document.body.textContent).not.toContain(badKey);
+    expectNoSecretInDom(badKey);
     expect(within(panel).getByTestId("nim-key-status")).toHaveTextContent(
       /no api key saved/i,
     );

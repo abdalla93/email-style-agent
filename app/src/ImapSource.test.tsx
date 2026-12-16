@@ -10,10 +10,12 @@ import type {
   SourceImportOutcome,
   SourceImportResult,
   SourcePreview,
-  SourceProviderOption,
   SourceView,
   SourcesView,
 } from "./types";
+
+import { sourceTypeCatalogFixture } from "./sourceCatalogTestFixtures";
+import { expectNoSecretInDom } from "./test/secretAssertions";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
@@ -21,76 +23,7 @@ const SECRET = "synthetic-app-password-secret-42";
 const UPDATED_SECRET = "synthetic-updated-app-password-99";
 const USERNAME = "mira@example.com";
 
-const providers: SourceProviderOption[] = [
-  {
-    id: "outlook_pst",
-    label: "Outlook (classic desktop)",
-    description:
-      "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "outlook_new_pst",
-    label: "Outlook (new for Windows)",
-    description:
-      "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "gmail_takeout",
-    label: "Gmail / Google Workspace",
-    description: "Google Takeout Sent mail (.mbox).",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "mbox_file",
-    label: "MBOX file",
-    description: "Generic .mbox export from Apple Mail, Thunderbird, or another mail tool.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "eml_files",
-    label: "EML files",
-    description:
-      "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "thunderbird",
-    label: "Thunderbird",
-    description: "Local Thunderbird Sent mbox file.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "imap",
-    label: "IMAP (read-only)",
-    description: "Read-only IMAP Sent folder with an app password.",
-    available: true,
-    availabilityNote: null,
-    network: true,
-  },
-  {
-    id: "microsoft_graph",
-    label: "Microsoft 365 / Outlook.com (read-only)",
-    description:
-      "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
-    available: true,
-    availabilityNote: null,
-    network: true,
-  },
-];
+const providers = sourceTypeCatalogFixture();
 
 function makeSource(overrides: Partial<SourceView> = {}): SourceView {
   return {
@@ -356,7 +289,7 @@ describe("IMAP Source Type catalog and form", () => {
     });
     expect(confirmButton).toBeDisabled();
     expect(api.addSource).not.toHaveBeenCalled();
-    expect(document.body.textContent).not.toContain(SECRET);
+    expectNoSecretInDom(SECRET);
 
     await user.click(
       screen.getByLabelText(
@@ -394,8 +327,8 @@ describe("IMAP Source Type catalog and form", () => {
       "data/private/eml/src_imap_0001/import_manifest.jsonl",
     );
     expect(result).toHaveTextContent(/read-only/i);
-    expect(document.body.textContent).not.toContain(SECRET);
-    expect(document.body.innerHTML).not.toContain(SECRET);
+    expectNoSecretInDom(SECRET);
+
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -406,7 +339,7 @@ describe("IMAP Source Type catalog and form", () => {
     expect(
       screen.getByTestId("forget-credentials-src_imap_0001"),
     ).toBeEnabled();
-    expect(document.body.textContent).not.toContain(SECRET);
+    expectNoSecretInDom(SECRET);
   });
 
   it("disables double-submit while previewing and validates missing form fields", async () => {
@@ -536,7 +469,7 @@ describe("IMAP Source Type catalog and form", () => {
       "type",
       "password",
     );
-    expect(document.body.innerHTML).not.toContain(SECRET);
+    expectNoSecretInDom(SECRET);
 
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
@@ -668,7 +601,7 @@ describe("IMAP Import again and Forget credentials", () => {
     expect(
       within(updated).getByRole("button", { name: "Import again" }),
     ).toBeEnabled();
-    expect(document.body.textContent).not.toContain(SECRET);
+    expectNoSecretInDom(SECRET);
   });
 
   it("shows safe Forget credentials errors and keeps the Source usable", async () => {
@@ -810,8 +743,8 @@ describe("IMAP Import again and Forget credentials", () => {
         }),
       );
       await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
-      expect(document.body.textContent).not.toContain(UPDATED_SECRET);
-      expect(document.body.innerHTML).not.toContain(UPDATED_SECRET);
+      expectNoSecretInDom(UPDATED_SECRET);
+
       await user.click(
         screen.getByLabelText(
           "I confirm these messages are my Sent mail from my configured addresses.",
@@ -829,7 +762,7 @@ describe("IMAP Import again and Forget credentials", () => {
         ),
       );
       await screen.findByTestId("import-result");
-      expect(document.body.textContent).not.toContain(UPDATED_SECRET);
+      expectNoSecretInDom(UPDATED_SECRET);
       for (const spy of consoleSpies) {
         for (const call of spy.mock.calls) {
           expect(call.join(" ")).not.toContain(UPDATED_SECRET);
@@ -901,6 +834,6 @@ describe("IMAP Import again and Forget credentials", () => {
       sourceId: "src_imap_0001",
       password: UPDATED_SECRET,
     });
-    expect(document.body.textContent).not.toContain(UPDATED_SECRET);
+    expectNoSecretInDom(UPDATED_SECRET);
   });
 });

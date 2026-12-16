@@ -8,7 +8,9 @@
       (gitignored) from the shared cache at %LOCALAPPDATA%\email-style-agent\vendor-cache when
       valid, otherwise vendors and refreshes that cache.
     - Installs frontend dependencies with npm ci when app/node_modules is missing.
-  Cargo build output is pinned to H: by the repo's .cargo/config.toml; nothing is written there by this script.
+  Cargo build output is pinned to H: by the repo's .cargo/config.toml; verification and packaging scripts
+  default each worktree to H:\work\email-target\cargo\<worktree-leaf> unless CARGO_TARGET_DIR is set.
+  This script writes nothing there.
 #>
 [CmdletBinding()]
 param(
@@ -20,6 +22,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $root
+. (Join-Path $PSScriptRoot "worktree-env.ps1")
 
 $pythonExe = Join-Path $root "pipeline\vendor\python\python.exe"
 $manifestPath = Join-Path $root "pipeline\vendor\python\Lib\site-packages\.vendor-manifest.json"
@@ -119,4 +122,6 @@ if (-not $SkipNpm) {
 Write-Host "SETUP_OK"
 Write-Host "  Checks:      powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -Quiet"
 Write-Host "  Model probe: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\model-probe.ps1"
-Write-Host "  Cargo target: H:\work\email-target\cargo (repo .cargo/config.toml)"
+$cargoTarget = Get-WorktreeCargoTargetDir $root
+$cargoTargetNote = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) { "per-worktree default; override with CARGO_TARGET_DIR" } else { "from CARGO_TARGET_DIR" }
+Write-Host "  Cargo target: $cargoTarget ($cargoTargetNote)"

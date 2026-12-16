@@ -4,6 +4,10 @@ Common rules for anyone implementing, reviewing, or resuming a ticket in this re
 criteria live in the ticket file; product decisions live in `PLAN.md`, `GLOSSARY.md`, `docs/design-review-2026-12-14.md`,
 and `docs/adr/`. Don't restate those in prompts or reports — point at them.
 
+Before writing a spec or ticket breakdown, or dispatching parallel tickets, apply
+[`docs/agents/spec-checklist.md`](spec-checklist.md): contract checks vs guide prose, sequencing shared screen
+composition, automated checks vs the single final device-proof ticket, and per-worktree Cargo/log defaults.
+
 ## Worktree, branch, bootstrap
 - Orchestrator supplies or creates the isolated worktree; implementer works only there and never edits ticket status files.
 - Branch from the current integration branch: `ticket/NN-slug` (or `fix/<slug>`). Commit all work on that branch; before
@@ -11,8 +15,11 @@ and `docs/adr/`. Don't restate those in prompts or reports — point at them.
   component files and make shared-file edits additive unless the ticket owns a refactor.
 - Bootstrap once per fresh worktree: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-worktree.ps1`
   (vendors CPython 3.13.17 + pinned wheels into gitignored `pipeline/vendor`, runs `npm ci` when `app/node_modules` is
-  missing). `.cargo/config.toml` pins Cargo output to `H:\work\email-target\cargo`; keep model caches, portable builds,
-  and proof outputs on `H:`. Never commit `pipeline/vendor`, `node_modules`, model caches, or build outputs.
+  missing). `.cargo/config.toml` pins the shared Cargo build root to `H:\work\email-target\cargo`; the verification and
+  packaging scripts default each worktree to its own `H:\work\email-target\cargo\<worktree-leaf>` subdirectory unless
+  `CARGO_TARGET_DIR` is explicitly set. `scripts/check.ps1 -Quiet` uses a unique per-worktree/run temp log by default.
+  Keep model caches, portable builds, and proof outputs on `H:`. Never commit `pipeline/vendor`, `node_modules`,
+  model caches, or build outputs.
 - Cleanup: use `scripts/remove-worktree.ps1 -Path <path> -Force [-DeleteBranch]`, then `scripts/cleanup-worktrees.ps1`.
   Do not relocate worktree roots with filesystem moves.
 

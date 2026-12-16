@@ -23,14 +23,16 @@ use email_style_agent_lib::sources::{
     PROVIDER_OUTLOOK_PST, SOURCES_REL_PATH, SourceAdapterRegistry, SourceCredentialsStatusOutcome,
     SourceErrorCode, SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview,
     SourcePreviewOutcome, SourceStatus, SourceView, add_source, forget_source_credentials,
-    import_source_with_credentials, preview_source_with_credentials, provider_catalog,
-    reimport_source_with_credentials, source_credentials_status, source_type_catalog, sources_view,
+    import_source_with_credentials, preview_source_with_credentials,
+    reimport_source_with_credentials, source_credentials_status, sources_view,
     sources_view_with_credentials,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 const CLIENT_ID: &str = "11111111-2222-3333-4444-555555555555";
 const DEVICE_CODE: &str = "synthetic-device-code-secret-7f2a";
@@ -519,53 +521,10 @@ impl CredentialStore for ScriptedStore {
 }
 
 #[test]
-fn catalog_enables_graph_in_order_with_graph_prefix_and_add_source_schema_v1() {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "outlook_pst",
-            "outlook_new_pst",
-            "gmail_takeout",
-            "mbox_file",
-            "eml_files",
-            "thunderbird",
-            "imap",
-            PROVIDER_MICROSOFT_GRAPH
-        ]
-    );
-    let graph = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
-        .expect("graph catalog entry");
-    assert!(graph.available);
-    assert!(graph.availability_note.is_none());
-    assert!(graph.network);
-    assert_eq!(graph.label, "Microsoft 365 / Outlook.com (read-only)");
-    let outlook = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_OUTLOOK_PST)
-        .expect("outlook catalog entry");
-    assert!(!outlook.network);
-    let imap = catalog
-        .iter()
-        .find(|item| item.id == "imap")
-        .expect("imap catalog entry");
-    assert!(imap.network);
-    let descriptor = source_type_catalog()
-        .iter()
-        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
-        .expect("graph descriptor");
+fn catalog_enables_graph_with_graph_prefix_and_add_source_schema_v1() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_MICROSOFT_GRAPH);
     assert_eq!(descriptor.prefix, "graph");
-    assert!(descriptor.network);
-    assert!(
-        !source_type_catalog()
-            .iter()
-            .find(|item| item.id == PROVIDER_OUTLOOK_PST)
-            .expect("outlook descriptor")
-            .network
-    );
+    assert!(descriptor.network, "Graph must be a Network Source");
     assert_eq!(
         source_credential_target("src_graph_0001"),
         "email-style-agent/source/src_graph_0001"

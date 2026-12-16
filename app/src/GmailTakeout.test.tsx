@@ -10,82 +10,15 @@ import type {
   SourceImportOutcome,
   SourceImportResult,
   SourcePreview,
-  SourceProviderOption,
   SourceView,
   SourcesView,
 } from "./types";
 
+import { sourceTypeCatalogFixture } from "./sourceCatalogTestFixtures";
+
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
-const providers: SourceProviderOption[] = [
-  {
-    id: "outlook_pst",
-    label: "Outlook (classic desktop)",
-    description:
-      "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "outlook_new_pst",
-    label: "Outlook (new for Windows)",
-    description:
-      "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "gmail_takeout",
-    label: "Gmail / Google Workspace",
-    description:
-      "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "mbox_file",
-    label: "MBOX file",
-    description: "Generic .mbox export from Apple Mail, Thunderbird, or another mail tool.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "eml_files",
-    label: "EML files",
-    description: "Folder or .zip of .eml files.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "thunderbird",
-    label: "Thunderbird",
-    description: "Local Thunderbird Sent mbox file.",
-    available: true,
-    availabilityNote: null,
-    network: false,
-  },
-  {
-    id: "imap",
-    label: "IMAP (read-only)",
-    description: "Read-only IMAP Sent folder with an app password.",
-    available: true,
-    availabilityNote: null,
-    network: true,
-  },
-  {
-    id: "microsoft_graph",
-    label: "Microsoft 365 / Outlook.com (read-only)",
-    description: "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
-    available: true,
-    availabilityNote: null,
-    network: true,
-  },
-];
+const providers = sourceTypeCatalogFixture();
 
 const emptyView: SourcesView = { providers, sources: [], problem: null };
 

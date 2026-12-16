@@ -72,13 +72,14 @@ Build on the build machine (once per checkout, from the repository root):
 ```powershell
 python pipeline/scripts/vendor_python.py
 python pipeline/scripts/vendor_wheels.py
-$env:CARGO_TARGET_DIR = "H:\work\email-target\ticket-21"
 powershell -NoProfile -ExecutionPolicy Bypass -File app\scripts\build-portable.ps1 -Destination H:\work\email-portable\v1 -Zip
 ```
 
 `build-portable.ps1` runs `npm run build` (skip with `-SkipFrontend`), runs
-`cargo build --release --features tauri/custom-protocol` with `CARGO_TARGET_DIR`
-(the `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain
+`cargo build --release --features tauri/custom-protocol` with the per-worktree
+`CARGO_TARGET_DIR` under `H:\work\email-target\cargo\<worktree-leaf>` by default
+(or an explicit `CARGO_TARGET_DIR` / `-TargetDir`);
+the `tauri/custom-protocol` feature embeds the built `dist` frontend; a plain
 `cargo build --release` would leave WebView2 pointing at the Vite dev URL), and
 assembles the folder. Tauri's
 build script copies the `pipeline` resources into the release target directory; the
@@ -154,10 +155,10 @@ Then:
 
 ```powershell
 cd app
-npm test                    # frontend Vitest UI tests (250 tests across 32 files: free/Provider profiles, Workspace setup, Diagnostics, prompts, Mail sources + Add source + picker/path fallback + Import again + Gmail/Thunderbird/MBOX/EML/IMAP/Graph Source Types, Pilot, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
+npm test                    # frontend Vitest UI tests (255 tests across 33 files: free/Provider profiles, Workspace setup, Diagnostics, prompts, Mail sources + Add source + picker/path fallback + Import again + Gmail/Thunderbird/MBOX/EML/IMAP/Graph Source Types, Pilot, Redaction review/Checkpoint 1, Hybrid index, Reply intake, Reply drafting + coverage, Draft + suggestion picker, Restore dialog, Analyze, Recipients, Email types, Answer bank, Suggestion feedback + Lessons)
 npm run build               # tsc + vite build
 cd src-tauri
-cargo test                  # headless core/workflow-contract tests (26 unit + 185 contract = 211, incl. the real embedded interpreter, libpff-python PST classic/new adapters, generalized Source workflow/Import again/atomic replacement, stdlib Gmail Takeout/Thunderbird/MBOX/EML/IMAP/Graph adapters with injected fake transports and credential store, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
+cargo test                  # headless core/workflow-contract tests (26 unit + 186 contract = 212, incl. the real embedded interpreter, libpff-python PST classic/new adapters, generalized Source workflow/Import again/atomic replacement, stdlib Gmail Takeout/Thunderbird/MBOX/EML/IMAP/Graph adapters with injected fake transports and credential store, Stage 2 pilot, review/full run, hybrid index/retrieval, reply intake, Reply drafting + every-question coverage, Stage 6 Draft + checks + suggestion picker, Restore + clipboard, Stage 4 stats/Style Profiles, Recipient Categories/people notes, Email types/variations/weights/avoid/signatures, Answer Bank/history/suggestions/class editor, Pick/Edit/Final learning, and suggestion feedback + Lessons)
 ```
 
 For dev runs that use the real embedding model, point the model cache outside the repository
@@ -165,8 +166,10 @@ For dev runs that use the real embedding model, point the model cache outside th
 is a `model-cache` folder in the app local-data directory. The cache inside the Workspace or
 repository is rejected before any download.
 
-Keep Rust build output off the tight C: drive if needed by setting
-`CARGO_TARGET_DIR` (for example `H:\work\email-target\ticket-02`).
+Rust tests need the MSVC linker (`link.exe`) and Windows SDK libs; if Rust is not on `PATH`
+for the shell, prepend `%USERPROFILE%\.cargo\bin`. The verification/build scripts default
+Cargo output to this worktree's `H:\work\email-target\cargo\<worktree-leaf>` directory;
+set `CARGO_TARGET_DIR` explicitly to override it.
 
 Rust tests need the MSVC linker (`link.exe`) and Windows SDK libs; if Rust is not on `PATH`
 for the shell, prepend `%USERPROFILE%\.cargo\bin`.
@@ -1455,7 +1458,7 @@ Adapter; Provider remains the model service), and [pipeline/README.md](../pipeli
   (`Sent.mbox`, `AllMail.mbox`, `SentNoLabels.mbox`, plus `generate_gmail_takeout_fixtures.py`),
   and `mbox_file/` (`Sent.mbox`, `Sent-2.mbox`, `Inbox.mbox`, plus
   `generate_mbox_file_fixtures.py`); Thunderbird discovery/import tests build synthetic temp
-  profiles; IMAP/Graph tests inject scripted fake transports. Pipeline tests total **280** now,
+  profiles; IMAP/Graph tests inject scripted fake transports. Pipeline tests total **282** now,
   including `test_pst_adapter.py` (10), `test_eml_adapter.py` (12),
   `test_gmail_takeout_adapter.py` (8), `test_mbox_common.py` (8),
   `test_mbox_file_adapter.py` (6), `test_thunderbird_adapter.py` (7),
@@ -1465,14 +1468,14 @@ Adapter; Provider remains the model service), and [pipeline/README.md](../pipeli
   `outlook_new_pst_contract.rs` (5), `import_again_contract.rs` (6),
   `gmail_takeout_contract.rs` (5), `thunderbird_source_contract.rs` (6),
   `mbox_file_contract.rs` (5), `eml_files_contract.rs` (4), `imap_contract.rs` (9), and
-  `graph_contract.rs` (10); overall `cargo test` is 26 unit + 185 contract tests. Frontend Vitest
-  is 250 tests across 32 files, including `sourcePicker.test.ts` (5),
-  `SourcePathField.test.tsx` (3), `MailSources.test.tsx` (16), `ImportAgain.test.tsx` (5),
-  `GmailTakeout.test.tsx` (6), `ThunderbirdSource.test.tsx` (7), `MboxFileSource.test.tsx` (7),
-  `EmlFilesSource.test.tsx` (7), `ImapSource.test.tsx` (10), `GraphSource.test.tsx` (11), and
-  `AppSources.test.tsx` (1). No test downloads models, opens a network socket, contacts a live
-  account, or reads real mail; a live desktop click-through and real account/new-Outlook `.pst`
-  validation remain manual follow-ups.
+  `graph_contract.rs` (10); the shared catalog contract test lives in
+  `source_catalog_contract.rs` (1) with fixtures/helpers in `tests/support/mod.rs` (per-adapter
+  suites assert only their own Source Type). Overall `cargo test` is 26 unit + 186 contract tests.
+  Frontend Vitest is 255 tests across 33 files; Source Type catalog fixtures live in
+  `src/sourceCatalogTestFixtures.ts`, and secret DOM assertions use
+  `src/test/secretAssertions.ts`. No test downloads models, opens a network socket, contacts a
+  live account, or reads real mail; a live desktop click-through and real account/new-Outlook
+  `.pst` validation remain manual follow-ups.
 - **Wheels/notices and deferred items:** no new Python wheels or third-party notices were added
   (`pipeline/requirements.txt` still has the seven existing wheels; new Adapters use stdlib only).
   Gmail OAuth, Outlook for Mac `.olm`, `/refresh` reconciliation, KPIs, `/unlearn`, Stage 5

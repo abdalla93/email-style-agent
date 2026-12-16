@@ -15,13 +15,15 @@ use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipel
 use email_style_agent_lib::sources::{
     AddSourceOutcome, PROVIDER_EML_FILES, SOURCES_REL_PATH, SourceAdapterRegistry, SourceErrorCode,
     SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview, SourcePreviewOutcome,
-    SourceStatus, SourceView, add_source, import_source, preview_source, provider_catalog,
-    reimport_source, source_type_catalog, sources_view,
+    SourceStatus, SourceView, add_source, import_source, preview_source, reimport_source,
+    sources_view,
 };
 use email_style_agent_lib::workspace::{
     DisplayNames, SetupEnvironment, SetupOutcome, complete_setup, submit_setup_addresses,
     submit_setup_names, submit_workspace_location,
 };
+
+mod support;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -327,41 +329,16 @@ const RAW_SECRETS: [&str; 12] = [
 ];
 
 #[test]
-fn eml_catalog_is_enabled_in_order_with_eml_prefix_and_add_source_ids() {
-    let catalog = provider_catalog();
-    let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        vec![
-            "outlook_pst",
-            "outlook_new_pst",
-            "gmail_takeout",
-            "mbox_file",
-            PROVIDER_EML_FILES,
-            "thunderbird",
-            "imap",
-            "microsoft_graph",
-        ]
-    );
-    let eml = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_EML_FILES)
-        .expect("EML files catalog entry");
-    assert_eq!(eml.label, "EML files");
-    assert!(eml.available, "EML files must be available");
-    assert!(eml.availability_note.is_none());
-    let description = eml.description.to_lowercase();
+fn eml_catalog_is_enabled_with_eml_prefix_and_add_source_ids() {
+    let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_EML_FILES);
+    assert_eq!(descriptor.prefix, "eml");
+    let description = descriptor.description.to_lowercase();
     for needle in ["folder", ".eml", ".zip"] {
         assert!(
             description.contains(needle),
             "EML description should mention {needle}: {description}"
         );
     }
-    let descriptor = source_type_catalog()
-        .iter()
-        .find(|item| item.id == PROVIDER_EML_FILES)
-        .expect("EML descriptor");
-    assert_eq!(descriptor.prefix, "eml");
 
     let harness = Harness::new("eml-add");
     let workspace = create_temp_workspace(&harness.root);

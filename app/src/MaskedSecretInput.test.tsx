@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import MaskedSecretInput from "./MaskedSecretInput";
+import { expectNoSecretInDom } from "./test/secretAssertions";
 
 function Harness() {
   const [value, setValue] = useState("");
@@ -31,7 +32,7 @@ describe("MaskedSecretInput", () => {
     expect(input).toHaveValue(secret);
     expect(screen.getByTestId("mirror")).toHaveTextContent("set");
     expect(input.getAttribute("value")).toBeNull();
-    expect(document.body.innerHTML).not.toContain(secret);
+    expectNoSecretInDom(secret);
     await user.clear(input);
     expect(input).toHaveValue("");
     expect(input.getAttribute("value")).toBeNull();
