@@ -3,7 +3,8 @@
 Tickets 01–20: free-model pipe, NVIDIA NIM fallback profile, first-run Workspace
 setup, the bundled Python pipeline + Diagnostics screen, App-owned prompt templates with
 per-Workspace overrides plus generated compatibility artifacts in the app shell, the
-Outlook classic PST Source Adapter with an in-app Mail sources / Add source flow, the Stage 2
+Outlook PST Source Adapter (classic and new for Windows) with a generalized in-app Mail
+sources / Add source flow, the Stage 2
 parse/redaction pilot with a "Run pilot" action and safe pilot report, the native redaction
 review + Checkpoint 1 pass/full run (side-by-side viewer, unknown-name candidates with
 add-name re-run, Checkpoint gate, seeded ~10% thread holdout), the Stage 3 hybrid index
@@ -244,20 +245,28 @@ for the shell, prepend `%USERPROFILE%\.cargo\bin`.
 - `src/WorkspaceStatus.tsx` — sidebar indicator for the active Workspace.
 - `src/workspaceApi.ts` — small adapter around the Tauri setup commands; the UI takes a path
   input so headless tests inject paths.
-- `src-tauri/src/sources.rs` — Source Adapter workflow seam: provider catalog (Outlook enabled,
-  Gmail/IMAP/Thunderbird coming later), Workspace Source registry (`data/safe/sources.json`,
-  stable `source_id`s, multiple Sources additive), the `SourceAdapter` trait, the production
-  `PstSourceAdapter` that runs `pipeline/scripts/pst_adapter.py` through the embedded
-  interpreter, preview/import confirmation workflow, and error presentation.
-- `src-tauri/tests/outlook_pst_contract.rs` — 6 workflow-seam tests through the real embedded
+- `src-tauri/src/sources.rs` — generalized Source-Type-driven workflow seam: the eight-item
+  Source Type catalog (Outlook classic and Outlook new for Windows enabled; other six listed as
+  coming later), Workspace Source registry (`data/safe/sources.json` schema v1, stable per-type
+  `source_id`s, multiple Sources additive), the `SourceAdapter` trait + `SourceAdapterRegistry`
+  dispatch, the production `PstSourceAdapter` serving both Outlook types that runs
+  `pipeline/scripts/pst_adapter.py` through the embedded interpreter, shared preview/import
+  confirmation workflow, and error presentation.
+- `src-tauri/tests/outlook_pst_contract.rs` — 7 workflow-seam tests through the real embedded
   interpreter + libpff-python on a temporary Workspace with the synthetic PST fixture: provider
   catalog, add source registry/rejections, preview folder candidates/counts and PST errors,
   confirmation requirement, import counts/manifest rows with `source_id`, untouched original
-  PST, and second-source readiness.
-- `src/MailSources.tsx`, `src/AddSource.tsx`, `src/MailSources.test.tsx`, `src/sourceApi.ts`,
-  `src/sources.css` — Mail sources list (status, stable id, counts, paths) and Add source flow
-  (provider list with coming-later providers, Outlook export steps + label/path form, PST
-  preview with folder candidate counts, explicit confirmation checkbox, import result with
+  PST, classic error presentations, and second-source readiness.
+- `src-tauri/tests/outlook_new_pst_contract.rs` — 5 workflow-seam tests for the new Outlook Source
+  Type and generalized workflow: catalog order/availability/prefixes, `src_outlook_new_NNNN`
+  ids and schema v1, preview counts, shared safe errors, confirmation gating, import
+  artifacts/manifest with `source_id`, untouched original PST, and timeout/malformed mappings.
+- `src/MailSources.tsx`, `src/AddSource.tsx`, `src/OutlookPstForm.tsx`, `src/sourceTypeFlows.tsx`,
+  `src/SourceErrorAlert.tsx`, `src/SourcePathField.tsx`, `src/sourceApi.ts`, `src/sourcePicker.ts`,
+  `src/MailSources.test.tsx`, `src/sources.css` — Mail sources list (status, stable id, counts,
+  paths) and generalized Add source flow with pluggable Source-Type form slots (classic and new
+  Outlook export instructions + label/path form with native picker/path fallback, PST preview
+  with folder candidate counts, explicit confirmation checkbox, import result with
   imported/skipped/dropped counts and reasons, error states) with Vitest UI tests.
 - `src-tauri/src/pilot.rs` — Stage 2 pilot workflow seam: verifies the bundle, checks for
   imported `.eml` files, gates on the pipeline test suite, runs `pipeline/scripts/run_pilot.py`
@@ -494,32 +503,40 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   in this session; the Tauri commands are thin wrappers over the tested workflow functions.
   TUI parity is explicitly out of scope (compatibility escape hatch only).
 
-## Outlook PST source (ticket 06)
+## Outlook PST sources (ticket 06, generalized in ticket 02)
 
 - **Add source flow:** the sidebar "Mail sources" section lists registered Sources and opens the
-  "Add source" flow. Outlook (classic desktop) is enabled with export steps; Gmail / Google
-  Workspace, IMAP (read-only), and Thunderbird are listed as coming later (backend rejects them
-  with `unsupported_provider`). Adding a Source records its type, label, created timestamp, and
-  a stable `source_id` (`src_outlook_0001`, `src_outlook_0002`, ...) in the Safe Zone at
-  `data/safe/sources.json`. This store carries metadata only — no mail content or addresses.
-- **Preview and confirmation:** `preview_pst_source` validates the chosen `.pst` path and runs
-  `preview` through the embedded Python interpreter. The UI shows every non-empty folder with
-  total and From-match counts, marks Sent-folder candidates (by Sent-style folder name), lists
-  other folders as not imported, and requires ticking an explicit confirmation checkbox before
+  "Add source" flow. Outlook (classic desktop) and Outlook (new for Windows) are enabled with
+  their own export steps (the new Outlook tile/instructions cover Settings → Files → Export → Get
+  started, note the export is mail-only, and state calendar and contacts are not included);
+  Gmail / Google Workspace, MBOX file, EML files, Thunderbird, IMAP (read-only), and Microsoft
+  365 / Outlook.com (read-only) are listed as coming later (backend rejects them with
+  `unsupported_provider`). Adding a Source records its type, label, created timestamp, and a
+  stable per-type `source_id` (`src_outlook_0001` for classic, `src_outlook_new_0001` for new
+  Outlook, ...) in the Safe Zone at `data/safe/sources.json` (schema version 1). This store
+  carries metadata only — no mail content or addresses.
+- **Preview and confirmation:** the Tauri command `preview_source` dispatches by Source Type
+  through `SourceAdapterRegistry`, validates the chosen `.pst` path, and runs `preview` through
+  the embedded Python interpreter. The UI shows every non-empty folder with total and
+  From-match counts, marks Sent-folder candidates (by Sent-style folder name), lists other
+  folders as not imported, and requires ticking an explicit confirmation checkbox before
   "Confirm and import" enables. Import rejects selections that are empty, unknown, or not Sent
   candidates (no silent import of Inbox/Archive).
-- **Conversion:** `add_source` registers the Source, then `import_pst_source` runs the Python
-  adapter which reads the configured sending addresses from `profile/setup_state.json`, filters
-  Sent candidates' messages by case-insensitive From match, and writes plain `.eml` files to
-  `data/private/eml/<source_id>/msg-0001.eml` ... plus `import_manifest.jsonl`. Every manifest
-  row carries `"source_id"` plus safe fields (`eml_file`, `folder`, `status`, `reason`). The
-  original `.pst` is read-only and never modified. The UI reports imported/skipped/dropped counts
-  with reason breakdowns and updates the Sources list; the Source record stores counts, folders,
-  and relative eml/manifest paths.
-- **Adapter contract:** `SourceAdapter` in `sources.rs` is the seam (`inspect` + `import`).
-  `PstSourceAdapter` is the only implementation today. A future Adapter (Gmail Takeout, IMAP,
-  Thunderbird) only needs to produce the same `.eml` layout + manifest rows with its
-  `source_id`; downstream stages and the Workspace schema do not change.
+- **Conversion:** `add_source` registers the Source, then `import_source` dispatches by the
+  stored Source Type and runs the Python adapter which reads the configured sending addresses
+  from `profile/setup_state.json`, filters Sent candidates' messages by case-insensitive From
+  match, and writes plain `.eml` files to `data/private/eml/<source_id>/msg-0001.eml` ... plus
+  `import_manifest.jsonl`. Every manifest row carries `"source_id"` plus safe fields
+  (`eml_file`, `folder`, `status`, `reason`). The original `.pst` is read-only and never
+  modified. The UI reports imported/skipped/dropped counts with reason breakdowns and updates
+  the Sources list; the Source record stores counts, folders, and relative eml/manifest paths.
+- **Adapter contract:** `SourceAdapter` in `sources.rs` is the Source-Type-driven seam
+  (`source_types`, `preview`, `import`), with `SourceAdapterRegistry` dispatching Source Types
+  to Adapters. `PstSourceAdapter` serves both Outlook Source Types today. A future Adapter (Gmail
+  Takeout, IMAP, Thunderbird) registers its own Source Type(s) and options and only needs to
+  produce the same `.eml` layout + manifest rows with its `source_id`; downstream stages and the
+  Workspace schema do not change. The frontend mirrors this with pluggable Source-Type form
+  slots in `sourceTypeFlows.tsx` shared by `AddSource.tsx`.
 - **Library decision:** `libpff-python` 20261030 (LGPL-3.0-or-later, alpha) is vendored into the
   embedded Python bundle (`pipeline/requirements.txt`, verified with
   `vendor_wheels.py --check` and `import pypff`). It successfully reconstructed faithful `.eml`
@@ -527,12 +544,14 @@ adds a separate direct-HTTPS client and credential store for NVIDIA NIM only).
   text and binary attachments, Arabic UTF-8 bodies, malformed/empty PST errors), so the
   evaluated fallback (MIT Rust `outlook-pst` reader) was not needed. Fixture generation used
   pstsmith 0.1.2 (MIT) at build time only; no Outlook or real user PST data is involved.
-- **Verification:** Python pipeline tests (29 total, including 9 PST adapter tests on the
-  synthetic fixture), Rust workflow-seam tests (6 new tests through the real embedded
-  interpreter), Vitest UI tests (10 new tests covering list, coming-later providers, folder
-  counts, confirmation, results, errors, retries, and sidebar navigation), `npm run build`, and the full `cargo test`
-  suite pass. A live desktop click-through and a real Outlook-exported PST were not exercised in
-  this session; adapter parsing was validated against the committed synthetic PST fixture only.
+- **Verification:** Python pipeline tests (including 9 PST adapter tests on the synthetic
+  fixture), Rust workflow-seam tests (7 classic + 5 new Outlook/generalized tests through the
+  real embedded interpreter), Vitest UI tests (18 Mail sources/Add source tests covering the
+  catalog, both Outlook flows, picker/path fallback, preview, confirmation, results, errors,
+  retries, and sidebar navigation), `npm run build`, and the full `cargo test` suite pass. A live
+  desktop click-through, a real Outlook-exported PST, and a real new-Outlook `.pst` export were
+  not exercised in this session; adapter parsing was validated against the committed synthetic
+  PST fixture only.
   Folder candidate detection is name-based (Sent Items / Sent / Sent Mail / Sent Messages and
   common locale names) and shown to the user for confirmation; a PST with an unusual localized
   Sent folder name would list no candidate.

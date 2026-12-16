@@ -299,20 +299,24 @@ export type AddSourceOutcome =
   | { kind: "unsupported_provider"; provider: string; message: string }
   | { kind: "failed"; message: string };
 
-export interface PstFolderInfo {
+export interface SourceFolderInfo {
   folder: string;
   totalMessages: number;
   fromMatchMessages: number;
   candidate: boolean;
 }
 
-export interface PstPreview {
+export type PstFolderInfo = SourceFolderInfo;
+
+export interface SourcePreview {
   pstFileName: string;
   configuredAddressCount: number;
-  folders: PstFolderInfo[];
+  folders: SourceFolderInfo[];
   candidateFolderCount: number;
   candidateMessageCount: number;
 }
+
+export type PstPreview = SourcePreview;
 
 export type SourceErrorCode =
   | "pst_not_found"
@@ -335,8 +339,8 @@ export type SourceErrorCode =
   | "store_failed"
   | "sources_store_corrupt";
 
-export type PstPreviewOutcome =
-  | { kind: "ready"; preview: PstPreview }
+export type SourcePreviewOutcome =
+  | { kind: "ready"; preview: SourcePreview }
   | {
       kind: "error";
       code: SourceErrorCode;
@@ -345,7 +349,9 @@ export type PstPreviewOutcome =
       hint: string;
     };
 
-export interface PstImportResult {
+export type PstPreviewOutcome = SourcePreviewOutcome;
+
+export interface SourceImportResult {
   sourceId: string;
   imported: number;
   skipped: number;
@@ -357,8 +363,10 @@ export interface PstImportResult {
   manifestPath: string;
 }
 
-export type PstImportOutcome =
-  | { kind: "imported"; result: PstImportResult; view: SourcesView }
+export type PstImportResult = SourceImportResult;
+
+export type SourceImportOutcome =
+  | { kind: "imported"; result: SourceImportResult; view: SourcesView }
   | {
       kind: "error";
       code: SourceErrorCode;
@@ -366,6 +374,8 @@ export type PstImportOutcome =
       message: string;
       hint: string;
     };
+
+export type PstImportOutcome = SourceImportOutcome;
 
 export interface PilotLanguageCounts {
   en: number;

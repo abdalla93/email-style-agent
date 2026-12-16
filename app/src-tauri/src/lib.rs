@@ -49,7 +49,7 @@ use provider_profiles::{
 use provider_routing::RoutedComposer;
 use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
 use sources::{
-    AddSourceOutcome, PstImportOutcome, PstPreviewOutcome, SourceErrorCode, SourcesView,
+    AddSourceOutcome, SourceErrorCode, SourceImportOutcome, SourcePreviewOutcome, SourcesView,
 };
 use tauri::Emitter;
 use tauri::Manager;
@@ -501,10 +501,10 @@ fn source_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBu
     Ok(workspace)
 }
 
-fn preview_setup_failure() -> PstPreviewOutcome {
+fn preview_setup_failure() -> SourcePreviewOutcome {
     let code = SourceErrorCode::SetupMissing;
     let (title, message, hint) = code.presentation();
-    PstPreviewOutcome::Error {
+    SourcePreviewOutcome::Error {
         code,
         title: title.to_string(),
         message: message.to_string(),
@@ -512,10 +512,10 @@ fn preview_setup_failure() -> PstPreviewOutcome {
     }
 }
 
-fn import_setup_failure() -> PstImportOutcome {
+fn import_setup_failure() -> SourceImportOutcome {
     let code = SourceErrorCode::SetupMissing;
     let (title, message, hint) = code.presentation();
-    PstImportOutcome::Error {
+    SourceImportOutcome::Error {
         code,
         title: title.to_string(),
         message: message.to_string(),
@@ -550,16 +550,20 @@ fn add_source(app: tauri::AppHandle, source_type: String, label: String) -> AddS
     }
 }
 
-/// Thin Tauri adapter: inspect a user-selected .pst and list folder candidates.
+/// Thin Tauri adapter: inspect a Source Type input and list candidates.
 #[tauri::command]
-async fn preview_pst_source(app: tauri::AppHandle, pst_path: String) -> PstPreviewOutcome {
+async fn preview_source(
+    app: tauri::AppHandle,
+    source_type: String,
+    options: sources::SourceOptions,
+) -> SourcePreviewOutcome {
     let workspace = match source_workspace_from_app(&app) {
         Ok(path) => path,
         Err(_) => return preview_setup_failure(),
     };
-    let adapter = sources::PstSourceAdapter::new(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_pst(pipeline_paths(&app));
     let result = tauri::async_runtime::spawn_blocking(move || {
-        sources::preview_pst(&workspace, &adapter, &pst_path)
+        sources::preview_source(&workspace, &adapters, &source_type, &options)
     })
     .await;
     match result {
@@ -567,7 +571,7 @@ async fn preview_pst_source(app: tauri::AppHandle, pst_path: String) -> PstPrevi
         Err(_) => {
             let code = SourceErrorCode::AdapterFailed;
             let (title, message, hint) = code.presentation();
-            PstPreviewOutcome::Error {
+            SourcePreviewOutcome::Error {
                 code,
                 title: title.to_string(),
                 message: message.to_string(),
@@ -577,22 +581,24 @@ async fn preview_pst_source(app: tauri::AppHandle, pst_path: String) -> PstPrevi
     }
 }
 
-/// Thin Tauri adapter: confirm folders and convert Sent mail into .eml files.
+/// Thin Tauri adapter: confirm candidates and convert Sent mail into .eml files.
 #[tauri::command]
-async fn import_pst_source(
+async fn import_source(
     app: tauri::AppHandle,
     source_id: String,
-    pst_path: String,
-    folders: Vec<String>,
-) -> PstImportOutcome {
+    options: sources::SourceOptions,
+    selection: Vec<String>,
+) -> SourceImportOutcome {
     let workspace = match source_workspace_from_app(&app) {
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapter = sources::PstSourceAdapter::new(pipeline_paths(&app));
+    let adapters = sources::SourceAdapterRegistry::with_pst(pipeline_paths(&app));
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        sources::import_pst(&workspace, &adapter, &now, &source_id, &pst_path, &folders)
+        sources::import_source(
+            &workspace, &adapters, &now, &source_id, &options, &selection,
+        )
     })
     .await;
     match result {
@@ -1756,8 +1762,8 @@ pub fn run() {
             reset_prompt_override,
             get_sources,
             add_source,
-            preview_pst_source,
-            import_pst_source,
+            preview_source,
+            import_source,
             run_pilot,
             get_redaction_review,
             add_private_name,
