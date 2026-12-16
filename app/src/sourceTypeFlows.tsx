@@ -1,6 +1,7 @@
 import EmlFilesForm from "./EmlFilesForm";
 import GmailTakeoutForm from "./GmailTakeoutForm";
 import ImapSourceForm from "./ImapForm";
+import MboxFileForm from "./MboxFileForm";
 import OutlookPstForm from "./OutlookPstForm";
 import { IMAP_SOURCE_TYPE, buildImapOptions } from "./imapPresets";
 import type {
@@ -14,6 +15,7 @@ export const OUTLOOK_CLASSIC_SOURCE_TYPE = "outlook_pst";
 export const OUTLOOK_NEW_SOURCE_TYPE = "outlook_new_pst";
 export const EML_FILES_SOURCE_TYPE = "eml_files";
 export const GMAIL_TAKEOUT_SOURCE_TYPE = "gmail_takeout";
+export const MBOX_FILE_SOURCE_TYPE = "mbox_file";
 export { IMAP_SOURCE_TYPE };
 
 function OutlookClassicFormStep(props: SourceFormStepProps) {
@@ -64,6 +66,24 @@ function GmailTakeoutFormStep(props: SourceFormStepProps) {
   return <GmailTakeoutForm {...props} />;
 }
 
+export function parseMboxPaths(value: string | undefined): string[] {
+  const seen = new Set<string>();
+  const paths: string[] = [];
+  for (const line of (value ?? "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      paths.push(trimmed);
+    }
+  }
+  return paths;
+}
+
+function mboxOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
+  const mboxPaths = parseMboxPaths(values.mboxPaths);
+  return mboxPaths.length > 0 ? { mboxPaths } : null;
+}
+
 const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   [OUTLOOK_CLASSIC_SOURCE_TYPE]: {
     id: OUTLOOK_CLASSIC_SOURCE_TYPE,
@@ -106,6 +126,18 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     previewHeading: "Confirm Sent mail files",
     originalNote: "The original Takeout export was not modified.",
     previewKind: "files",
+  },
+  [MBOX_FILE_SOURCE_TYPE]: {
+    id: MBOX_FILE_SOURCE_TYPE,
+    addActionLabel: "Add MBOX file source",
+    missingInputMessage: "Enter or choose one or more .mbox files or a folder.",
+    reimportMissingInputMessage:
+      "Enter or choose fresh .mbox files or a folder.",
+    buildOptions: mboxOptions,
+    FormStep: MboxFileForm,
+    previewHeading: "Confirm Sent mail files",
+    originalNote: "The original .mbox files were not modified.",
+    previewKind: "mbox",
   },
   [IMAP_SOURCE_TYPE]: {
     id: IMAP_SOURCE_TYPE,

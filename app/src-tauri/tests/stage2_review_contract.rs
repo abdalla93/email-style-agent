@@ -201,6 +201,7 @@ fn failing_test_pipeline(root: &Path) -> PipelinePaths {
         "scripts/imap_adapter.py",
         "scripts/eml_adapter.py",
         "scripts/gmail_takeout_adapter.py",
+        "scripts/mbox_file_adapter.py",
         "scripts/mbox_common.py",
         "scripts/parse.py",
         "scripts/injection_scan.py",

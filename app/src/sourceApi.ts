@@ -20,6 +20,8 @@ export interface SourceOptions {
   emlPath?: string;
   gmailPaths?: string[];
   gmailPath?: string;
+  mboxPaths?: string[];
+  mboxPath?: string;
   preset?: string;
   host?: string;
   port?: number;
