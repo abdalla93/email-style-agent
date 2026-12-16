@@ -1,0 +1,87 @@
+{
+  "phase": "01-catalog",
+  "initialSourcesEmpty": true,
+  "initialSourcesText": "MAIL SOURCES\n\nMail sources\n\nOne source is one mail account or export. Local-file Source Types convert exported Sent mail into plain .eml files in your Private Zone; an optional Network Source reads Sent mail read-only only when you add one. Source Credentials stay in Windows Credential Manager, every email records which source it came from, and original exports are never modified.\n\nNo mail sources yet\n\nAdd a Source Type to convert your Sent mail into .eml files in the Private Zone. Local exports stay offline; a Network Source connects read-only only when you add one.\n\nAdd source",
+  "catalogHeading": "Add a source",
+  "catalogIntro": "Choose where your sent mail comes from. Each Source Type shows its own setup steps, Sent-candidate preview, and confirmation before anything is imported. Local exports stay offline; a Network Source connects read-only only when you add one.",
+  "cards": [
+    {
+      "testid": "provider-outlook_pst",
+      "label": "Outlook (classic desktop)",
+      "description": "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
+      "actionLabel": "Add Outlook source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-outlook_new_pst",
+      "label": "Outlook (new for Windows)",
+      "description": "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
+      "actionLabel": "Add Outlook (new for Windows) source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-gmail_takeout",
+      "label": "Gmail / Google Workspace",
+      "description": "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+      "actionLabel": "Add Gmail / Google Workspace source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-mbox_file",
+      "label": "MBOX file",
+      "description": "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
+      "actionLabel": "Add MBOX file source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-eml_files",
+      "label": "EML files",
+      "description": "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+      "actionLabel": "Add EML files source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-thunderbird",
+      "label": "Thunderbird",
+      "description": "Import local Sent mail from a Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
+      "actionLabel": "Add Thunderbird source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-imap",
+      "label": "IMAP (read-only)",
+      "description": "Read-only IMAP Sent folder with an app password.",
+      "actionLabel": "Add IMAP source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    },
+    {
+      "testid": "provider-microsoft_graph",
+      "label": "Microsoft 365 / Outlook.com (read-only)",
+      "description": "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
+      "actionLabel": "Add Microsoft 365 / Outlook.com source",
+      "buttonDisabled": false,
+      "hasComingBadge": false
+    }
+  ],
+  "catalogOrder": [
+    "outlook_pst",
+    "outlook_new_pst",
+    "gmail_takeout",
+    "mbox_file",
+    "eml_files",
+    "thunderbird",
+    "imap",
+    "microsoft_graph"
+  ],
+  "catalogOrderMatches": true,
+  "allEnabled": true,
+  "noComingLaterStates": true,
+  "catalogText": "Add a source\n\nChoose where your sent mail comes from. Each Source Type shows its own setup steps, Sent-candidate preview, and confirmation before anything is imported. Local exports stay offline; a Network Source connects read-only only when you add one.\n\nOutlook (classic desktop)\n\nExport Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.\n\nAdd Outlook source\nOutlook (new for Windows)\n\nExport Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.\n\nAdd Outlook (new for Windows) source\nGmail / Google Workspace\n\nExport Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.\n\nAdd Gmail / Google Workspace source\nMBOX file\n\nGeneric .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.\n\nAdd MBOX file source\nEML files\n\nFolder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.\n\nAdd EML files source\nThunderbird\n\nImport local Sent mail from a Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.\n\nAdd Thunderbird source\nIMAP (read-only)\n\nRead-only IMAP Sent folder with an app password.\n\nAdd IMAP source\nMicrosoft 365 / Outlook.com (read-only)\n\nRead-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.\n\nAdd Microsoft 365 / Outlook.com source\nBack to sources"
+}

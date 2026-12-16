@@ -1,0 +1,7 @@
+{
+  "phase": "03a-picker-dialog-prepare",
+  "formHeading": "Add Outlook source",
+  "pathEmptyBeforePick": true,
+  "chooseButtonDisabledBefore": false,
+  "chooseButtonClicked": true
+}

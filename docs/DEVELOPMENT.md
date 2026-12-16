@@ -13,6 +13,7 @@ Deeper references:
 - [app/README.md](../app/README.md) — App architecture, commands, and module notes
 - [pipeline/README.md](../pipeline/README.md) — Python pipeline scripts, adapters, vendoring, and tests
 - [docs/device-proof-v1.md](device-proof-v1.md) — real Windows device-proof results and known limitations
+- [docs/device-proof-mail-expansion.md](device-proof-mail-expansion.md) — Mail Source expansion Windows device proof, evidence, and manual follow-ups
 - [CODING_STANDARDS.md](../CODING_STANDARDS.md) — review-time judgement calls (tests, docs/steering, tooling hygiene)
 
 ## Repository layout
@@ -213,7 +214,7 @@ For live Windows UI proof, reuse [docs/device-proof/ui.mjs](device-proof/ui.mjs)
 
 ## Project status and manual follow-ups
 
-v1 scope and v1.1 deferrals are tracked in [PLAN.md](../PLAN.md); the real Windows device pass and its known limitations are in [docs/device-proof-v1.md](device-proof-v1.md).
+v1 scope and v1.1 deferrals are tracked in [PLAN.md](../PLAN.md); the real Windows device passes and known limitations are in [docs/device-proof-v1.md](device-proof-v1.md) and [docs/device-proof-mail-expansion.md](device-proof-mail-expansion.md).
 
 Manual checks still open after the v1 device proof:
 
@@ -223,7 +224,7 @@ Manual checks still open after the v1 device proof:
 - Add a real `nvapi-` key in Settings and test the NVIDIA NIM fallback live.
 - Retry model-backed Analyze / Draft / Reply when the OpenCode free-tier quota clears.
 
-The 2026-12-16 Mail Source expansion (tickets 01–10) is implemented on `feat/mail-source-expansion`; its integrated Windows device proof (ticket 11) is pending. Remaining v1.1 items (Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`, KPI dashboard, export, installer/signing, OpenCode install button, optional paid Provider UI, Gmail OAuth, Outlook for Mac `.olm`) are listed in [PLAN.md](../PLAN.md).
+The 2026-12-16 Mail Source expansion (tickets 01–11) is implemented and its integrated model-free Windows device proof (synthetic fixtures, real WebView2 UI) is recorded in [docs/device-proof-mail-expansion.md](device-proof-mail-expansion.md); real classic/new Outlook `.pst` exports, live IMAP/Graph sign-in/fetch and Entra admin consent, Gmail OAuth, `.olm`, and `/refresh` remain manual/deferred items. Remaining v1.1 items (Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`, KPI dashboard, export, installer/signing, OpenCode install button, optional paid Provider UI, Gmail OAuth, Outlook for Mac `.olm`) are listed in [PLAN.md](../PLAN.md).
 
 ## Docs map
 
@@ -239,6 +240,7 @@ The 2026-12-16 Mail Source expansion (tickets 01–10) is implemented on `feat/m
 | [docs/adr/](adr/) | Hard-to-reverse architecture decisions (0001–0005; ADR 0005 read-only Network Sources) |
 | [docs/ORIGINAL_SPEC.md](ORIGINAL_SPEC.md) | Original functional spec (verbatim) |
 | [docs/device-proof-v1.md](device-proof-v1.md) | v1 device proof results, evidence, and known limitations |
+| [docs/device-proof-mail-expansion.md](device-proof-mail-expansion.md) | Mail Source expansion Windows device proof, evidence, and manual follow-ups |
 | [.scratch/email-style-agent-v1/spec.md](../.scratch/email-style-agent-v1/spec.md) | v1 spec record and ticket links |
 | [.scratch/portable-release-ci/spec.md](../.scratch/portable-release-ci/spec.md) | Portable release, CI release refresh, and product README spec |
 | [app/README.md](../app/README.md) | App architecture, commands, and module notes |

@@ -1,0 +1,29 @@
+{
+  "phase": "00-setup",
+  "proofWorkspaceLabel": "<workspace>",
+  "setupRanFresh": true,
+  "detectedOs": "Windows",
+  "reviewPath": "<workspace>",
+  "completePath": "<workspace>",
+  "completeText": "SETUP COMPLETE\n\nWorkspace ready\nWORKSPACE FOLDER\n<workspace>\nOPERATING SYSTEM\nWindows\nDISPLAY NAMES\nMira Hanna · ميرا حنا\nSENDING ADDRESSES\nmira@example.com, mira.ar@example.org\n\nPrivate Zone, Safe Zone, profile, drafts, feedback, tests, and prompts are ready.\n\nNo mail has been read during setup. Next, add a mail source to import your sent mail.\n\nOpen Workspace",
+  "nav": [
+    "Mail sources",
+    "Pilot",
+    "Redaction review",
+    "Index",
+    "Analyze",
+    "Recipients",
+    "Email types",
+    "Answer bank",
+    "Lessons",
+    "Draft",
+    "Reply",
+    "Settings",
+    "Diagnostics"
+  ],
+  "profileHeading": [
+    "OpenCode Free — DeepSeek V4.1 Flash",
+    "Provider profiles",
+    "Prompt templates"
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "phase": "17-network-ui",
+  "imap": {
+    "heading": "Add IMAP (read-only) source",
+    "presetOptions": [
+      {
+        "value": "gmail",
+        "label": "Gmail"
+      },
+      {
+        "value": "icloud",
+        "label": "iCloud"
+      },
+      {
+        "value": "yahoo",
+        "label": "Yahoo"
+      },
+      {
+        "value": "zoho",
+        "label": "Zoho"
+      },
+      {
+        "value": "fastmail",
+        "label": "Fastmail"
+      },
+      {
+        "value": "custom",
+        "label": "Custom IMAP server"
+      }
+    ],
+    "presets": {
+      "gmail": {
+        "serverLine": "Gmail: imap.gmail.com:993 · implicit TLS · certificate verification always on",
+        "hostValue": "imap.gmail.com",
+        "hostDisabled": true,
+        "hostReadOnly": true,
+        "portValue": "993",
+        "portReadOnly": true,
+        "securityValue": "tls",
+        "securityDisabled": true,
+        "instructionsText": "Choose a preset and app password\n\nGmail: imap.gmail.com:993 · implicit TLS · certificate verification always on\n\nTurn on 2-Step Verification (2FA) for your Google Account, then create an app password (Google Account → Security → App passwords).\nEnter the app password below. Gmail rejects your normal Google password for IMAP, and the app password only works while 2-Step Verification is on.\nApp passwords are unavailable with security-key-only 2-Step Verification (security keys only), with Advanced Protection on, or when a Google Workspace admin blocks app passwords or IMAP access.\nIf app passwords are blocked for this account, use a local export Source Type instead.\n\nRead-only connection: Sent folders are selected with EXAMINE and messages are fetched with BODY.PEEK; flags, folders, and messages are never changed."
+      },
+      "icloud": {
+        "serverLine": "iCloud: imap.mail.me.com:993 · implicit TLS · certificate verification always on",
+        "hostValue": "imap.mail.me.com",
+        "hostDisabled": true,
+        "hostReadOnly": true,
+        "portValue": "993",
+        "portReadOnly": true,
+        "securityValue": "tls",
+        "securityDisabled": true,
+        "instructionsText": "Choose a preset and app password\n\niCloud: imap.mail.me.com:993 · implicit TLS · certificate verification always on\n\nCreate an app-specific password at appleid.apple.com (Sign-In and Security → App-Specific Passwords).\nEnter that app-specific password below. Your Apple ID password is not accepted for IMAP.\n\nRead-only connection: Sent folders are selected with EXAMINE and messages are fetched with BODY.PEEK; flags, folders, and messages are never changed."
+      },
+      "yahoo": {
+        "serverLine": "Yahoo: imap.mail.yahoo.com:993 · implicit TLS · certificate verification always on",
+        "hostValue": "imap.mail.yahoo.com",
+        "hostDisabled": true,
+        "hostReadOnly": true,
+        "portValue": "993",
+        "portReadOnly": true,
+        "securityValue": "tls",
+        "securityDisabled": true,
+        "instructionsText": "Choose a preset and app password\n\nYahoo: imap.mail.yahoo.com:993 · implicit TLS · certificate verification always on\n\nGenerate an app password in Yahoo Account Security, then enter it below.\nYour regular Yahoo password is not accepted for IMAP.\n\nRead-only connection: Sent folders are selected with EXAMINE and messages are fetched with BODY.PEEK; flags, folders, and messages are never changed."
+      },
+      "zoho": {
+        "serverLine": "Zoho: imap.zoho.com:993 · implicit TLS · certificate verification always on",
+        "hostValue": "imap.zoho.com",
+        "hostDisabled": true,
+        "hostReadOnly": true,
+        "portValue": "993",
+        "portReadOnly": true,
+        "securityValue": "tls",
+        "securityDisabled": true,
+        "instructionsText": "Choose a preset and app password\n\nZoho: imap.zoho.com:993 · implicit TLS · certificate verification always on\n\nUse an app password from Zoho Accounts (Security → App Passwords), or your Zoho mail password if app passwords are not enabled for your account.\n\nRead-only connection: Sent folders are selected with EXAMINE and messages are fetched with BODY.PEEK; flags, folders, and messages are never changed."
+      },
+      "fastmail": {
+        "serverLine": "Fastmail: imap.fastmail.com:993 · implicit TLS · certificate verification always on",
+        "hostValue": "imap.fastmail.com",
+        "hostDisabled": true,
+        "hostReadOnly": true,
+        "portValue": "993",
+        "portReadOnly": true,
+        "securityValue": "tls",
+        "securityDisabled": true,
+        "instructionsText": "Choose a preset and app password\n\nFastmail: imap.fastmail.com:993 · implicit TLS · certificate verification always on\n\nCreate an app password in Fastmail Settings → Privacy & Security → App passwords, then enter it below.\n\nRead-only connection: Sent folders are selected with EXAMINE and messages are fetched with BODY.PEEK; flags, folders, and messages are never changed."
+      },
+      "custom": {
+        "serverLine": "Custom server: enter the host, port, and TLS mode below.",
+        "hostValue": "",
+        "hostDisabled": false,
+        "hostReadOnly": false,
+        "portValue": "993",
+        "portReadOnly": false,
+        "securityValue": "tls",
+        "securityDisabled": false,
+        "instructionsText": "Choose a preset and app password\n\nCustom server: enter the host, port, and TLS mode below.\n\nUse implicit TLS on port 993 or STARTTLS on port 143 with your server's IMAP hostname.\nAsk your mail administrator for the IMAP host, port, and required TLS mode.\nTLS certificate verification is always on. There is no option to skip or bypass certificate checks.\n\nRead-only connection: Sent folders are selected with EXAMINE and messages are fetched with BODY.PEEK; flags, folders, and messages are never changed."
+      }
+    },
+    "passwordInputType": "password",
+    "passwordAutoComplete": "new-password",
+    "tlsNote": "TLS certificate verification is always on. There is no option to skip certificate checks.",
+    "custom": {
+      "hostEditable": true,
+      "portEditable": true,
+      "securityEditable": true,
+      "serverLine": "Custom server: enter the host, port, and TLS mode below."
+    },
+    "secretMasking": {
+      "passwordType": "password",
+      "valuePresentInInput": true,
+      "secretInBodyText": false,
+      "secretInHtml": false
+    }
+  },
+  "imapError": {
+    "code": "network_failed",
+    "title": "Could not reach the mail server",
+    "message": "The connection to the IMAP server failed.",
+    "hint": "Check your internet connection and the server address, then try again.",
+    "text": "Could not reach the mail server\n\nThe connection to the IMAP server failed.\n\nCheck your internet connection and the server address, then try again."
+  },
+  "imapPreviewAbsent": true,
+  "imapSecretAfterError": {
+    "stillOnlyMaskedInput": true,
+    "secretInDom": false,
+    "secretInErrorText": false,
+    "errorHasNoLocalPath": true
+  },
+  "graph": {
+    "heading": "Add Microsoft 365 / Outlook.com source",
+    "instructionsText": "Register your own free Microsoft Entra app (one-time setup)\nSign in to the Microsoft Entra admin center and open App registrations → New registration. You create and own this app; no project-owned client ID is assumed or shipped.\nUnder Supported account types, choose Accounts in any organizational directory (Any Microsoft Entra ID tenant - Multitenant) and personal Microsoft accounts (e.g. Skype, Xbox) so personal Outlook.com/Hotmail accounts and work or school Microsoft 365 accounts are supported.\nOpen Authentication → Advanced settings and set Allow public client flows to Yes for the device-code flow. No client secret and no redirect URI are needed; never create a client secret for this desktop app.\nOpen API permissions → Add a permission → Microsoft Graph → Delegated permissions and add Mail.Read and User.Read. The app requests offline_access Mail.Read User.Read against the Microsoft common authority at sign-in; do not add application permissions.\nCopy the Application (client) ID (a GUID) from the app registration overview into the field below, then select Sign in with Microsoft.\nWork or school accounts: your organization may require an administrator to approve or grant admin consent for this app registration. If Microsoft reports admin consent required, contact your administrator or use a local export Source Type. Personal accounts do not need admin consent.\nRead-only and private: access tokens stay in App memory only, refresh tokens go only to Windows Credential Manager, and the client ID/account profile stays in the Private Zone. Nothing is saved until you confirm an import.",
+    "clientIdInputType": "text",
+    "passwordInputCount": 0,
+    "signInButtonLabel": "Sign in with Microsoft",
+    "invalidClientId": {
+      "inlineError": "Enter a valid Entra application client ID (GUID, for example 00000000-0000-0000-0000-000000000000).",
+      "ariaInvalid": "true",
+      "signInError": {
+        "code": "form",
+        "title": null,
+        "message": "Enter a valid Entra application client ID (GUID, for example 00000000-0000-0000-0000-000000000000).",
+        "hint": null,
+        "text": "Enter a valid Entra application client ID (GUID, for example 00000000-0000-0000-0000-000000000000)."
+      },
+      "devicePanelAbsent": true
+    },
+    "clientIdErrorShownLocally": true,
+    "validFormatClientId": {
+      "inlineErrorGone": true,
+      "ariaInvalid": "false",
+      "valueIsSyntheticGuid": true
+    },
+    "signInAttempt": {
+      "outcome": "error",
+      "devicePanelVisible": false,
+      "error": {
+        "code": "invalid_client",
+        "title": "App client ID was rejected",
+        "message": "Microsoft did not recognize this Entra application client ID. Check the app registration is in the supported accounts mode and has public client flows enabled.",
+        "hint": "Copy the Application (client) ID from your own free Entra app registration again, then sign in.",
+        "text": "App client ID was rejected\n\nMicrosoft did not recognize this Entra application client ID. Check the app registration is in the supported accounts mode and has public client flows enabled.\n\nCopy the Application (client) ID from your own free Entra app registration again, then sign in."
+      },
+      "note": "Real Microsoft device-code endpoint result for the synthetic valid-format GUID; no sign-in success claimed."
+    }
+  },
+  "graphNoRawTokensInDom": true
+}

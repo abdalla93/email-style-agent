@@ -1,12 +1,13 @@
 # PLAN — Email Style Agent (Windows app)
 
 Status: **v1 implemented (2026-12-15) — tickets 01–21 done on `feat/v1`; portable build + device proof in
-[docs/device-proof-v1.md](docs/device-proof-v1.md). Mail Source expansion (2026-12-16) — tickets 01–10 implemented on
-`feat/mail-source-expansion`: eight Source Types, generalized Source workflow, native file/folder picker, Import again
-with atomic replacement, and optional read-only Network Sources per [ADR 0005](docs/adr/0005-readonly-network-sources.md);
-the integrated Windows device proof (ticket 11) is still pending.** Manual follow-ups: real classic Outlook and real
-new-Outlook Sent `.pst` exports, live IMAP and Microsoft Graph sign-in/fetch, live NVIDIA NIM key test, retry
-model-backed Analyze/Draft/Reply after the free-tier 429 clears. Decision sheets:
+[docs/device-proof-v1.md](docs/device-proof-v1.md). Mail Source expansion (2026-12-16) — tickets 01–11 implemented:
+eight Source Types, generalized Source workflow, native file/folder picker, Import again with atomic replacement,
+optional read-only Network Sources per [ADR 0005](docs/adr/0005-readonly-network-sources.md), and the integrated
+model-free Windows device proof recorded in [docs/device-proof-mail-expansion.md](docs/device-proof-mail-expansion.md).**
+Manual follow-ups: real classic Outlook and real new-Outlook Sent `.pst` exports, live IMAP and Microsoft Graph
+sign-in/fetch and Entra admin consent, live NVIDIA NIM key test, retry model-backed Analyze/Draft/Reply after the
+free-tier 429 clears; Gmail OAuth, `.olm`, and `/refresh` remain deferred. Decision sheets:
 [docs/design-review-2026-12-14.md](docs/design-review-2026-12-14.md) and
 [docs/design-review-2026-12-16.md](docs/design-review-2026-12-16.md) · Vocabulary: [GLOSSARY.md](GLOSSARY.md) · ADRs:
 [docs/adr/](docs/adr/) · Mail expansion spec: [.scratch/mail-source-expansion/spec.md](.scratch/mail-source-expansion/spec.md) ·
@@ -190,12 +191,12 @@ email-style-agent\
 - **M6 — Basic learning loop:** pick/edit/suggestion logging, weights, lessons, snapshots, changelog
   (Stage 8 logging; no regression gating yet).
 - **M7 — v1 hardening:** portable build, README, clean run-through; no installer or signing.
-- **Mail Source expansion (2026-12-16):** tickets 01–10 implemented on `feat/mail-source-expansion`:
-  native picker, generalized Source workflow, Outlook (new for Windows), Import again atomic
-  replacement, Gmail Takeout, Thunderbird, generic MBOX file, EML files, IMAP read-only + credential
-  store/profile/Forget credentials, Microsoft Graph read-only, docs/privacy/release contract updates.
-  Ticket 11 integrated verification + model-free Windows device proof pending; live accounts are
-  manual follow-ups, never fabricated.
+- **Mail Source expansion (2026-12-16):** tickets 01–11 implemented: native picker, generalized Source
+  workflow, Outlook (new for Windows), Import again atomic replacement, Gmail Takeout, Thunderbird,
+  generic MBOX file, EML files, IMAP read-only + credential store/profile/Forget credentials, Microsoft
+  Graph read-only, docs/privacy/release contract updates, and the integrated model-free Windows device
+  proof in [docs/device-proof-mail-expansion.md](docs/device-proof-mail-expansion.md). Live accounts and
+  real classic/new Outlook exports are manual follow-ups, never fabricated.
 - **v1.1 — Parity & sharing:** Stage 5 evaluation/regression, `/refresh` reconciliation, `/unlearn`,
   KPI dashboard, export; NSIS installer, signing decision, OpenCode install button; Gmail OAuth and
   Outlook for Mac `.olm` support; optional paid Providers UI.
