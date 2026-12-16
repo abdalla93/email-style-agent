@@ -25,6 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -33,7 +34,12 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::credential_store::{CredentialStore, source_credential_target};
 use crate::pipeline::{self, PipelinePaths, RunError};
+use crate::source_profiles::{
+    ImapConnectionProfile, ImapSecurity, ProfileStoreError, load_imap_profile, remove_imap_profile,
+    save_imap_profile,
+};
 
 /// Relative path of the Workspace Source registry (Safe Zone metadata only).
 pub const SOURCES_REL_PATH: &str = "data/safe/sources.json";
@@ -84,8 +90,9 @@ pub struct SourceTypeDescriptor {
 }
 
 /// The eight Source Types in the agreed display order. Classic Outlook, new
-/// Outlook, Gmail / Google Workspace, and EML files are available; the
-/// remaining four stay listed as coming later until their Adapter tickets land.
+/// Outlook, Gmail / Google Workspace, MBOX file, EML files, and read-only IMAP
+/// are available; Thunderbird and Microsoft Graph stay listed as coming later
+/// until their Adapter tickets land.
 pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_PST,
@@ -140,8 +147,8 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         label: "IMAP (read-only)",
         prefix: "imap",
         description: "Read-only IMAP Sent folder with an app password.",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        available: true,
+        availability_note: None,
     },
     SourceTypeDescriptor {
         id: PROVIDER_MICROSOFT_GRAPH,
@@ -245,6 +252,10 @@ pub struct SourceView {
     pub last_imported_at: Option<String>,
     pub eml_directory: Option<String>,
     pub manifest_path: Option<String>,
+    /// Network Sources only: whether Source Credentials are stored in Windows
+    /// Credential Manager. `None` for local-file Source Types.
+    #[serde(default)]
+    pub credentials_saved: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,6 +427,18 @@ pub enum SourceErrorCode {
     InvalidExport,
     NoSentCandidates,
     UnknownEntry,
+    AuthFailed,
+    ImapAccessDisabled,
+    MissingCredentials,
+    InvalidSettings,
+    NetworkFailed,
+    NetworkTimeout,
+    TlsFailed,
+    CredentialStoreFailed,
+    ProfileMissing,
+    ProfileInvalid,
+    ProfileWriteFailed,
+    NotNetworkSource,
 }
 
 impl SourceErrorCode {
@@ -451,6 +474,18 @@ impl SourceErrorCode {
             "replace_failed" => Self::ReplaceFailed,
             "invalid_label" => Self::InvalidLabel,
             "sources_store_corrupt" => Self::SourcesStoreCorrupt,
+            "auth_failed" => Self::AuthFailed,
+            "imap_access_disabled" => Self::ImapAccessDisabled,
+            "missing_credentials" => Self::MissingCredentials,
+            "invalid_settings" => Self::InvalidSettings,
+            "network_failed" => Self::NetworkFailed,
+            "network_timeout" => Self::NetworkTimeout,
+            "tls_failed" => Self::TlsFailed,
+            "credential_store_failed" => Self::CredentialStoreFailed,
+            "profile_missing" => Self::ProfileMissing,
+            "profile_invalid" => Self::ProfileInvalid,
+            "profile_write_failed" => Self::ProfileWriteFailed,
+            "not_network_source" => Self::NotNetworkSource,
             _ => Self::AdapterFailed,
         }
     }
@@ -598,13 +633,82 @@ impl SourceErrorCode {
                 "The Workspace source list (data/safe/sources.json) is unreadable or has an unsupported schema.",
                 "Restore data/safe/sources.json from backup or choose another Workspace.",
             ),
+            Self::AuthFailed => (
+                "IMAP sign-in was rejected",
+                "The mail server rejected the username or app password.",
+                "Check that IMAP is enabled and use an app password; for Gmail, create one with 2-Step Verification on, or update the password in Import again.",
+            ),
+            Self::ImapAccessDisabled => (
+                "IMAP access is not available",
+                "The mail server did not allow IMAP access for this account.",
+                "Enable IMAP in your mail provider's settings, or use a local export Source Type instead.",
+            ),
+            Self::MissingCredentials => (
+                "Credentials are missing",
+                "This Network Source has no saved app password to use.",
+                "Enter the app password for this Source to reconnect, then try again.",
+            ),
+            Self::InvalidSettings => (
+                "IMAP settings are invalid",
+                "Check the mail server host, port, TLS mode, and username.",
+                "Use a listed preset or provide a custom host, a port from 1 to 65535, implicit TLS or STARTTLS, and a username.",
+            ),
+            Self::NetworkFailed => (
+                "Could not reach the mail server",
+                "The connection to the IMAP server failed.",
+                "Check your internet connection and the server address, then try again.",
+            ),
+            Self::NetworkTimeout => (
+                "Mail server timed out",
+                "The IMAP server did not respond in time.",
+                "Check your internet connection and try again.",
+            ),
+            Self::TlsFailed => (
+                "Secure connection failed",
+                "The TLS certificate could not be verified for this mail server.",
+                "Use the provider's preset server and port; certificate verification is always on.",
+            ),
+            Self::CredentialStoreFailed => (
+                "Credentials could not be saved",
+                "The app password could not be stored in Windows Credential Manager. No converted mail was replaced.",
+                "Check Windows Credential Manager access, then try again.",
+            ),
+            Self::ProfileMissing => (
+                "Connection profile is missing",
+                "This Network Source has no saved connection profile in the Private Zone.",
+                "Add the Source again with its mail server details; existing converted mail stays in the Private Zone.",
+            ),
+            Self::ProfileInvalid => (
+                "Connection profile is unreadable",
+                "The saved connection profile for this Network Source is invalid.",
+                "Add the Source again without changing your existing converted mail.",
+            ),
+            Self::ProfileWriteFailed => (
+                "Connection profile could not be saved",
+                "The connection profile could not be written to the Private Zone. No converted mail was replaced.",
+                "Check that the Workspace folder is writable, then try again.",
+            ),
+            Self::NotNetworkSource => (
+                "Not a Network Source",
+                "Only Network Sources store Source Credentials.",
+                "Use Import again for local-file Sources.",
+            ),
         }
     }
 
     /// Source-Type-aware presentation: EML keeps its own wording for shared
     /// Adapter failure codes; all other Source Types keep the classic PST text.
     pub fn presentation_for(self, source_type: &str) -> (&'static str, &'static str, &'static str) {
-        if source_type == PROVIDER_EML_FILES {
+        if source_type == PROVIDER_IMAP {
+            match self {
+                Self::NoSentCandidates => (
+                    "No Sent folder found",
+                    "The IMAP server did not report a Sent folder with the \\Sent special-use flag.",
+                    "Check that your mailbox has a Sent folder and try again, or use a local export Source Type.",
+                ),
+                _ => self.presentation(),
+            }
+        } else if source_type == PROVIDER_EML_FILES {
             match self {
                 Self::AdapterUnavailable | Self::AdapterMissing => (
                     "EML Adapter is missing",
@@ -749,12 +853,37 @@ pub enum SourceImportOutcome {
 pub use SourceImportOutcome as PstImportOutcome;
 
 /// Adapter-specific input options serialized over the Tauri boundary as a
-/// JSON object (for example `{ "pstPath": "..." }`). Keeping options opaque
-/// lets later Adapter tickets add their own fields without changing the shared
-/// workflow signatures.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// JSON object (for example `{ "pstPath": "..." }` or IMAP connection
+/// fields). Keeping options opaque lets Adapter tickets add their own fields
+/// without changing the shared workflow signatures.
+///
+/// `Debug` redacts secret-looking fields (such as `password`) so a stray
+/// debug print never leaks a credential into logs.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SourceOptions(pub serde_json::Map<String, serde_json::Value>);
+
+impl fmt::Debug for SourceOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut redacted = serde_json::Map::new();
+        for (key, value) in &self.0 {
+            let lower = key.to_ascii_lowercase();
+            let is_secret = lower.contains("password")
+                || lower.contains("secret")
+                || lower.contains("token")
+                || lower == "key";
+            if is_secret {
+                redacted.insert(key.clone(), serde_json::Value::String("***".to_string()));
+            } else {
+                redacted.insert(key.clone(), value.clone());
+            }
+        }
+        formatter
+            .debug_tuple("SourceOptions")
+            .field(&serde_json::Value::Object(redacted))
+            .finish()
+    }
+}
 
 impl SourceOptions {
     pub fn new() -> Self {
@@ -804,6 +933,85 @@ impl SourceOptions {
 
     pub fn get_str(&self, key: &str) -> Option<&str> {
         self.0.get(key).and_then(|value| value.as_str())
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCredentialsStatus {
+    pub source_id: String,
+    pub saved: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum SourceCredentialsStatusOutcome {
+    Status {
+        status: SourceCredentialsStatus,
+    },
+    Error {
+        code: SourceErrorCode,
+        title: String,
+        message: String,
+        hint: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum ForgetCredentialsOutcome {
+    Forgotten {
+        source_id: String,
+        view: SourcesView,
+    },
+    Error {
+        code: SourceErrorCode,
+        title: String,
+        message: String,
+        hint: String,
+    },
+}
+
+/// Placeholder store used by local-only compatibility wrappers; Network Source
+/// operations always receive a real injected CredentialStore.
+struct NoCredentialStore;
+
+impl CredentialStore for NoCredentialStore {
+    fn save(
+        &self,
+        _target: &str,
+        _secret: &str,
+    ) -> Result<(), crate::credential_store::CredentialError> {
+        Err(crate::credential_store::CredentialError(
+            "Credential storage is not available in this workflow call.".to_string(),
+        ))
+    }
+
+    fn load(
+        &self,
+        _target: &str,
+    ) -> Result<Option<String>, crate::credential_store::CredentialError> {
+        Err(crate::credential_store::CredentialError(
+            "Credential storage is not available in this workflow call.".to_string(),
+        ))
+    }
+
+    fn delete(&self, _target: &str) -> Result<(), crate::credential_store::CredentialError> {
+        Err(crate::credential_store::CredentialError(
+            "Credential storage is not available in this workflow call.".to_string(),
+        ))
     }
 }
 
@@ -875,12 +1083,23 @@ impl SourceAdapterRegistry {
         Self::new().register(Box::new(PstSourceAdapter::new(paths)))
     }
 
+    /// All builtin Source Adapters for production workflows: PST (classic and
+    /// new Outlook), EML files, Gmail / Google Workspace Takeout, generic MBOX
+    /// files, and read-only IMAP.
     pub fn with_builtin_adapters(paths: PipelinePaths) -> Self {
         Self::new()
             .register(Box::new(PstSourceAdapter::new(paths.clone())))
             .register(Box::new(EmlSourceAdapter::new(paths.clone())))
             .register(Box::new(GmailTakeoutSourceAdapter::new(paths.clone())))
-            .register(Box::new(MboxFileSourceAdapter::new(paths)))
+            .register(Box::new(MboxFileSourceAdapter::new(paths.clone())))
+            .register(Box::new(ImapSourceAdapter::new(paths)))
+    }
+
+    /// PST and IMAP Adapter registry used by the IMAP workflow contract tests.
+    pub fn with_pst_and_imap(paths: PipelinePaths) -> Self {
+        Self::new()
+            .register(Box::new(PstSourceAdapter::new(paths.clone())))
+            .register(Box::new(ImapSourceAdapter::new(paths)))
     }
 
     pub fn adapter_for(&self, source_type: &str) -> Option<&dyn SourceAdapter> {
@@ -947,7 +1166,21 @@ fn write_store(workspace: &Path, file: &SourcesFile) -> Result<(), String> {
     }
 }
 
-fn source_view(record: &SourceRecord) -> SourceView {
+/// True for Source Types whose credentials live in Windows Credential Manager
+/// and whose connection profiles live in the Private Zone.
+pub fn is_network_source_type(source_type: &str) -> bool {
+    matches!(source_type, PROVIDER_IMAP | PROVIDER_MICROSOFT_GRAPH)
+}
+
+fn credentials_saved_for(credentials: &dyn CredentialStore, source_id: &str) -> bool {
+    credentials
+        .load(&source_credential_target(source_id))
+        .ok()
+        .flatten()
+        .is_some_and(|secret| !secret.trim().is_empty())
+}
+
+fn source_view(record: &SourceRecord, credentials: &dyn CredentialStore) -> SourceView {
     let import = record.import.as_ref();
     SourceView {
         source_id: record.source_id.clone(),
@@ -964,16 +1197,26 @@ fn source_view(record: &SourceRecord) -> SourceView {
         last_imported_at: import.map(|summary| summary.imported_at.clone()),
         eml_directory: import.map(|summary| summary.eml_directory.clone()),
         manifest_path: import.map(|summary| summary.manifest_path.clone()),
+        credentials_saved: is_network_source_type(&record.source_type)
+            .then(|| credentials_saved_for(credentials, &record.source_id)),
     }
 }
 
-/// Load the provider catalog and registered Sources for the Workspace.
-pub fn sources_view(workspace: &Path) -> SourcesView {
+/// Load the Source Type catalog and registered Sources for the Workspace,
+/// including a safe boolean saved-credentials status for Network Sources.
+pub fn sources_view_with_credentials(
+    workspace: &Path,
+    credentials: &dyn CredentialStore,
+) -> SourcesView {
     let providers = provider_catalog();
     match load_store(workspace) {
         Ok(file) => SourcesView {
             providers,
-            sources: file.sources.iter().map(source_view).collect(),
+            sources: file
+                .sources
+                .iter()
+                .map(|record| source_view(record, credentials))
+                .collect(),
             problem: None,
         },
         Err(problem) => SourcesView {
@@ -982,6 +1225,12 @@ pub fn sources_view(workspace: &Path) -> SourcesView {
             problem: Some(problem),
         },
     }
+}
+
+/// Load the catalog and registered Sources without credential-store access.
+/// Compatibility wrapper; Network Sources report credentials not saved.
+pub fn sources_view(workspace: &Path) -> SourcesView {
+    sources_view_with_credentials(workspace, &NoCredentialStore)
 }
 
 fn provider_prefix(source_type: &str) -> &'static str {
@@ -1097,8 +1346,8 @@ pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -
         };
     }
     AddSourceOutcome::Added {
-        source: source_view(&record),
-        view: sources_view(workspace),
+        source: source_view(&record, &NoCredentialStore),
+        view: sources_view_with_credentials(workspace, &NoCredentialStore),
     }
 }
 
@@ -1193,12 +1442,128 @@ fn preview_with_adapter(
     }
 }
 
+fn option_port(options: &SourceOptions) -> Option<u16> {
+    match options.0.get("port") {
+        Some(serde_json::Value::Number(number)) => number
+            .as_u64()
+            .and_then(|value| u16::try_from(value).ok())
+            .filter(|value| *value != 0),
+        Some(serde_json::Value::String(text)) => {
+            text.trim().parse::<u16>().ok().filter(|v| *v != 0)
+        }
+        _ => None,
+    }
+}
+
+fn imap_profile_from_options(
+    options: &SourceOptions,
+) -> Result<ImapConnectionProfile, SourceErrorCode> {
+    let host = options.get_str("host").unwrap_or("");
+    let username = options.get_str("username").unwrap_or("");
+    let security_raw = options
+        .get_str("security")
+        .ok_or(SourceErrorCode::InvalidSettings)?;
+    let security = ImapSecurity::parse(security_raw).ok_or(SourceErrorCode::InvalidSettings)?;
+    let port = option_port(options).ok_or(SourceErrorCode::InvalidSettings)?;
+    let profile = ImapConnectionProfile {
+        host: host.to_string(),
+        port,
+        security,
+        username: username.to_string(),
+    };
+    profile
+        .validated()
+        .map_err(|_| SourceErrorCode::InvalidSettings)
+}
+
+fn option_password(options: &SourceOptions) -> Option<String> {
+    options
+        .get_str("password")
+        .map(str::trim)
+        .filter(|password| !password.is_empty())
+        .map(str::to_string)
+}
+
+fn imap_connection_options(profile: &ImapConnectionProfile, password: &str) -> SourceOptions {
+    SourceOptions::new()
+        .with("host", profile.host.clone())
+        .with("port", profile.port)
+        .with("security", profile.security.as_str())
+        .with("username", profile.username.clone())
+        .with("password", password.to_string())
+}
+
+fn stored_imap_password(
+    credentials: &dyn CredentialStore,
+    source_id: &str,
+) -> Result<String, SourceErrorCode> {
+    match credentials.load(&source_credential_target(source_id)) {
+        Ok(Some(secret)) if !secret.trim().is_empty() => Ok(secret),
+        Ok(_) => Err(SourceErrorCode::MissingCredentials),
+        Err(_) => Err(SourceErrorCode::CredentialStoreFailed),
+    }
+}
+
+fn registered_imap_source_check(workspace: &Path, source_id: &str) -> Result<(), SourceErrorCode> {
+    if !crate::source_profiles::is_valid_source_id(source_id) {
+        return Err(SourceErrorCode::InvalidSourceId);
+    }
+    let store = load_store(workspace).map_err(|_| SourceErrorCode::SourcesStoreCorrupt)?;
+    let Some(record) = store
+        .sources
+        .iter()
+        .find(|record| record.source_id == source_id)
+    else {
+        return Err(SourceErrorCode::UnknownSource);
+    };
+    if record.source_type != PROVIDER_IMAP {
+        return Err(SourceErrorCode::UnsupportedSourceType);
+    }
+    Ok(())
+}
+
+fn resolve_imap_preview_options(
+    workspace: &Path,
+    credentials: &dyn CredentialStore,
+    options: &SourceOptions,
+) -> Result<SourceOptions, SourceErrorCode> {
+    if let Some(source_id) = options
+        .get_str("sourceId")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        // Import again preview: reuse the stored Private Zone profile and
+        // saved credential, optionally using a transient updated password.
+        registered_imap_source_check(workspace, source_id)?;
+        let profile = match load_imap_profile(workspace, source_id) {
+            Ok(Some(profile)) => profile,
+            Ok(None) => return Err(SourceErrorCode::ProfileMissing),
+            Err(ProfileStoreError::InvalidSourceId) => {
+                return Err(SourceErrorCode::InvalidSourceId);
+            }
+            Err(_) => return Err(SourceErrorCode::ProfileInvalid),
+        };
+        let password = match option_password(options) {
+            Some(password) => password,
+            None => stored_imap_password(credentials, source_id)?,
+        };
+        return Ok(imap_connection_options(&profile, &password));
+    }
+    // Add source preview: validate connection fields; the password is used
+    // transiently for this preview and never persisted here.
+    let profile = imap_profile_from_options(options)?;
+    let password = option_password(options).ok_or(SourceErrorCode::MissingCredentials)?;
+    Ok(imap_connection_options(&profile, &password))
+}
+
 /// Inspect a Source Type input and return candidate counts without creating a
-/// Source or writing any files. Dispatches through the Adapter registered for
-/// the Source Type.
-pub fn preview_source(
+/// Source, writing any files, or persisting credentials. Dispatches through
+/// the Adapter registered for the Source Type. Network Source re-import
+/// previews reuse stored profiles/credentials through the injected store.
+pub fn preview_source_with_credentials(
     workspace: &Path,
     adapters: &SourceAdapterRegistry,
+    credentials: &dyn CredentialStore,
     source_type: &str,
     options: &SourceOptions,
 ) -> SourcePreviewOutcome {
@@ -1211,7 +1576,30 @@ pub fn preview_source(
     let Some(adapter) = adapters.adapter_for(source_type) else {
         return preview_error(SourceErrorCode::UnsupportedSourceType, None);
     };
+    if source_type == PROVIDER_IMAP {
+        let effective = match resolve_imap_preview_options(workspace, credentials, options) {
+            Ok(effective) => effective,
+            Err(code) => return preview_error(code, None),
+        };
+        return preview_with_adapter(workspace, adapter, source_type, &effective);
+    }
     preview_with_adapter(workspace, adapter, source_type, options)
+}
+
+/// Compatibility wrapper without credential-store access.
+pub fn preview_source(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    source_type: &str,
+    options: &SourceOptions,
+) -> SourcePreviewOutcome {
+    preview_source_with_credentials(
+        workspace,
+        adapters,
+        &NoCredentialStore,
+        source_type,
+        options,
+    )
 }
 
 /// Inspect a user-selected `.pst` and return folder candidates + counts.
@@ -1233,11 +1621,71 @@ fn remove_dir_if_exists(path: &Path) {
     let _ = fs::remove_dir_all(path);
 }
 
+fn prepare_imap_import_options(
+    workspace: &Path,
+    credentials: &dyn CredentialStore,
+    source_id: &str,
+    options: &SourceOptions,
+) -> Result<SourceOptions, SourceErrorCode> {
+    if let Some(option_source_id) = options
+        .get_str("sourceId")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        && option_source_id != source_id
+    {
+        return Err(SourceErrorCode::InvalidSettings);
+    }
+    let existing_profile = match load_imap_profile(workspace, source_id) {
+        Ok(profile) => profile,
+        Err(ProfileStoreError::InvalidSourceId) => return Err(SourceErrorCode::InvalidSourceId),
+        Err(_) => return Err(SourceErrorCode::ProfileInvalid),
+    };
+    let has_connection_fields = options.contains("host")
+        || options.contains("port")
+        || options.contains("security")
+        || options.contains("username");
+    let profile = if has_connection_fields {
+        imap_profile_from_options(options)?
+    } else {
+        existing_profile
+            .clone()
+            .ok_or(SourceErrorCode::ProfileMissing)?
+    };
+    let (password, password_to_save) = match option_password(options) {
+        Some(password) => (password.clone(), Some(password)),
+        None => (stored_imap_password(credentials, source_id)?, None),
+    };
+    let profile_changed = existing_profile.as_ref() != Some(&profile);
+    if profile_changed {
+        save_imap_profile(workspace, source_id, &profile)
+            .map_err(|_| SourceErrorCode::ProfileWriteFailed)?;
+    }
+    if let Some(password_to_save) = password_to_save
+        && credentials
+            .save(&source_credential_target(source_id), &password_to_save)
+            .is_err()
+    {
+        if profile_changed {
+            match &existing_profile {
+                Some(previous) => {
+                    let _ = save_imap_profile(workspace, source_id, previous);
+                }
+                None => {
+                    let _ = remove_imap_profile(workspace, source_id);
+                }
+            }
+        }
+        return Err(SourceErrorCode::CredentialStoreFailed);
+    }
+    Ok(imap_connection_options(&profile, &password))
+}
+
 fn import_into_store(
     workspace: &Path,
     mut store: SourcesFile,
     index: usize,
     adapter: &dyn SourceAdapter,
+    credentials: &dyn CredentialStore,
     source_type: &str,
     now: &str,
     source_id: &str,
@@ -1261,6 +1709,19 @@ fn import_into_store(
         None => None,
     };
 
+    let effective_options;
+    let adapter_options = if source_type == PROVIDER_IMAP {
+        match prepare_imap_import_options(workspace, credentials, source_id, options) {
+            Ok(prepared) => {
+                effective_options = prepared;
+                &effective_options
+            }
+            Err(code) => return import_error(code, None),
+        }
+    } else {
+        options
+    };
+
     let eml_root = workspace.join("data").join("private").join("eml");
     if fs::create_dir_all(&eml_root).is_err() {
         return import_error(SourceErrorCode::ReplaceFailed, None);
@@ -1274,7 +1735,7 @@ fn import_into_store(
         workspace,
         source_type,
         source_id,
-        options,
+        adapter_options,
         selection,
         &staging_dir,
     ) {
@@ -1342,13 +1803,14 @@ fn import_into_store(
     }
     SourceImportOutcome::Imported {
         result,
-        view: sources_view(workspace),
+        view: sources_view_with_credentials(workspace, credentials),
     }
 }
 
 fn import_registered_source(
     workspace: &Path,
     adapters: &SourceAdapterRegistry,
+    credentials: &dyn CredentialStore,
     now: &str,
     source_id: &str,
     label_update: Option<&str>,
@@ -1375,6 +1837,7 @@ fn import_registered_source(
         store,
         index,
         adapter,
+        credentials,
         &source_type,
         now,
         source_id,
@@ -1387,7 +1850,30 @@ fn import_registered_source(
 /// Import confirmed Sent candidates for a registered Source, dispatching by
 /// the Source Type stored in the Source registry. Staging output is swapped
 /// into `data/private/eml/<source_id>/` only after conversion succeeds and the
-/// registry update succeeds.
+/// registry update succeeds. Network Source credentials are saved before
+/// conversion through the injected store.
+pub fn import_source_with_credentials(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    credentials: &dyn CredentialStore,
+    now: &str,
+    source_id: &str,
+    options: &SourceOptions,
+    selection: &[String],
+) -> SourceImportOutcome {
+    import_registered_source(
+        workspace,
+        adapters,
+        credentials,
+        now,
+        source_id,
+        None,
+        options,
+        selection,
+    )
+}
+
+/// Compatibility wrapper without credential-store access (local-file Adapters).
 pub fn import_source(
     workspace: &Path,
     adapters: &SourceAdapterRegistry,
@@ -1396,18 +1882,27 @@ pub fn import_source(
     options: &SourceOptions,
     selection: &[String],
 ) -> SourceImportOutcome {
-    import_registered_source(
-        workspace, adapters, now, source_id, None, options, selection,
+    import_source_with_credentials(
+        workspace,
+        adapters,
+        &NoCredentialStore,
+        now,
+        source_id,
+        options,
+        selection,
     )
 }
 
 /// Import again for an existing Source: same `source_id` and Source record,
-/// fresh Adapter input/selection, updated label/counts/folders/paths/time, and
-/// atomic replacement of the converted mail set. Any failure keeps the previous
-/// `.eml` set, manifest, counts, and timestamp intact and cleans up staging.
-pub fn reimport_source(
+/// fresh Adapter input/selection (for Network Sources the stored Private Zone
+/// profile/credentials may be reused), updated label/counts/folders/paths/time,
+/// and atomic replacement of the converted mail set. Any failure keeps the
+/// previous `.eml` set, manifest, counts, and timestamp intact and cleans up
+/// staging.
+pub fn reimport_source_with_credentials(
     workspace: &Path,
     adapters: &SourceAdapterRegistry,
+    credentials: &dyn CredentialStore,
     now: &str,
     source_id: &str,
     label: &str,
@@ -1417,9 +1912,32 @@ pub fn reimport_source(
     import_registered_source(
         workspace,
         adapters,
+        credentials,
         now,
         source_id,
         Some(label),
+        options,
+        selection,
+    )
+}
+
+/// Compatibility wrapper without credential-store access (local-file Adapters).
+pub fn reimport_source(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    now: &str,
+    source_id: &str,
+    label: &str,
+    options: &SourceOptions,
+    selection: &[String],
+) -> SourceImportOutcome {
+    reimport_source_with_credentials(
+        workspace,
+        adapters,
+        &NoCredentialStore,
+        now,
+        source_id,
+        label,
         options,
         selection,
     )
@@ -1452,6 +1970,7 @@ pub fn import_pst(
         store,
         index,
         adapter,
+        &NoCredentialStore,
         &source_type,
         now,
         source_id,
@@ -1459,6 +1978,155 @@ pub fn import_pst(
         &SourceOptions::pst_path(pst_path),
         folders,
     )
+}
+
+fn credentials_error_parts(code: SourceErrorCode) -> (SourceErrorCode, String, String, String) {
+    outcome_error(code, None)
+}
+
+/// Return whether the registered Network Source currently has saved Source
+/// Credentials (never returns the secret).
+pub fn source_credentials_status(
+    workspace: &Path,
+    credentials: &dyn CredentialStore,
+    source_id: &str,
+) -> SourceCredentialsStatusOutcome {
+    if !crate::source_profiles::is_valid_source_id(source_id) {
+        let (code, title, message, hint) =
+            credentials_error_parts(SourceErrorCode::InvalidSourceId);
+        return SourceCredentialsStatusOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    }
+    let store = match load_store(workspace) {
+        Ok(store) => store,
+        Err(_) => {
+            let (code, title, message, hint) =
+                credentials_error_parts(SourceErrorCode::SourcesStoreCorrupt);
+            return SourceCredentialsStatusOutcome::Error {
+                code,
+                title,
+                message,
+                hint,
+            };
+        }
+    };
+    let Some(record) = store
+        .sources
+        .iter()
+        .find(|record| record.source_id == source_id)
+    else {
+        let (code, title, message, hint) = credentials_error_parts(SourceErrorCode::UnknownSource);
+        return SourceCredentialsStatusOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    };
+    if !is_network_source_type(&record.source_type) {
+        let (code, title, message, hint) =
+            credentials_error_parts(SourceErrorCode::NotNetworkSource);
+        return SourceCredentialsStatusOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    }
+    match credentials.load(&source_credential_target(source_id)) {
+        Ok(secret) => SourceCredentialsStatusOutcome::Status {
+            status: SourceCredentialsStatus {
+                source_id: source_id.to_string(),
+                saved: secret.is_some_and(|value| !value.trim().is_empty()),
+            },
+        },
+        Err(_) => {
+            let (code, title, message, hint) =
+                credentials_error_parts(SourceErrorCode::CredentialStoreFailed);
+            SourceCredentialsStatusOutcome::Error {
+                code,
+                title,
+                message,
+                hint,
+            }
+        }
+    }
+}
+
+/// Delete one Network Source's stored secret idempotently, keeping the Source
+/// record, Private Zone connection profile, and imported `.eml` files.
+pub fn forget_source_credentials(
+    workspace: &Path,
+    credentials: &dyn CredentialStore,
+    source_id: &str,
+) -> ForgetCredentialsOutcome {
+    if !crate::source_profiles::is_valid_source_id(source_id) {
+        let (code, title, message, hint) =
+            credentials_error_parts(SourceErrorCode::InvalidSourceId);
+        return ForgetCredentialsOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    }
+    let store = match load_store(workspace) {
+        Ok(store) => store,
+        Err(_) => {
+            let (code, title, message, hint) =
+                credentials_error_parts(SourceErrorCode::SourcesStoreCorrupt);
+            return ForgetCredentialsOutcome::Error {
+                code,
+                title,
+                message,
+                hint,
+            };
+        }
+    };
+    let Some(record) = store
+        .sources
+        .iter()
+        .find(|record| record.source_id == source_id)
+    else {
+        let (code, title, message, hint) = credentials_error_parts(SourceErrorCode::UnknownSource);
+        return ForgetCredentialsOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    };
+    if !is_network_source_type(&record.source_type) {
+        let (code, title, message, hint) =
+            credentials_error_parts(SourceErrorCode::NotNetworkSource);
+        return ForgetCredentialsOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    }
+    if credentials
+        .delete(&source_credential_target(source_id))
+        .is_err()
+    {
+        let (code, title, message, hint) =
+            credentials_error_parts(SourceErrorCode::CredentialStoreFailed);
+        return ForgetCredentialsOutcome::Error {
+            code,
+            title,
+            message,
+            hint,
+        };
+    }
+    ForgetCredentialsOutcome::Forgotten {
+        source_id: source_id.to_string(),
+        view: sources_view_with_credentials(workspace, credentials),
+    }
 }
 
 #[derive(Deserialize)]
@@ -1516,28 +2184,50 @@ fn parse_last_json_line(
     })
 }
 
-fn run_adapter_script(
+fn timeout_error(timeout_code: Option<SourceErrorCode>, timeout: Duration) -> AdapterError {
+    match timeout_code {
+        Some(code) => AdapterError::DomainDetail(
+            code,
+            format!("It did not finish within {} seconds.", timeout.as_secs()),
+        ),
+        None => AdapterError::Timeout {
+            seconds: timeout.as_secs(),
+        },
+    }
+}
+
+fn run_adapter_script_with_stdin(
     paths: &PipelinePaths,
-    script: PathBuf,
+    script: &Path,
     adapter_label: &str,
     args: Vec<OsString>,
+    stdin_data: Option<&str>,
     workspace: &Path,
     timeout: Duration,
+    timeout_code: Option<SourceErrorCode>,
 ) -> Result<serde_json::Value, AdapterError> {
     if let Err(missing) = pipeline::verify_bundle(paths) {
         return Err(AdapterError::MissingBundle(missing.message));
     }
-    let output = pipeline::run_pipeline_script(paths, &script, &args, workspace, timeout).map_err(
-        |err| match err {
-            RunError::Invocation(message) => AdapterError::Invocation(message),
-            RunError::Timeout { seconds } => AdapterError::Timeout { seconds },
-            RunError::Malformed(message) => AdapterError::Malformed(message),
+    let run_result = match stdin_data {
+        Some(data) => {
+            pipeline::run_pipeline_script_with_stdin(paths, script, &args, data, workspace, timeout)
+        }
+        None => pipeline::run_pipeline_script(paths, script, &args, workspace, timeout),
+    };
+    let output = run_result.map_err(|err| match err {
+        RunError::Invocation(message) => AdapterError::Invocation(message),
+        RunError::Timeout { seconds } => match timeout_code {
+            Some(code) => AdapterError::DomainDetail(
+                code,
+                format!("It did not finish within {seconds} seconds."),
+            ),
+            None => AdapterError::Timeout { seconds },
         },
-    )?;
+        RunError::Malformed(message) => AdapterError::Malformed(message),
+    })?;
     if output.timed_out {
-        return Err(AdapterError::Timeout {
-            seconds: timeout.as_secs(),
-        });
+        return Err(timeout_error(timeout_code, timeout));
     }
     let parsed = parse_last_json_line(&output.stdout, adapter_label);
     match parsed {
@@ -1578,6 +2268,26 @@ fn run_adapter_script(
             Err(error)
         }
     }
+}
+
+fn run_adapter_script(
+    paths: &PipelinePaths,
+    script: PathBuf,
+    adapter_label: &str,
+    args: Vec<OsString>,
+    workspace: &Path,
+    timeout: Duration,
+) -> Result<serde_json::Value, AdapterError> {
+    run_adapter_script_with_stdin(
+        paths,
+        &script,
+        adapter_label,
+        args,
+        None,
+        workspace,
+        timeout,
+        None,
+    )
 }
 
 fn pst_path_from_options(
@@ -1734,6 +2444,194 @@ impl SourceAdapter for PstSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The PST Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+fn imap_request_from_options(
+    options: &SourceOptions,
+    folders: Option<&[String]>,
+) -> Result<serde_json::Value, AdapterError> {
+    let profile = imap_profile_from_options(options).map_err(AdapterError::Domain)?;
+    let password = option_password(options)
+        .ok_or(AdapterError::Domain(SourceErrorCode::MissingCredentials))?;
+    let mut request = serde_json::Map::new();
+    request.insert("host".to_string(), profile.host.into());
+    request.insert("port".to_string(), profile.port.into());
+    request.insert(
+        "security".to_string(),
+        profile.security.as_str().to_string().into(),
+    );
+    request.insert("username".to_string(), profile.username.into());
+    request.insert("password".to_string(), password.into());
+    if let Some(folders) = folders {
+        request.insert(
+            "folders".to_string(),
+            serde_json::to_value(folders).map_err(|_| {
+                AdapterError::Malformed(
+                    "The IMAP Adapter request could not be prepared.".to_string(),
+                )
+            })?,
+        );
+    }
+    Ok(serde_json::Value::Object(request))
+}
+
+/// Production IMAP (read-only) Network Source Adapter backed by the bundled
+/// Python pipeline (`scripts/imap_adapter.py`). The app password travels to
+/// Python over stdin JSON only, never argv, env, output, or files.
+pub struct ImapSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+    /// Test-only deterministic fake transport hook: a scenario JSON path
+    /// passed as `--fake-transport` to the Python adapter. Production never
+    /// sets this.
+    test_transport: Option<PathBuf>,
+}
+
+impl ImapSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+            test_transport: None,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+            test_transport: None,
+        }
+    }
+
+    /// Test-only injection hook for Rust workflow-seam contract tests: runs
+    /// the real embedded Python adapter with the deterministic scripted fake
+    /// transport and no real network access.
+    pub fn with_test_transport(paths: PipelinePaths, scenario_path: impl Into<PathBuf>) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+            test_transport: Some(scenario_path.into()),
+        }
+    }
+
+    fn with_transport_args(&self, mut args: Vec<OsString>) -> Vec<OsString> {
+        if let Some(path) = &self.test_transport {
+            args.push(OsString::from("--fake-transport"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        args
+    }
+
+    fn run(
+        &self,
+        args: Vec<OsString>,
+        request: &serde_json::Value,
+        workspace: &Path,
+        timeout: Duration,
+    ) -> Result<serde_json::Value, AdapterError> {
+        let request_text = serde_json::to_string(request).map_err(|_| {
+            AdapterError::Malformed("The IMAP Adapter request could not be prepared.".to_string())
+        })?;
+        let script = self.paths.imap_adapter_script();
+        run_adapter_script_with_stdin(
+            &self.paths,
+            &script,
+            "IMAP",
+            self.with_transport_args(args),
+            Some(&request_text),
+            workspace,
+            timeout,
+            Some(SourceErrorCode::NetworkTimeout),
+        )
+    }
+}
+
+impl SourceAdapter for ImapSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_IMAP]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let request = imap_request_from_options(options, None)?;
+        let args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        let value = self.run(args, &request, workspace, self.preview_timeout)?;
+        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed("The IMAP Adapter preview could not be parsed.".to_string())
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: raw.pst_file_name,
+            configured_address_count: raw.configured_address_count,
+            folders: raw.folders,
+            candidate_folder_count: raw.candidate_folder_count,
+            candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
+            total_message_count: 0,
+            sent_label_message_count: 0,
+            from_match_message_count: 0,
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        folders: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let request = imap_request_from_options(options, Some(folders))?;
+        let args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        let value = self.run(args, &request, workspace, self.import_timeout)?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The IMAP Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {

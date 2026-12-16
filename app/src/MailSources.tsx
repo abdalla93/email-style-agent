@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import AddSource from "./AddSource";
+import SourceErrorAlert from "./SourceErrorAlert";
+import type { SourceFlowError } from "./SourceErrorAlert";
 import { tauriSourceApi } from "./sourceApi";
 import type { SourceApi } from "./sourceApi";
 import { tauriSourcePicker } from "./sourcePicker";
@@ -8,6 +10,8 @@ import type { SourcePicker } from "./sourcePicker";
 import { sourceTypeFlow } from "./sourceTypeFlows";
 import type { SourceView, SourcesView } from "./types";
 import "./sources.css";
+
+const NETWORK_SOURCE_TYPES = new Set(["imap", "microsoft_graph"]);
 
 function errorMessage(error: unknown): string {
   if (typeof error === "string") {
@@ -33,20 +37,58 @@ export default function MailSources({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [reimportSource, setReimportSource] = useState<SourceView | null>(null);
+  const [forgettingId, setForgettingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{
+    sourceId: string;
+    error: SourceFlowError;
+  } | null>(null);
 
   function openAddFlow() {
     setReimportSource(null);
+    setActionError(null);
     setAdding(true);
   }
 
   function openReimportFlow(source: SourceView) {
     setReimportSource(source);
+    setActionError(null);
     setAdding(true);
   }
 
   function closeFlow() {
     setAdding(false);
     setReimportSource(null);
+  }
+
+  async function handleForgetCredentials(source: SourceView) {
+    if (forgettingId !== null) {
+      return;
+    }
+    setForgettingId(source.sourceId);
+    setActionError(null);
+    try {
+      const outcome = await api.forgetSourceCredentials(source.sourceId);
+      if (outcome.kind === "forgotten") {
+        setView(outcome.view);
+      } else {
+        setActionError({
+          sourceId: source.sourceId,
+          error: {
+            code: outcome.code,
+            title: outcome.title,
+            message: outcome.message,
+            hint: outcome.hint,
+          },
+        });
+      }
+    } catch (error: unknown) {
+      setActionError({
+        sourceId: source.sourceId,
+        error: { code: "form", message: errorMessage(error) },
+      });
+    } finally {
+      setForgettingId(null);
+    }
   }
 
   useEffect(() => {
@@ -87,9 +129,12 @@ export default function MailSources({
         <p className="eyebrow">Mail sources</p>
         <h1 id="sources-title">Mail sources</h1>
         <p className="sources-lede">
-          One source is one mail account or export. Available Source Types convert Sent mail
-          into plain <code>.eml</code> files in your Private Zone. Every email records which
-          source it came from, and the original export is never modified.
+          One source is one mail account or export. Local-file Source Types
+          convert exported Sent mail into plain <code>.eml</code> files in your
+          Private Zone; an optional Network Source reads Sent mail read-only
+          only when you add one. Source Credentials stay in Windows Credential
+          Manager, every email records which source it came from, and original
+          exports are never modified.
         </p>
       </header>
 
@@ -133,8 +178,9 @@ export default function MailSources({
               <div className="sources-empty-copy">
                 <h2>No mail sources yet</h2>
                 <p>
-                  Add a mail Source to convert your Sent mail into <code>.eml</code> files in
-                  the Private Zone.
+                  Add a Source Type to convert your Sent mail into <code>.eml</code>{" "}
+                  files in the Private Zone. Local exports stay offline; a
+                  Network Source connects read-only only when you add one.
                 </p>
               </div>
               <button
@@ -165,6 +211,9 @@ export default function MailSources({
               <ul className="source-list" data-testid="source-list">
                 {view.sources.map((source) => {
                   const canReimport = sourceTypeFlow(source.type) !== undefined;
+                  const isNetwork = NETWORK_SOURCE_TYPES.has(source.type);
+                  const credentialsSaved = source.credentialsSaved === true;
+                  const forgetting = forgettingId === source.sourceId;
                   return (
                   <li
                     key={source.sourceId}
@@ -190,8 +239,21 @@ export default function MailSources({
                             className="secondary-button"
                             data-testid={`import-again-${source.sourceId}`}
                             onClick={() => openReimportFlow(source)}
+                            disabled={forgettingId !== null}
                           >
                             Import again
+                          </button>
+                        ) : null}
+                        {isNetwork && credentialsSaved ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            data-testid={`forget-credentials-${source.sourceId}`}
+                            onClick={() => void handleForgetCredentials(source)}
+                            disabled={forgettingId !== null}
+                            aria-busy={forgetting}
+                          >
+                            {forgetting ? "Forgetting…" : "Forget credentials"}
                           </button>
                         ) : null}
                       </div>
@@ -203,6 +265,25 @@ export default function MailSources({
                           <code>{source.sourceId}</code>
                         </dd>
                       </div>
+                      {isNetwork ? (
+                        <div>
+                          <dt>Credentials</dt>
+                          <dd
+                            className="source-credentials"
+                            data-testid={`credentials-status-${source.sourceId}`}
+                          >
+                            <span
+                              className={`badge ${
+                                credentialsSaved ? "badge-imported" : "badge-muted"
+                              }`}
+                            >
+                              {credentialsSaved
+                                ? "Credentials saved"
+                                : "Credentials not saved"}
+                            </span>
+                          </dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt>Added</dt>
                         <dd>{source.createdAt}</dd>
@@ -234,6 +315,9 @@ export default function MailSources({
                         </div>
                       ) : null}
                     </dl>
+                    {actionError?.sourceId === source.sourceId ? (
+                      <SourceErrorAlert error={actionError.error} />
+                    ) : null}
                   </li>
                   );
                 })}

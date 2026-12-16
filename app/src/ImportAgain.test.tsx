@@ -51,9 +51,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "eml_files",
     label: "EML files",
-    description: "Folder or .zip of .eml files.",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "thunderbird",
@@ -66,8 +67,8 @@ const providers: SourceProviderOption[] = [
     id: "imap",
     label: "IMAP (read-only)",
     description: "Read-only IMAP Sent folder with an app password.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "microsoft_graph",
@@ -153,6 +154,8 @@ function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
     previewSource: vi.fn(),
     importSource: vi.fn(),
     reimportSource: vi.fn(),
+    getSourceCredentialsStatus: vi.fn(),
+    forgetSourceCredentials: vi.fn(),
     ...overrides,
   };
 }

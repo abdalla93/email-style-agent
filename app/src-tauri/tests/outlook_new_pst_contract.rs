@@ -258,11 +258,7 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
         .unwrap();
     assert!(mbox.available);
     assert!(mbox.availability_note.is_none());
-    for coming in [
-        PROVIDER_THUNDERBIRD,
-        PROVIDER_IMAP,
-        PROVIDER_MICROSOFT_GRAPH,
-    ] {
+    for coming in [PROVIDER_THUNDERBIRD, PROVIDER_MICROSOFT_GRAPH] {
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
         assert!(!provider.available, "{coming} must be coming later");
         assert!(
@@ -276,6 +272,12 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
             .to_lowercase();
         assert!(note.contains("coming later"), "note for {coming}: {note}");
     }
+    let imap = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_IMAP)
+        .unwrap();
+    assert!(imap.available);
+    assert!(imap.availability_note.is_none());
 
     let descriptors = source_type_catalog();
     assert_eq!(descriptors.len(), 8);
