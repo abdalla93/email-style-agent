@@ -128,6 +128,7 @@ Each portable folder includes `BUILD-INFO.txt` with the build UTC time, source c
 - [Design review 2026-12-14](docs/design-review-2026-12-14.md) and [design review 2026-12-16](docs/design-review-2026-12-16.md) — decision sheets Q1–Q24 and Q25–Q37.
 - [Architecture decisions](docs/adr/) — ADRs 0001–0005, including [ADR 0005 read-only Network Sources](docs/adr/0005-readonly-network-sources.md).
 - [Device proof v1](docs/device-proof-v1.md) — previously recorded Windows device-pass results, evidence, and known limitations.
+- [Device proof — Mail Source expansion](docs/device-proof-mail-expansion.md) — model-free Windows WebView2 proof for the eight Source Types, picker, Import again, error/credential states, and manual live-account follow-ups.
 - [App README](app/README.md) and [pipeline README](pipeline/README.md) — App architecture/modules, generalized Source workflow, adapters, and tests.
 
 ## License and notices

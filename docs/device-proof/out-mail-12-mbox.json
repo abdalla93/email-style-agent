@@ -1,0 +1,83 @@
+{
+  "phase": "12-mbox",
+  "form": {
+    "eyebrow": "MBOX FILE",
+    "heading": "Add MBOX file source",
+    "instructionsTitle": "Export Sent mail as .mbox files",
+    "instructions": "Export Sent mail as .mbox files\nIn Apple Mail, Thunderbird, or another mail tool, select the Sent mailbox and export it as a standard .mbox file (Thunderbird mbox exports and generic .mbox tools work too).\nIf the export is split into multiple parts, select all .mbox files together or choose the folder that contains them; folders are scanned for .mbox files.\nEnter a source name and choose one or more .mbox files or a folder below. Only Sent-named .mbox files become candidates, and the original files are not modified.",
+    "controlTag": "TEXTAREA",
+    "controlEditable": true,
+    "pickerButtons": [
+      "Choose file",
+      "Choose files",
+      "Choose folder"
+    ],
+    "pathHint": "Choose one or more .mbox files or a folder to fill this field, or type or paste paths (one per line). Only Sent-named .mbox files are previewed; the original export is left untouched."
+  },
+  "inputAccepted": true,
+  "previewError": null,
+  "preview": {
+    "heading": "Confirm Sent mail files",
+    "summary": "Sent.mbox (+2) · 2 configured sending addresses · 8 total messages · 5 from your addresses · 2 Sent-named files · 4 Sent candidates.",
+    "folderRows": [
+      {
+        "testid": "folder-row-Sent.mbox",
+        "text": "Sent.mbox\nSent-named .mbox candidate\n5 messages · 3 from your addresses · 3 Sent candidates",
+        "checked": true
+      },
+      {
+        "testid": "folder-row-Sent-2.mbox",
+        "text": "Sent-2.mbox\nSent-named .mbox candidate\n1 message · 1 from your addresses · 1 Sent candidate",
+        "checked": true
+      }
+    ],
+    "otherFolders": [
+      {
+        "testid": "other-folder-Inbox.mbox",
+        "text": "Inbox.mbox\n2 messages · 1 from your addresses\nNo Sent candidates"
+      }
+    ],
+    "confirmCheckedBefore": false,
+    "importDisabledBeforeConfirm": true
+  },
+  "gating": {
+    "before": {
+      "confirmChecked": false,
+      "importButtonDisabled": true,
+      "candidateChecks": [
+        true,
+        true
+      ]
+    },
+    "after": {
+      "confirmChecked": true,
+      "importButtonDisabled": false
+    }
+  },
+  "result": {
+    "imported": "3",
+    "skipped": "1",
+    "dropped": "2",
+    "skipReasons": "SKIPPED\n\nFrom address did not match your configured addresses: 1",
+    "dropReasons": "DROPPED\n\nMessage could not be read: 1\nNo plain, HTML, or attachment content: 1",
+    "text": "IMPORT COMPLETE\n\nSynthetic MBOX files\nIMPORTED\n3\nSKIPPED\n1\nDROPPED\n2\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\n\nDROPPED\n\nMessage could not be read: 1\nNo plain, HTML, or attachment content: 1\nFILES\nSent.mbox, Sent-2.mbox\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nIMPORT MANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl\nSOURCE ID\nsrc_mbox_0001\n\nThe original .mbox files were not modified.",
+    "codes": [
+      "data/private/eml/src_mbox_0001",
+      "data/private/eml/src_mbox_0001/import_manifest.jsonl",
+      "src_mbox_0001"
+    ],
+    "sourceId": "src_mbox_0001",
+    "error": null,
+    "originalNotePresent": true
+  },
+  "sourceId": "src_mbox_0001",
+  "sourceCardAfter": "Synthetic MBOX files\n\nMBOX file\n\nImported\nImport again\nSOURCE ID\nsrc_mbox_0001\nADDED\n2026-12-16T17:59:48Z\nLAST IMPORT\n3 imported · 1 skipped · 2 dropped\nCONVERTED MAIL\ndata/private/eml/src_mbox_0001\nMANIFEST\ndata/private/eml/src_mbox_0001/import_manifest.jsonl",
+  "sourceIdsAfter": [
+    "src_outlook_0001",
+    "src_outlook_new_0001",
+    "src_gmail_0001",
+    "src_gmail_0002",
+    "src_mbox_0001"
+  ],
+  "sourceCountAfter": 5
+}

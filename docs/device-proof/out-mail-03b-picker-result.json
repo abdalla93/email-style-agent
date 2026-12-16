@@ -1,0 +1,18 @@
+{
+  "phase": "03b-picker-result",
+  "pickerControlId": "pst-path",
+  "capturedPathLabel": "<fixtures>\\synthetic_sent.pst",
+  "capturedPathMatchesFixture": true,
+  "pathFieldEditable": true,
+  "pathFieldRetainedAfterPick": true,
+  "previewError": null,
+  "previewSummary": "synthetic_sent.pst · 2 configured sending addresses · 1 Sent folder candidate · 3 messages match your addresses.",
+  "folderRows": [
+    {
+      "testid": "folder-row-Sent Items",
+      "text": "Sent Items\nSent folder candidate\n4 messages · 3 from your addresses"
+    }
+  ],
+  "previewDrivenByPickerPath": true,
+  "discardedWithoutImport": true
+}
