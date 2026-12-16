@@ -6,7 +6,7 @@
 
 **Decision refs:** Q27, Q28, Q29, Q34, Q35, Q36 · ADR 0004
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The catalog enables **Thunderbird** in order with instructions (close Thunderbird/use local profile or export mbox); adding a Source uses type `thunderbird` and `src_thunderbird_0001`-style ids.
 - [ ] The flow discovers default local Thunderbird profiles and lists Sent-named mbox candidates; users can browse to another profile/folder/mbox via the picker or editable path; missing/unreadable profiles show safe errors; only plain local mbox files are read (no password-store decryption).
@@ -14,3 +14,7 @@
 - [ ] Import again supports a fresh profile/mbox selection with preview, confirmation, and atomic replacement under the same `source_id`; failure leaves the prior import intact.
 - [ ] Tests: Python fixture profile-tree tests (Inbox/Unsent/Sent-named mboxes, missing profile, malformed mbox) and conversion fidelity; Rust workflow-seam contract tests cover catalog, profile discovery, preview/confirmation/import/re-import/failure with synthetic fixtures and temp profiles; Vitest covers tile/steps/discovery/picker/preview/confirm/result/error/import-again.
 - [ ] `scripts/check.ps1` passes on the ticket branch.
+
+## Comments
+
+Closed 2026-12-16. Merged `t3/thunderbird-source-adapter` (93577d2) into `feat/mail-source-expansion`; verified full check gate green (235 frontend tests, new `thunderbird_source_contract` Rust tests, Python adapter fixture tests). Enabled `thunderbird` Source Type/prefix, added stdlib `thunderbird_adapter.py` reusing `mbox_common.py`, injectable Rust `ThunderbirdProfileDiscovery` + Tauri discovery command, Thunderbird form/flow with profile selection and picker/path fallback, synthetic fixtures, and portable required-script entries.
