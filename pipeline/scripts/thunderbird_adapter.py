@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -45,13 +44,15 @@ from mbox_common import (  # noqa: E402
     MboxDomainError,
     NoBodyError,
     build_eml,
+    display_name,
     is_sent_export_name,
+    manifest_row,
     read_mbox_messages,
     read_setup_addresses,
+    validate_source_id,
 )
 from safe_print import run_safely, safe_print  # noqa: E402
 
-SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 _ALLOWED_MBOX_SUFFIXES = {"", ".mbox", ".mbx"}
 
 
@@ -149,9 +150,7 @@ def collect_entries(input_path: str) -> list[ThunderbirdEntry]:
 
 
 def _display_name(input_path: str) -> str:
-    path = Path(input_path)
-    name = path.name.strip()
-    return name if name else "Thunderbird profile"
+    return display_name([input_path], "Thunderbird profile") or "Thunderbird profile"
 
 
 def _safe_read_messages(entry: ThunderbirdEntry):
@@ -212,28 +211,6 @@ def inspect_thunderbird(workspace: Path, input_path: str) -> dict:
     }
 
 
-def _validate_source_id(source_id: str) -> str:
-    if not isinstance(source_id, str) or not SOURCE_ID_PATTERN.match(source_id):
-        raise MboxDomainError("invalid_source_id")
-    return source_id
-
-
-def _manifest_row(
-    source_id: str,
-    eml_file: str | None,
-    folder: str,
-    status: str,
-    reason: str | None,
-) -> dict:
-    return {
-        "source_id": source_id,
-        "eml_file": eml_file,
-        "folder": folder,
-        "status": status,
-        "reason": reason,
-    }
-
-
 def import_thunderbird(
     workspace: Path,
     input_path: str,
@@ -242,7 +219,7 @@ def import_thunderbird(
     output_dir: Path | None,
 ) -> dict:
     """Convert confirmed Sent mbox entries' From-matching messages into .eml."""
-    source_id = _validate_source_id(source_id)
+    source_id = validate_source_id(source_id)
     if output_dir is None:
         raise MboxDomainError("adapter_failed")
     addresses = read_setup_addresses(workspace)
@@ -281,7 +258,7 @@ def import_thunderbird(
                 dropped += 1
                 drop_reasons[info.parse_error] += 1
                 manifest_rows.append(
-                    _manifest_row(
+                    manifest_row(
                         source_id, None, entry_name, "dropped", info.parse_error
                     )
                 )
@@ -290,7 +267,7 @@ def import_thunderbird(
                 skipped += 1
                 skip_reasons["from_mismatch"] += 1
                 manifest_rows.append(
-                    _manifest_row(
+                    manifest_row(
                         source_id, None, entry_name, "skipped", "from_mismatch"
                     )
                 )
@@ -300,7 +277,7 @@ def import_thunderbird(
                 dropped += 1
                 drop_reasons["no_body"] += 1
                 manifest_rows.append(
-                    _manifest_row(source_id, None, entry_name, "dropped", "no_body")
+                    manifest_row(source_id, None, entry_name, "dropped", "no_body")
                 )
                 continue
             try:
@@ -309,14 +286,14 @@ def import_thunderbird(
                 dropped += 1
                 drop_reasons["no_body"] += 1
                 manifest_rows.append(
-                    _manifest_row(source_id, None, entry_name, "dropped", "no_body")
+                    manifest_row(source_id, None, entry_name, "dropped", "no_body")
                 )
                 continue
             except Exception:
                 dropped += 1
                 drop_reasons["conversion_failed"] += 1
                 manifest_rows.append(
-                    _manifest_row(
+                    manifest_row(
                         source_id, None, entry_name, "dropped", "conversion_failed"
                     )
                 )
@@ -328,7 +305,7 @@ def import_thunderbird(
             except OSError:
                 raise MboxDomainError("replace_failed")
             manifest_rows.append(
-                _manifest_row(source_id, file_name, entry_name, "imported", None)
+                manifest_row(source_id, file_name, entry_name, "imported", None)
             )
 
     if qualifying_count == 0:

@@ -23,6 +23,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
   sent_label_mismatch: "Gmail Sent label missing",
   sent_fallback_unavailable: "Labels header missing and export is not Sent-named",
   duplicate_message: "Duplicate message across export files",
+  not_sent_named: "Not a Sent-named .mbox file",
 };
 
 const DROP_REASON_LABELS: Record<string, string> = {
@@ -37,9 +38,11 @@ function messageCount(count: number): string {
 
 function folderSelectableCount(
   folder: SourceFolderInfo,
-  previewKind: "folders" | "files" | "mbox" | undefined,
+  previewKind: "folders" | "files" | "mbox" | "thunderbird" | undefined,
 ): number {
-  return previewKind === "files" || previewKind === "mbox"
+  return previewKind === "files" ||
+    previewKind === "mbox" ||
+    previewKind === "thunderbird"
     ? (folder.candidateMessages ?? 0)
     : folder.totalMessages;
 }
@@ -219,9 +222,9 @@ export default function AddSource({
         code: "form",
         message: isFilePreview
           ? "Select at least one EML candidate to import."
-          : flow.previewKind === "files"
+          : flow.previewKind === "files" || flow.previewKind === "mbox"
             ? "Select at least one Sent mail file to import."
-            : flow.previewKind === "mbox"
+            : flow.previewKind === "thunderbird"
               ? "Select at least one Sent mbox file to import."
               : "Select at least one Sent folder to import.",
       });
@@ -390,6 +393,8 @@ export default function AddSource({
     const isFilePreview = previewFiles.length > 0;
     const filesMode = previewFlow?.previewKind === "files";
     const mboxMode = previewFlow?.previewKind === "mbox";
+    const thunderbirdMode = previewFlow?.previewKind === "thunderbird";
+    const entriesMode = filesMode || mboxMode || thunderbirdMode;
     const totalFileMessages = previewFiles.reduce(
       (sum, file) => sum + file.totalMessages,
       0,
@@ -413,11 +418,9 @@ export default function AddSource({
     const canConfirm = busy === null && confirmed && selectedCount > 0;
     const previewHeading = isFilePreview
       ? (previewFlow?.previewHeading ?? "Confirm EML files")
-      : filesMode
+      : entriesMode
         ? (previewFlow?.previewHeading ?? "Confirm Sent mail files")
-        : mboxMode
-          ? (previewFlow?.previewHeading ?? "Confirm Sent mbox files")
-          : "Confirm Sent mail folders";
+        : "Confirm Sent mail folders";
 
     return (
       <div className="add-source" data-testid="add-source">
@@ -429,17 +432,21 @@ export default function AddSource({
               ? reimporting
                 ? "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
                 : "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is imported until you confirm."
-              : filesMode
+              : thunderbirdMode
                 ? reimporting
-                  ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                  : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
+                  ? "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                  : "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is imported until you confirm."
                 : mboxMode
                   ? reimporting
-                    ? "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                    : "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is imported until you confirm."
-                  : reimporting
-                    ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                    : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
+                    ? "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                    : "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is imported until you confirm."
+                  : filesMode
+                    ? reimporting
+                      ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                      : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
+                    : reimporting
+                      ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                      : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
           </p>
         </header>
 
@@ -459,6 +466,26 @@ export default function AddSource({
                 : "messages match"}{" "}
               your addresses.
             </p>
+          ) : thunderbirdMode ? (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
+              {preview.candidateFolderCount} candidate mbox{" "}
+              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount} matching{" "}
+              {preview.candidateMessageCount === 1 ? "message" : "messages"}.
+            </p>
+          ) : mboxMode ? (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
+              {preview.candidateFolderCount} Sent-named{" "}
+              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount} Sent{" "}
+              {preview.candidateMessageCount === 1 ? "candidate" : "candidates"}.
+            </p>
           ) : filesMode ? (
             <p>
               <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
@@ -469,16 +496,6 @@ export default function AddSource({
               {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
               {preview.candidateMessageCount} Sent{" "}
               {preview.candidateMessageCount === 1 ? "candidate" : "candidates"}.
-            </p>
-          ) : mboxMode ? (
-            <p>
-              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
-              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
-              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
-              {preview.candidateFolderCount} candidate mbox{" "}
-              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
-              {preview.candidateMessageCount} matching{" "}
-              {preview.candidateMessageCount === 1 ? "message" : "messages"}.
             </p>
           ) : (
             <p>
@@ -536,17 +553,21 @@ export default function AddSource({
             <h3 id="sent-folders-title">
               {filesMode
                 ? "Sent mail file candidates"
-                : mboxMode
+                : thunderbirdMode
                   ? "Sent mbox candidates"
-                  : "Sent folder candidates"}
+                  : mboxMode
+                    ? "Sent-named MBOX file candidates"
+                    : "Sent folder candidates"}
             </h3>
             {candidateFolders.length === 0 ? (
               <p className="preview-empty">
                 {filesMode
                   ? "No Sent mail candidates were detected in this Takeout export. Go back and check the export, or export the Sent label or all mail again."
-                  : mboxMode
+                  : thunderbirdMode
                     ? "No Sent-named mbox files were detected for this Thunderbird profile or folder. Go back, close Thunderbird, and check the profile folder or choose a Sent mbox file."
-                    : "No Sent folder candidate was detected for this source. Go back and check the export or connection, or choose another Source Type."}
+                    : mboxMode
+                      ? "No Sent-named .mbox files with messages from your addresses were detected. Go back and check the export, or choose Sent-named .mbox files."
+                      : "No Sent folder candidate was detected for this source. Go back and check the export or connection, or choose another Source Type."}
               </p>
             ) : (
               <ul className="preview-folders">
@@ -578,14 +599,23 @@ export default function AddSource({
                     <span className="badge badge-sent">
                       {filesMode
                         ? "Sent mail candidate"
-                        : mboxMode
+                        : thunderbirdMode
                           ? "Sent mbox candidate"
-                          : "Sent folder candidate"}
+                          : mboxMode
+                            ? "Sent-named .mbox candidate"
+                            : "Sent folder candidate"}
                     </span>
                     {filesMode ? (
                       <span className="folder-counts">
                         {messageCount(folder.totalMessages)} ·{" "}
                         {folder.sentLabelMessages ?? 0} Sent label ·{" "}
+                        {folder.fromMatchMessages} from your addresses ·{" "}
+                        {folder.candidateMessages ?? 0} Sent{" "}
+                        {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
+                      </span>
+                    ) : mboxMode || thunderbirdMode ? (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
                         {folder.fromMatchMessages} from your addresses ·{" "}
                         {folder.candidateMessages ?? 0} Sent{" "}
                         {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
@@ -606,9 +636,11 @@ export default function AddSource({
                 <h4>
                   {filesMode
                     ? "Other mail files (not imported)"
-                    : mboxMode
+                    : thunderbirdMode
                       ? "Other mail folders (not imported)"
-                      : "Other folders (not imported)"}
+                      : mboxMode
+                        ? "Other .mbox files (not imported)"
+                        : "Other folders (not imported)"}
                 </h4>
                 <ul>
                   {otherFolders.map((folder) => (
@@ -624,9 +656,9 @@ export default function AddSource({
                         {folder.fromMatchMessages} from your addresses
                       </span>
                       <span className="badge badge-muted">
-                        {filesMode
+                        {filesMode || mboxMode
                           ? "No Sent candidates"
-                          : mboxMode
+                          : thunderbirdMode
                             ? "Not a Sent mbox"
                             : "Not a Sent folder"}
                       </span>
@@ -778,9 +810,12 @@ export default function AddSource({
                 {selectedType && sourceTypeFlow(selectedType.id)?.selectionLabel
                   ? sourceTypeFlow(selectedType.id)?.selectionLabel
                   : selectedType &&
-                      sourceTypeFlow(selectedType.id)?.previewKind === "files"
-                    ? "Entries"
-                    : "Folders"}
+                      sourceTypeFlow(selectedType.id)?.previewKind === "mbox"
+                    ? "Files"
+                    : selectedType &&
+                        sourceTypeFlow(selectedType.id)?.previewKind === "files"
+                      ? "Entries"
+                      : "Folders"}
               </dt>
               <dd>{result.result.folders.join(", ")}</dd>
             </div>

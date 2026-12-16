@@ -48,9 +48,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "mbox_file",
     label: "MBOX file",
-    description: "Generic .mbox export from Apple Mail, Thunderbird, or another mail tool.",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "eml_files",
@@ -84,7 +85,6 @@ const providers: SourceProviderOption[] = [
 ];
 
 const comingLaterIds = [
-  "mbox_file",
   "thunderbird",
   "microsoft_graph",
 ];
@@ -341,7 +341,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers Outlook classic, new Outlook, Gmail / Google Workspace, EML files, and IMAP enabled and lists the other three as coming later in catalog order", async () => {
+  it("offers Outlook, Gmail, MBOX file, EML files, and IMAP enabled and lists the other two as coming later in catalog order", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -394,6 +394,15 @@ describe("Add source flow", () => {
     expect(emlCard).not.toHaveTextContent(/coming later/i);
     expect(
       screen.getByRole("button", { name: "Add EML files source" }),
+    ).toBeEnabled();
+
+    const mboxCard = screen.getByTestId("provider-mbox_file");
+    expect(mboxCard).toHaveTextContent("MBOX file");
+    expect(mboxCard).toHaveTextContent(/Apple Mail, Thunderbird/i);
+    expect(mboxCard).not.toHaveTextContent(/coming later/i);
+    expect(screen.queryByTestId("provider-coming-mbox_file")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Add MBOX file source" }),
     ).toBeEnabled();
 
     for (const id of comingLaterIds) {

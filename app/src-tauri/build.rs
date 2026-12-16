@@ -38,6 +38,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
             .join("scripts")
             .join("gmail_takeout_adapter.py"),
         pipeline_root.join("scripts").join("thunderbird_adapter.py"),
+        pipeline_root.join("scripts").join("mbox_file_adapter.py"),
         pipeline_root.join("scripts").join("mbox_common.py"),
         pipeline_root.join("scripts").join("parse.py"),
         pipeline_root.join("scripts").join("injection_scan.py"),
@@ -154,6 +155,7 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         "scripts/eml_adapter.py",
         "scripts/gmail_takeout_adapter.py",
         "scripts/thunderbird_adapter.py",
+        "scripts/mbox_file_adapter.py",
         "scripts/mbox_common.py",
         "scripts/parse.py",
         "scripts/injection_scan.py",

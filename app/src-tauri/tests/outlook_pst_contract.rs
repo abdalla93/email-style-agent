@@ -244,7 +244,7 @@ fn classic_outlook_error_presentations_are_preserved_exactly() {
 }
 
 #[test]
-fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_coming_later() {
+fn provider_catalog_offers_both_outlook_types_first_and_keeps_agreed_order() {
     let catalog = provider_catalog();
     let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
@@ -323,26 +323,33 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
         .unwrap();
     assert!(eml_files.available);
     assert!(eml_files.availability_note.is_none());
+    let mbox = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_MBOX_FILE)
+        .unwrap();
+    assert!(mbox.available);
+    assert!(mbox.availability_note.is_none());
     let thunderbird = catalog
         .iter()
         .find(|item| item.id == PROVIDER_THUNDERBIRD)
         .unwrap();
     assert!(thunderbird.available);
     assert!(thunderbird.availability_note.is_none());
-    for coming in [PROVIDER_MBOX_FILE, PROVIDER_MICROSOFT_GRAPH] {
-        let provider = catalog.iter().find(|item| item.id == coming).unwrap();
-        assert!(!provider.available, "{coming} must be coming later");
-        assert!(
-            !provider.description.trim().is_empty(),
-            "{coming} needs a description"
-        );
-        let note = provider
-            .availability_note
-            .as_deref()
-            .unwrap_or_default()
-            .to_lowercase();
-        assert!(note.contains("coming later"), "note for {coming}: {note}");
-    }
+    let graph = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
+        .unwrap();
+    assert!(!graph.available, "Microsoft Graph must be coming later");
+    assert!(
+        !graph.description.trim().is_empty(),
+        "Microsoft Graph needs a description"
+    );
+    let note = graph
+        .availability_note
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase();
+    assert!(note.contains("coming later"), "note for graph: {note}");
     let imap = catalog
         .iter()
         .find(|item| item.id == PROVIDER_IMAP)
@@ -411,11 +418,11 @@ fn add_source_records_type_label_and_stable_source_id_and_rejects_coming_later()
     match add_source(
         &workspace,
         "2026-12-15T10:02:00Z",
-        PROVIDER_MBOX_FILE,
-        "Mbox",
+        PROVIDER_MICROSOFT_GRAPH,
+        "Graph",
     ) {
         AddSourceOutcome::UnsupportedProvider { provider, message } => {
-            assert_eq!(provider, PROVIDER_MBOX_FILE);
+            assert_eq!(provider, PROVIDER_MICROSOFT_GRAPH);
             assert!(message.to_lowercase().contains("coming later"));
         }
         other => panic!("expected UnsupportedProvider, got: {other:?}"),

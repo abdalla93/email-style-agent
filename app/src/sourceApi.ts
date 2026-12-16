@@ -22,6 +22,8 @@ export interface SourceOptions {
   gmailPaths?: string[];
   gmailPath?: string;
   thunderbirdPath?: string;
+  mboxPaths?: string[];
+  mboxPath?: string;
   preset?: string;
   host?: string;
   port?: number;

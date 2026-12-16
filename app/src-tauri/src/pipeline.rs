@@ -30,6 +30,7 @@ pub const IMAP_ADAPTER_SCRIPT_REL: &str = "scripts/imap_adapter.py";
 pub const EML_ADAPTER_SCRIPT_REL: &str = "scripts/eml_adapter.py";
 pub const GMAIL_TAKEOUT_ADAPTER_SCRIPT_REL: &str = "scripts/gmail_takeout_adapter.py";
 pub const THUNDERBIRD_ADAPTER_SCRIPT_REL: &str = "scripts/thunderbird_adapter.py";
+pub const MBOX_FILE_ADAPTER_SCRIPT_REL: &str = "scripts/mbox_file_adapter.py";
 pub const MBOX_COMMON_SCRIPT_REL: &str = "scripts/mbox_common.py";
 pub const PARSE_SCRIPT_REL: &str = "scripts/parse.py";
 pub const INJECTION_SCAN_SCRIPT_REL: &str = "scripts/injection_scan.py";
@@ -169,6 +170,12 @@ impl PipelinePaths {
         self.pipeline_root
             .join("scripts")
             .join("thunderbird_adapter.py")
+    }
+
+    pub fn mbox_file_adapter_script(&self) -> PathBuf {
+        self.pipeline_root
+            .join("scripts")
+            .join("mbox_file_adapter.py")
     }
 
     pub fn parse_script(&self) -> PathBuf {
@@ -571,6 +578,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         EML_ADAPTER_SCRIPT_REL,
         GMAIL_TAKEOUT_ADAPTER_SCRIPT_REL,
         THUNDERBIRD_ADAPTER_SCRIPT_REL,
+        MBOX_FILE_ADAPTER_SCRIPT_REL,
         MBOX_COMMON_SCRIPT_REL,
         PARSE_SCRIPT_REL,
         INJECTION_SCAN_SCRIPT_REL,

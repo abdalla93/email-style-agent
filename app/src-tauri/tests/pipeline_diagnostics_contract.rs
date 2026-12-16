@@ -136,6 +136,7 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "eml_adapter.py",
         "gmail_takeout_adapter.py",
         "thunderbird_adapter.py",
+        "mbox_file_adapter.py",
         "mbox_common.py",
         "parse.py",
         "injection_scan.py",

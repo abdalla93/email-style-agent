@@ -174,6 +174,25 @@ class SharedMboxReaderTests(unittest.TestCase):
                 mbox_common.read_mbox_messages(path)
             self.assertEqual(caught.exception.code, "invalid_export")
 
+    def test_sent_export_name_detection_shared_by_mbox_adapters(self):
+        for name in [
+            "Sent.mbox",
+            "Sent-2.mbox",
+            "Mail/Sent Messages.mbox",
+            "Archive/Sent Items.mbox",
+            "SentMail.mbox",
+            "العناصر المرسلة.mbox",
+        ]:
+            self.assertTrue(mbox_common.is_sent_export_name(name), name)
+        for name in [
+            "Inbox.mbox",
+            "AllMail.mbox",
+            "Drafts.mbox",
+            "Outbox/Inbox.mbox",
+            "",
+        ]:
+            self.assertFalse(mbox_common.is_sent_export_name(name), name)
+
     def test_setup_addresses_errors_and_parsing(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp) / "Workspace"

@@ -55,12 +55,12 @@ export interface SourceTypeFlowDefinition {
   ReimportStep?: ComponentType<SourceFormStepProps>;
   previewHeading?: string;
   originalNote?: string;
-  /** Label for the selected entries in the import result facts (default Entries/Folders). */
+  /** Label for the selected entries in the import result facts (default Entries/Files/Folders). */
   selectionLabel?: string;
   /**
-   * Preview candidate presentation: folder candidates (PST), file/entry
-   * candidates (Gmail), or Sent mbox file candidates in the folders array
-   * (Thunderbird).
+   * Preview candidate presentation: folder candidates (PST), entry candidates
+   * (Gmail/EML), Sent-named .mbox file candidates (MBOX file), or Sent mbox
+   * file candidates in the folders array (Thunderbird).
    */
-  previewKind?: "folders" | "files" | "mbox";
+  previewKind?: "folders" | "files" | "mbox" | "thunderbird";
 }
