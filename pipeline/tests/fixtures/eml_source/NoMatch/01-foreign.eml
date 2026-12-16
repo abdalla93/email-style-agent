@@ -1,0 +1,15 @@
+From: Friend Two <friend@example.net>
+To: Mira Hanna <mira@example.com>
+Date: Tue, 06 Jan 2026 10:00:00 +0000
+Message-ID: <foreign-no-match-001@example.net>
+Subject: Synthetic no match message
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hello Mira,
+
+This synthetic message is from an address that is not configured for the Workspace.
+
+Thanks,
+Friend Two
