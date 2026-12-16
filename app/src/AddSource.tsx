@@ -349,6 +349,7 @@ export default function AddSource({
     const FormStep = (mode === "reimport" && flow.ReimportStep) || flow.FormStep;
     return (
       <FormStep
+        api={api}
         sourceType={selectedType}
         mode={mode}
         existingSource={reimportSource}

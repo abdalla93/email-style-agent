@@ -3,6 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AddSourceOutcome,
   ForgetCredentialsOutcome,
+  GraphSignInCancelOutcome,
+  GraphSignInPollOutcome,
+  GraphSignInStartOutcome,
   SourceCredentialsStatusOutcome,
   SourceImportOutcome,
   SourcePreviewOutcome,
@@ -27,6 +30,8 @@ export interface SourceOptions {
   username?: string;
   password?: string;
   sourceId?: string;
+  clientId?: string;
+  signInId?: string;
   [key: string]: unknown;
 }
 
@@ -63,6 +68,13 @@ export interface SourceApi {
   ): Promise<SourceCredentialsStatusOutcome>;
   /** Idempotently delete one Network Source's stored secret. */
   forgetSourceCredentials(sourceId: string): Promise<ForgetCredentialsOutcome>;
+  /** Microsoft Graph device-code sign-in commands (optional for unrelated fakes). */
+  startGraphSignIn?(clientId: string): Promise<GraphSignInStartOutcome>;
+  startGraphReauth?(sourceId: string): Promise<GraphSignInStartOutcome>;
+  pollGraphSignIn?(signInId: string): Promise<GraphSignInPollOutcome>;
+  cancelGraphSignIn?(signInId: string): Promise<GraphSignInCancelOutcome>;
+  /** Open a Microsoft verification page in the default browser. */
+  openExternalUrl?(url: string): Promise<void>;
 }
 
 export const tauriSourceApi: SourceApi = {
@@ -86,4 +98,15 @@ export const tauriSourceApi: SourceApi = {
     }),
   forgetSourceCredentials: (sourceId) =>
     invoke<ForgetCredentialsOutcome>("forget_source_credentials", { sourceId }),
+  startGraphSignIn: (clientId) =>
+    invoke<GraphSignInStartOutcome>("start_graph_sign_in", { clientId }),
+  startGraphReauth: (sourceId) =>
+    invoke<GraphSignInStartOutcome>("start_graph_reauth", { sourceId }),
+  pollGraphSignIn: (signInId) =>
+    invoke<GraphSignInPollOutcome>("poll_graph_sign_in", { signInId }),
+  cancelGraphSignIn: (signInId) =>
+    invoke<GraphSignInCancelOutcome>("cancel_graph_sign_in", { signInId }),
+  openExternalUrl: async (url) => {
+    await invoke("open_external_url", { url });
+  },
 };

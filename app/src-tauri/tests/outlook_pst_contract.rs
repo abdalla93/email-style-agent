@@ -323,11 +323,7 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
         .unwrap();
     assert!(eml_files.available);
     assert!(eml_files.availability_note.is_none());
-    for coming in [
-        PROVIDER_MBOX_FILE,
-        PROVIDER_THUNDERBIRD,
-        PROVIDER_MICROSOFT_GRAPH,
-    ] {
+    for coming in [PROVIDER_MBOX_FILE, PROVIDER_THUNDERBIRD] {
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
         assert!(!provider.available, "{coming} must be coming later");
         assert!(
@@ -347,6 +343,12 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
         .unwrap();
     assert!(imap.available);
     assert!(imap.availability_note.is_none());
+    let graph = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
+        .unwrap();
+    assert!(graph.available);
+    assert!(graph.availability_note.is_none());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 
-import type { SourceOptions } from "./sourceApi";
+import type { SourceApi, SourceOptions } from "./sourceApi";
 import type { SourcePicker } from "./sourcePicker";
 import type { SourceFlowError } from "./SourceErrorAlert";
 import type { SourceProviderOption, SourceView } from "./types";
@@ -17,6 +17,7 @@ export type SourceBusyState = "preview" | "import" | null;
 export type SourceFlowMode = "add" | "reimport";
 
 export interface SourceFormStepProps {
+  api: SourceApi;
   sourceType: SourceProviderOption;
   mode: SourceFlowMode;
   existingSource: SourceView | null;

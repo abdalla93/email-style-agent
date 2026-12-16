@@ -78,16 +78,12 @@ const providers: SourceProviderOption[] = [
     id: "microsoft_graph",
     label: "Microsoft 365 / Outlook.com (read-only)",
     description: "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
   },
 ];
 
-const comingLaterIds = [
-  "mbox_file",
-  "thunderbird",
-  "microsoft_graph",
-];
+const comingLaterIds = ["mbox_file", "thunderbird"];
 
 const emptyView: SourcesView = { providers, sources: [], problem: null };
 
@@ -341,7 +337,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers Outlook classic, new Outlook, Gmail / Google Workspace, EML files, and IMAP enabled and lists the other three as coming later in catalog order", async () => {
+  it("offers Outlook classic, new Outlook, Gmail / Google Workspace, EML files, IMAP, and Microsoft Graph enabled and lists the remaining two as coming later in catalog order", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -394,6 +390,12 @@ describe("Add source flow", () => {
     expect(emlCard).not.toHaveTextContent(/coming later/i);
     expect(
       screen.getByRole("button", { name: "Add EML files source" }),
+    ).toBeEnabled();
+    const graphCard = screen.getByTestId("provider-microsoft_graph");
+    expect(graphCard).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
+    expect(graphCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add Microsoft 365 / Outlook.com source" }),
     ).toBeEnabled();
 
     for (const id of comingLaterIds) {

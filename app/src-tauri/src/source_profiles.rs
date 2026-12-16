@@ -46,6 +46,59 @@ pub struct ImapConnectionProfile {
     pub username: String,
 }
 
+/// Non-secret Microsoft Graph connection profile stored in the Private Zone:
+/// the user-supplied Entra application client ID and the signed-in account
+/// identifier (for example the UPN or mail address returned by `/me`). The
+/// refresh token never goes into this file; it lives only in Windows
+/// Credential Manager.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphConnectionProfile {
+    pub client_id: String,
+    pub account: String,
+}
+
+impl GraphConnectionProfile {
+    /// Validate and normalize profile fields (never accepts secrets).
+    pub fn validated(self) -> Result<Self, ProfileStoreError> {
+        let client_id = self.client_id.trim().to_string();
+        if !is_valid_entra_client_id(&client_id) {
+            return Err(ProfileStoreError::Invalid);
+        }
+        let account = self.account.trim().to_string();
+        if account.is_empty()
+            || account.chars().count() > 320
+            || account.chars().any(|ch| ch.is_control())
+        {
+            return Err(ProfileStoreError::Invalid);
+        }
+        Ok(Self { client_id, account })
+    }
+}
+
+/// Entra application (client) IDs are GUIDs shown as 8-4-4-4-12 hex digits.
+pub fn is_valid_entra_client_id(value: &str) -> bool {
+    let trimmed = value.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    for (index, byte) in bytes.iter().enumerate() {
+        match index {
+            8 | 13 | 18 | 23 => {
+                if *byte != b'-' {
+                    return false;
+                }
+            }
+            _ => {
+                if !byte.is_ascii_hexdigit() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 impl ImapConnectionProfile {
     /// Validate and normalize profile fields (never accepts secrets).
     pub fn validated(self) -> Result<Self, ProfileStoreError> {
@@ -165,6 +218,69 @@ pub fn save_imap_profile(
             let _ = fs::remove_file(&temp_path);
             Err(ProfileStoreError::WriteFailed)
         }
+    }
+}
+
+/// Load one Source's Graph client ID/account profile; `Ok(None)` when absent.
+pub fn load_graph_profile(
+    workspace: &Path,
+    source_id: &str,
+) -> Result<Option<GraphConnectionProfile>, ProfileStoreError> {
+    let path = profile_path(workspace, source_id)?;
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ProfileStoreError::Invalid),
+    };
+    let profile: GraphConnectionProfile =
+        serde_json::from_str(&text).map_err(|_| ProfileStoreError::Invalid)?;
+    Ok(Some(profile.validated()?))
+}
+
+/// Atomically write one Source's Graph client ID/account profile to the
+/// Private Zone (non-secret fields only).
+pub fn save_graph_profile(
+    workspace: &Path,
+    source_id: &str,
+    profile: &GraphConnectionProfile,
+) -> Result<(), ProfileStoreError> {
+    let profile = profile.clone().validated()?;
+    let path = profile_path(workspace, source_id)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|_| ProfileStoreError::WriteFailed)?;
+    }
+    let mut text =
+        serde_json::to_string_pretty(&profile).map_err(|_| ProfileStoreError::WriteFailed)?;
+    text.push('\n');
+    let temp_path = path.with_file_name(format!(
+        ".{source_id}.json.tmp-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0)
+    ));
+    if fs::write(&temp_path, text).is_err() {
+        let _ = fs::remove_file(&temp_path);
+        return Err(ProfileStoreError::WriteFailed);
+    }
+    match fs::rename(&temp_path, &path) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            let _ = fs::remove_file(&temp_path);
+            Err(ProfileStoreError::WriteFailed)
+        }
+    }
+}
+
+/// Remove a Graph profile file (used to roll back a new profile if saving the
+/// refresh token failed before any conversion).
+pub fn remove_graph_profile(workspace: &Path, source_id: &str) -> Result<(), ProfileStoreError> {
+    let path = profile_path(workspace, source_id)?;
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(ProfileStoreError::WriteFailed),
     }
 }
 

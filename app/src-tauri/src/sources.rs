@@ -28,15 +28,17 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use crate::credential_store::{CredentialStore, source_credential_target};
 use crate::pipeline::{self, PipelinePaths, RunError};
 use crate::source_profiles::{
-    ImapConnectionProfile, ImapSecurity, ProfileStoreError, load_imap_profile, remove_imap_profile,
-    save_imap_profile,
+    GraphConnectionProfile, ImapConnectionProfile, ImapSecurity, ProfileStoreError,
+    is_valid_entra_client_id, load_graph_profile, load_imap_profile, remove_graph_profile,
+    remove_imap_profile, save_graph_profile, save_imap_profile,
 };
 
 /// Relative path of the Workspace Source registry (Safe Zone metadata only).
@@ -85,10 +87,10 @@ pub struct SourceTypeDescriptor {
     pub availability_note: Option<&'static str>,
 }
 
-/// The eight Source Types in the agreed display order. Classic Outlook, new
-/// Outlook, Gmail / Google Workspace, EML files, and read-only IMAP are
-/// available; the remaining three stay listed as coming later until their
-/// Adapter tickets land.
+/// The eight Source Types in the agreed display order. Outlook classic, new
+/// Outlook, Gmail / Google Workspace, EML files, read-only IMAP, and read-only
+/// Microsoft Graph are available; MBOX file and Thunderbird stay listed as
+/// coming later until their Adapter tickets land.
 pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_PST,
@@ -151,8 +153,8 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         label: "Microsoft 365 / Outlook.com (read-only)",
         prefix: "graph",
         description: "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        available: true,
+        availability_note: None,
     },
 ];
 
@@ -435,6 +437,13 @@ pub enum SourceErrorCode {
     ProfileInvalid,
     ProfileWriteFailed,
     NotNetworkSource,
+    AdminConsentRequired,
+    SignInExpired,
+    SignInDeclined,
+    SignInCancelled,
+    InvalidClient,
+    CredentialExpired,
+    RateLimited,
 }
 
 impl SourceErrorCode {
@@ -482,6 +491,13 @@ impl SourceErrorCode {
             "profile_invalid" => Self::ProfileInvalid,
             "profile_write_failed" => Self::ProfileWriteFailed,
             "not_network_source" => Self::NotNetworkSource,
+            "admin_consent_required" => Self::AdminConsentRequired,
+            "sign_in_expired" => Self::SignInExpired,
+            "sign_in_declined" => Self::SignInDeclined,
+            "sign_in_cancelled" => Self::SignInCancelled,
+            "invalid_client" => Self::InvalidClient,
+            "credential_expired" => Self::CredentialExpired,
+            "rate_limited" => Self::RateLimited,
             _ => Self::AdapterFailed,
         }
     }
@@ -689,13 +705,167 @@ impl SourceErrorCode {
                 "Only Network Sources store Source Credentials.",
                 "Use Import again for local-file Sources.",
             ),
+            Self::AdminConsentRequired => (
+                "Administrator approval is required",
+                "Microsoft reported that administrator consent is required before this app can read the mailbox.",
+                "Ask your organization's Microsoft 365 administrator to grant consent, or use a local export Source Type.",
+            ),
+            Self::SignInExpired => (
+                "Sign-in code expired",
+                "The Microsoft sign-in code expired before it was approved.",
+                "Start sign-in again to get a new code.",
+            ),
+            Self::SignInDeclined => (
+                "Sign-in was declined",
+                "Microsoft consent was declined or access was not granted.",
+                "Start sign-in again and grant the read-only Mail.Read permission.",
+            ),
+            Self::SignInCancelled => (
+                "Sign-in cancelled",
+                "Microsoft sign-in was cancelled before it finished.",
+                "Start sign-in again when you are ready.",
+            ),
+            Self::InvalidClient => (
+                "Application client ID was rejected",
+                "Microsoft did not recognize this app registration client ID.",
+                "Check the Entra application client ID and its public client settings, then try again.",
+            ),
+            Self::CredentialExpired => (
+                "Saved Microsoft sign-in expired",
+                "The saved Microsoft sign-in was expired or revoked.",
+                "Sign in with Microsoft again to reconnect; existing converted mail was left untouched.",
+            ),
+            Self::RateLimited => (
+                "Microsoft Graph is throttling requests",
+                "Microsoft asked the app to slow down and the retry limit was reached.",
+                "Wait a few minutes, then try again.",
+            ),
         }
     }
 
-    /// Source-Type-aware presentation: EML keeps its own wording for shared
-    /// Adapter failure codes; all other Source Types keep the classic PST text.
+    /// Source-Type-aware presentation: Network Sources and EML/Gmail keep
+    /// tailored wording; other Source Types keep the classic PST text.
     pub fn presentation_for(self, source_type: &str) -> (&'static str, &'static str, &'static str) {
-        if source_type == PROVIDER_IMAP {
+        if source_type == PROVIDER_MICROSOFT_GRAPH {
+            match self {
+                Self::AdapterUnavailable | Self::AdapterMissing => (
+                    "Microsoft Graph Adapter is missing",
+                    "The bundled Python pipeline is not available.",
+                    pipeline::VENDOR_HINT,
+                ),
+                Self::AdapterFailed => (
+                    "Microsoft Graph import failed",
+                    "The Microsoft Graph Adapter could not complete. Existing converted mail was not replaced.",
+                    "Try again, or run Diagnostics to verify the bundled pipeline.",
+                ),
+                Self::Timeout => (
+                    "Microsoft Graph Adapter timed out",
+                    "The Microsoft Graph Adapter did not finish in time. Existing converted mail was not replaced.",
+                    "Try again; for a very large Sent Items folder, try again later.",
+                ),
+                Self::MalformedOutput => (
+                    "Unexpected Microsoft Graph response",
+                    "The Microsoft Graph Adapter returned output that could not be read. Existing converted mail was not touched.",
+                    "Try again, or run Diagnostics to verify the bundled pipeline.",
+                ),
+                Self::MissingCredentials => (
+                    "Microsoft sign-in is required",
+                    "This Microsoft 365 / Outlook.com source has no saved refresh token to use.",
+                    "Sign in with Microsoft again for this source, then try again.",
+                ),
+                Self::CredentialExpired => (
+                    "Saved Microsoft sign-in expired",
+                    "The saved Microsoft sign-in for this source is expired or was revoked. Existing converted mail was left untouched.",
+                    "Sign in with Microsoft again to reconnect; no new Source is needed.",
+                ),
+                Self::AdminConsentRequired => (
+                    "Administrator approval is required",
+                    "Microsoft reported that an organization administrator must approve this app before it can read the mailbox. Personal accounts do not need this step.",
+                    "Ask your work or school Microsoft 365 administrator to grant admin consent for your app registration, then sign in again. Alternatively use a local export Source Type.",
+                ),
+                Self::SignInExpired => (
+                    "Sign-in code expired",
+                    "The Microsoft verification code expired before sign-in was approved.",
+                    "Sign in with Microsoft again to get a fresh code.",
+                ),
+                Self::SignInDeclined => (
+                    "Sign-in was declined",
+                    "Microsoft consent was declined or the Mail.Read permission was not granted.",
+                    "Sign in with Microsoft again and approve the read-only Mail.Read permission; your organization may still need admin approval.",
+                ),
+                Self::SignInCancelled => (
+                    "Sign-in cancelled",
+                    "Microsoft sign-in was cancelled before it finished.",
+                    "Sign in with Microsoft again when you are ready.",
+                ),
+                Self::InvalidClient => (
+                    "App client ID was rejected",
+                    "Microsoft did not recognize this Entra application client ID. Check the app registration is in the supported accounts mode and has public client flows enabled.",
+                    "Copy the Application (client) ID from your own free Entra app registration again, then sign in.",
+                ),
+                Self::InvalidSettings => (
+                    "Microsoft Graph settings are invalid",
+                    "Enter a valid Entra application client ID (GUID) from your own app registration.",
+                    "Use the Application (client) ID shown in your Entra app registration; no project-owned client ID is assumed.",
+                ),
+                Self::AuthFailed => (
+                    "Microsoft sign-in could not be completed",
+                    "Microsoft did not allow this sign-in or token request.",
+                    "Start sign-in again; if it keeps failing, check the app registration settings or use a local export Source Type.",
+                ),
+                Self::NetworkFailed => (
+                    "Could not reach Microsoft Graph",
+                    "The request to Microsoft Graph or Microsoft sign-in failed.",
+                    "Check your internet connection, then try again.",
+                ),
+                Self::NetworkTimeout => (
+                    "Microsoft sign-in timed out",
+                    "Microsoft Graph or Microsoft sign-in did not respond in time.",
+                    "Check your internet connection and try again.",
+                ),
+                Self::TlsFailed => (
+                    "Secure connection to Microsoft failed",
+                    "The TLS certificate for Microsoft could not be verified.",
+                    "Check the Windows date/time and network, then try again. Certificate verification is always on.",
+                ),
+                Self::CredentialStoreFailed => (
+                    "Microsoft sign-in could not be saved",
+                    "The Microsoft Graph refresh token could not be stored in Windows Credential Manager. No converted mail was replaced.",
+                    "Check Windows Credential Manager access, then sign in again.",
+                ),
+                Self::ProfileMissing => (
+                    "Sign-in profile is missing",
+                    "This Microsoft 365 / Outlook.com source has no saved client ID and account profile in the Private Zone.",
+                    "Add the Source again; existing converted mail stays in the Private Zone.",
+                ),
+                Self::ProfileInvalid => (
+                    "Sign-in profile is unreadable",
+                    "The saved client ID and account profile for this Microsoft 365 / Outlook.com source is invalid.",
+                    "Add the Source again without changing your existing converted mail.",
+                ),
+                Self::ProfileWriteFailed => (
+                    "Sign-in profile could not be saved",
+                    "The client ID and account profile could not be written to the Private Zone. No converted mail was replaced.",
+                    "Check that the Workspace folder is writable, then sign in again.",
+                ),
+                Self::NoSentCandidates => (
+                    "Sent Items folder not found",
+                    "Microsoft Graph did not return the well-known sentitems folder for this mailbox.",
+                    "Check that this account has Sent Items mail, then try again or use a local export Source Type.",
+                ),
+                Self::UnknownFolder | Self::NotSentFolder => (
+                    "Sent Items folder is not selected",
+                    "Only the well-known Sent Items folder can be previewed and imported through Microsoft Graph.",
+                    "Go back and select the Sent Items folder, then confirm the import.",
+                ),
+                Self::NoFoldersSelected => (
+                    "No folder selected",
+                    "Select the Sent Items folder to import.",
+                    "Go back, select Sent Items, and confirm the import.",
+                ),
+                _ => self.presentation(),
+            }
+        } else if source_type == PROVIDER_IMAP {
             match self {
                 Self::NoSentCandidates => (
                     "No Sent folder found",
@@ -818,6 +988,8 @@ impl fmt::Debug for SourceOptions {
             let is_secret = lower.contains("password")
                 || lower.contains("secret")
                 || lower.contains("token")
+                || lower.contains("clientid")
+                || lower.contains("client_id")
                 || lower == "key";
             if is_secret {
                 redacted.insert(key.clone(), serde_json::Value::String("***".to_string()));
@@ -968,6 +1140,34 @@ pub trait SourceAdapter: Send + Sync {
         self.source_types().contains(&source_type)
     }
 
+    /// Resolve Source-Type inputs that need stored Private Zone profiles or
+    /// Source Credentials before preview. The default passes options through
+    /// unchanged; Network Sources override this to reuse stored profiles and
+    /// credentials without persisting anything during preview.
+    fn prepare_preview(
+        &self,
+        _workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+        _credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        Ok(options.clone())
+    }
+
+    /// Resolve Profile/credential inputs immediately before a confirmed
+    /// import. Graph overrides this to save the client ID/account profile and
+    /// refresh token before conversion (rolling back on credential failure).
+    fn prepare_import(
+        &self,
+        _workspace: &Path,
+        _source_type: &str,
+        _source_id: &str,
+        options: &SourceOptions,
+        _credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        Ok(options.clone())
+    }
+
     fn preview(
         &self,
         workspace: &Path,
@@ -1015,14 +1215,27 @@ impl SourceAdapterRegistry {
     }
 
     /// All builtin Source Adapters for production workflows: PST (classic and
-    /// new Outlook), EML files, Gmail / Google Workspace Takeout, and read-only
-    /// IMAP.
+    /// new Outlook), EML files, Gmail / Google Workspace Takeout, read-only
+    /// IMAP, and read-only Microsoft Graph. Graph sign-in state is fresh for
+    /// this registry; the Tauri commands share their managed
+    /// [`GraphAuthState`] through [`Self::with_builtin_adapters_with_graph_auth`].
     pub fn with_builtin_adapters(paths: PipelinePaths) -> Self {
+        Self::with_builtin_adapters_with_graph_auth(paths, GraphAuthState::new())
+    }
+
+    /// All builtin Source Adapters with a shared Graph device-code sign-in
+    /// session store so start/poll/preview/import commands see the same
+    /// in-memory tokens.
+    pub fn with_builtin_adapters_with_graph_auth(
+        paths: PipelinePaths,
+        graph_auth: GraphAuthState,
+    ) -> Self {
         Self::new()
             .register(Box::new(PstSourceAdapter::new(paths.clone())))
             .register(Box::new(EmlSourceAdapter::new(paths.clone())))
             .register(Box::new(GmailTakeoutSourceAdapter::new(paths.clone())))
-            .register(Box::new(ImapSourceAdapter::new(paths)))
+            .register(Box::new(ImapSourceAdapter::new(paths.clone())))
+            .register(Box::new(GraphSourceAdapter::with_auth(paths, graph_auth)))
     }
 
     /// PST and IMAP Adapter registry used by the IMAP workflow contract tests.
@@ -1337,8 +1550,36 @@ fn preview_error(code: SourceErrorCode, detail: Option<String>) -> SourcePreview
     }
 }
 
+fn preview_error_for(
+    source_type: &str,
+    code: SourceErrorCode,
+    detail: Option<String>,
+) -> SourcePreviewOutcome {
+    let (code, title, message, hint) = outcome_error_for(source_type, code, detail);
+    SourcePreviewOutcome::Error {
+        code,
+        title,
+        message,
+        hint,
+    }
+}
+
 fn import_error(code: SourceErrorCode, detail: Option<String>) -> SourceImportOutcome {
     let (code, title, message, hint) = outcome_error(code, detail);
+    SourceImportOutcome::Error {
+        code,
+        title,
+        message,
+        hint,
+    }
+}
+
+fn import_error_for(
+    source_type: &str,
+    code: SourceErrorCode,
+    detail: Option<String>,
+) -> SourceImportOutcome {
+    let (code, title, message, hint) = outcome_error_for(source_type, code, detail);
     SourceImportOutcome::Error {
         code,
         title,
@@ -1513,6 +1754,14 @@ pub fn preview_source_with_credentials(
         };
         return preview_with_adapter(workspace, adapter, source_type, &effective);
     }
+    if source_type == PROVIDER_MICROSOFT_GRAPH {
+        let effective = match adapter.prepare_preview(workspace, source_type, options, credentials)
+        {
+            Ok(effective) => effective,
+            Err(code) => return preview_error_for(source_type, code, None),
+        };
+        return preview_with_adapter(workspace, adapter, source_type, &effective);
+    }
     preview_with_adapter(workspace, adapter, source_type, options)
 }
 
@@ -1647,6 +1896,14 @@ fn import_into_store(
                 &effective_options
             }
             Err(code) => return import_error(code, None),
+        }
+    } else if source_type == PROVIDER_MICROSOFT_GRAPH {
+        match adapter.prepare_import(workspace, source_type, source_id, options, credentials) {
+            Ok(prepared) => {
+                effective_options = prepared;
+                &effective_options
+            }
+            Err(code) => return import_error_for(source_type, code, None),
         }
     } else {
         options
@@ -2900,6 +3157,911 @@ impl SourceAdapter for GmailTakeoutSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The Gmail Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Microsoft Graph (read-only) Network Source Adapter + device-code sign-in
+// ---------------------------------------------------------------------------
+
+const GRAPH_AUTH_TIMEOUT: Duration = Duration::from_secs(60);
+const GRAPH_DEFAULT_INTERVAL_SECONDS: u64 = 5;
+const GRAPH_SLOW_DOWN_INCREMENT_SECONDS: u64 = 5;
+const GRAPH_DEFAULT_TOKEN_LIFETIME_SECONDS: u64 = 3600;
+
+/// Opaque, safe device-code sign-in state returned to the UI. It never carries
+/// the device code, access token, refresh token, or account address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphDeviceCodeInfo {
+    pub sign_in_id: String,
+    pub verification_url: String,
+    pub user_code: String,
+    pub expires_in_seconds: u64,
+    pub interval_seconds: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum GraphSignInStartOutcome {
+    Started {
+        sign_in: GraphDeviceCodeInfo,
+    },
+    Error {
+        code: SourceErrorCode,
+        title: String,
+        message: String,
+        hint: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum GraphSignInPollOutcome {
+    Pending {
+        sign_in_id: String,
+        interval_seconds: u64,
+    },
+    Approved {
+        sign_in_id: String,
+    },
+    Error {
+        code: SourceErrorCode,
+        title: String,
+        message: String,
+        hint: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum GraphSignInCancelOutcome {
+    Cancelled { sign_in_id: String },
+}
+
+#[derive(Clone)]
+enum GraphSessionStatus {
+    Pending,
+    Approved {
+        account: String,
+        access_token: String,
+        refresh_token: Option<String>,
+    },
+}
+
+struct GraphSignInSession {
+    client_id: String,
+    device_code: String,
+    interval_seconds: u64,
+    expires_at: Instant,
+    status: GraphSessionStatus,
+}
+
+/// In-memory device-code sign-in sessions shared across Tauri commands and
+/// workflow calls. Access tokens stay in memory only; a pending refresh token
+/// moves into Windows Credential Manager when a confirmed import saves it and
+/// is then cleared from the session. Dropped on cancel/expiry/error.
+#[derive(Clone, Default)]
+pub struct GraphAuthState {
+    sessions: Arc<Mutex<BTreeMap<String, GraphSignInSession>>>,
+}
+
+impl GraphAuthState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, GraphSignInSession>> {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// Cancel a sign-in session (idempotent), dropping all in-memory tokens.
+    pub fn cancel_sign_in(&self, sign_in_id: &str) -> GraphSignInCancelOutcome {
+        let sign_in_id = sign_in_id.trim();
+        self.lock().remove(sign_in_id);
+        GraphSignInCancelOutcome::Cancelled {
+            sign_in_id: sign_in_id.to_string(),
+        }
+    }
+}
+
+struct GraphTokens {
+    access_token: String,
+    refresh_token: String,
+}
+
+struct GraphSessionTokens {
+    client_id: String,
+    account: String,
+    access_token: String,
+    refresh_token: Option<String>,
+}
+
+fn graph_error_parts(code: SourceErrorCode) -> (SourceErrorCode, String, String, String) {
+    let (code, title, message, hint) = outcome_error_for(PROVIDER_MICROSOFT_GRAPH, code, None);
+    (code, title, message, hint)
+}
+
+fn graph_sign_in_error(code: SourceErrorCode) -> GraphSignInStartOutcome {
+    let (code, title, message, hint) = graph_error_parts(code);
+    GraphSignInStartOutcome::Error {
+        code,
+        title,
+        message,
+        hint,
+    }
+}
+
+fn graph_poll_error(code: SourceErrorCode) -> GraphSignInPollOutcome {
+    let (code, title, message, hint) = graph_error_parts(code);
+    GraphSignInPollOutcome::Error {
+        code,
+        title,
+        message,
+        hint,
+    }
+}
+
+fn adapter_error_to_source_code(error: AdapterError) -> SourceErrorCode {
+    match error {
+        AdapterError::Domain(code) | AdapterError::DomainDetail(code, _) => code,
+        AdapterError::MissingBundle(_) => SourceErrorCode::AdapterMissing,
+        AdapterError::Timeout { .. } => SourceErrorCode::NetworkTimeout,
+        AdapterError::Malformed(_) => SourceErrorCode::MalformedOutput,
+        AdapterError::Invocation(_) => SourceErrorCode::AdapterFailed,
+    }
+}
+
+fn graph_profile_error(error: ProfileStoreError) -> SourceErrorCode {
+    match error {
+        ProfileStoreError::InvalidSourceId => SourceErrorCode::InvalidSourceId,
+        ProfileStoreError::Invalid => SourceErrorCode::ProfileInvalid,
+        ProfileStoreError::WriteFailed => SourceErrorCode::ProfileWriteFailed,
+    }
+}
+
+fn validate_graph_account(account: &str) -> Result<String, SourceErrorCode> {
+    let trimmed = account.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().count() > 320
+        || trimmed.chars().any(|ch| ch.is_control())
+    {
+        return Err(SourceErrorCode::MalformedOutput);
+    }
+    Ok(trimmed.to_string())
+}
+
+fn nonempty_option<'a>(options: &'a SourceOptions, key: &str) -> Option<&'a str> {
+    options
+        .get_str(key)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+fn registered_graph_source_check(workspace: &Path, source_id: &str) -> Result<(), SourceErrorCode> {
+    if !crate::source_profiles::is_valid_source_id(source_id) {
+        return Err(SourceErrorCode::InvalidSourceId);
+    }
+    let store = load_store(workspace).map_err(|_| SourceErrorCode::SourcesStoreCorrupt)?;
+    let Some(record) = store
+        .sources
+        .iter()
+        .find(|record| record.source_id == source_id)
+    else {
+        return Err(SourceErrorCode::UnknownSource);
+    };
+    if record.source_type != PROVIDER_MICROSOFT_GRAPH {
+        return Err(SourceErrorCode::UnsupportedSourceType);
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawGraphDeviceStart {
+    status: String,
+    device_code: String,
+    user_code: String,
+    verification_uri: String,
+    #[serde(default = "default_graph_expires_in")]
+    expires_in: u64,
+    #[serde(default = "default_graph_interval")]
+    interval: u64,
+}
+
+fn default_graph_expires_in() -> u64 {
+    900
+}
+
+fn default_graph_interval() -> u64 {
+    GRAPH_DEFAULT_INTERVAL_SECONDS
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawGraphDevicePoll {
+    status: String,
+    state: String,
+    #[serde(default)]
+    access_token: Option<String>,
+    #[serde(default)]
+    refresh_token: Option<String>,
+    #[serde(default)]
+    account: Option<String>,
+    #[serde(default)]
+    expires_in: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawGraphRefresh {
+    status: String,
+    access_token: String,
+    refresh_token: String,
+}
+
+/// Production Microsoft 365 / Outlook.com (read-only) Network Source Adapter
+/// backed by the bundled stdlib Python script `scripts/graph_adapter.py`.
+///
+/// Device-code OAuth runs against the `common` authority with scopes
+/// `offline_access Mail.Read User.Read`; Graph requests are GET-only. Access
+/// tokens stay in this process's memory; refresh tokens are saved only to
+/// Windows Credential Manager per Source; client ID/account profile lives in
+/// the Private Zone.
+pub struct GraphSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+    /// Test-only deterministic fake transport scenario passed as
+    /// `--fake-transport` to the Python adapter. Production never sets this.
+    test_transport: Option<PathBuf>,
+    auth: GraphAuthState,
+}
+
+impl GraphSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self::with_auth(paths, GraphAuthState::new())
+    }
+
+    pub fn with_auth(paths: PipelinePaths, auth: GraphAuthState) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+            test_transport: None,
+            auth,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+            test_transport: None,
+            auth: GraphAuthState::new(),
+        }
+    }
+
+    pub fn with_test_transport(paths: PipelinePaths, scenario_path: impl Into<PathBuf>) -> Self {
+        Self::with_test_transport_and_auth(paths, scenario_path, GraphAuthState::new())
+    }
+
+    /// Test-only seam: real embedded Python Graph Adapter + deterministic
+    /// scripted HTTP transport + shared in-memory sign-in state.
+    pub fn with_test_transport_and_auth(
+        paths: PipelinePaths,
+        scenario_path: impl Into<PathBuf>,
+        auth: GraphAuthState,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+            test_transport: Some(scenario_path.into()),
+            auth,
+        }
+    }
+
+    pub fn auth_state(&self) -> GraphAuthState {
+        self.auth.clone()
+    }
+
+    fn with_transport_args(&self, mut args: Vec<OsString>) -> Vec<OsString> {
+        if let Some(path) = &self.test_transport {
+            args.push(OsString::from("--fake-transport"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        args
+    }
+
+    fn run(
+        &self,
+        args: Vec<OsString>,
+        request: &serde_json::Value,
+        workspace: &Path,
+        timeout: Duration,
+        timeout_code: Option<SourceErrorCode>,
+    ) -> Result<serde_json::Value, AdapterError> {
+        let request_text = serde_json::to_string(request).map_err(|_| {
+            AdapterError::Malformed(
+                "The Microsoft Graph Adapter request could not be prepared.".to_string(),
+            )
+        })?;
+        let script = self.paths.graph_adapter_script();
+        run_adapter_script_with_stdin(
+            &self.paths,
+            &script,
+            "Microsoft Graph",
+            self.with_transport_args(args),
+            Some(&request_text),
+            workspace,
+            timeout,
+            timeout_code,
+        )
+    }
+
+    fn invoke_device_start(
+        &self,
+        workspace: &Path,
+        client_id: &str,
+    ) -> Result<RawGraphDeviceStart, SourceErrorCode> {
+        let args = vec![
+            OsString::from("device-start"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        let request = serde_json::json!({ "clientId": client_id });
+        let value = self
+            .run(
+                args,
+                &request,
+                workspace,
+                GRAPH_AUTH_TIMEOUT,
+                Some(SourceErrorCode::NetworkTimeout),
+            )
+            .map_err(adapter_error_to_source_code)?;
+        let raw: RawGraphDeviceStart =
+            serde_json::from_value(value).map_err(|_| SourceErrorCode::MalformedOutput)?;
+        if raw.status != "ok"
+            || raw.device_code.trim().is_empty()
+            || raw.user_code.trim().is_empty()
+            || raw.verification_uri.trim().is_empty()
+        {
+            return Err(SourceErrorCode::MalformedOutput);
+        }
+        Ok(raw)
+    }
+
+    fn invoke_device_poll(
+        &self,
+        workspace: &Path,
+        client_id: &str,
+        device_code: &str,
+    ) -> Result<RawGraphDevicePoll, SourceErrorCode> {
+        let args = vec![
+            OsString::from("device-poll"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        let request = serde_json::json!({ "clientId": client_id, "deviceCode": device_code });
+        let value = self
+            .run(
+                args,
+                &request,
+                workspace,
+                GRAPH_AUTH_TIMEOUT,
+                Some(SourceErrorCode::NetworkTimeout),
+            )
+            .map_err(adapter_error_to_source_code)?;
+        let raw: RawGraphDevicePoll =
+            serde_json::from_value(value).map_err(|_| SourceErrorCode::MalformedOutput)?;
+        if raw.status != "ok" {
+            return Err(SourceErrorCode::MalformedOutput);
+        }
+        Ok(raw)
+    }
+
+    fn invoke_refresh(
+        &self,
+        workspace: &Path,
+        client_id: &str,
+        refresh_token: &str,
+    ) -> Result<GraphTokens, SourceErrorCode> {
+        let args = vec![
+            OsString::from("refresh"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        let request = serde_json::json!({
+            "clientId": client_id,
+            "refreshToken": refresh_token,
+        });
+        let value = self
+            .run(
+                args,
+                &request,
+                workspace,
+                GRAPH_AUTH_TIMEOUT,
+                Some(SourceErrorCode::NetworkTimeout),
+            )
+            .map_err(adapter_error_to_source_code)?;
+        let raw: RawGraphRefresh =
+            serde_json::from_value(value).map_err(|_| SourceErrorCode::MalformedOutput)?;
+        if raw.status != "ok"
+            || raw.access_token.trim().is_empty()
+            || raw.refresh_token.trim().is_empty()
+        {
+            return Err(SourceErrorCode::MalformedOutput);
+        }
+        Ok(GraphTokens {
+            access_token: raw.access_token,
+            refresh_token: raw.refresh_token,
+        })
+    }
+
+    /// Start device-code sign-in for a user-supplied Entra client ID. The
+    /// returned verification URL/user code/sign-in id are safe for the UI;
+    /// the device code stays in memory.
+    pub fn start_sign_in(&self, workspace: &Path, client_id: &str) -> GraphSignInStartOutcome {
+        if !is_valid_entra_client_id(client_id) {
+            return graph_sign_in_error(SourceErrorCode::InvalidSettings);
+        }
+        let client_id = client_id.trim().to_string();
+        let raw = match self.invoke_device_start(workspace, &client_id) {
+            Ok(raw) => raw,
+            Err(code) => return graph_sign_in_error(code),
+        };
+        let expires_in = raw.expires_in.max(1);
+        let interval = raw.interval.max(1);
+        let sign_in_id = format!("graph-{}", unique_suffix());
+        let session = GraphSignInSession {
+            client_id,
+            device_code: raw.device_code.trim().to_string(),
+            interval_seconds: interval,
+            expires_at: Instant::now() + Duration::from_secs(expires_in),
+            status: GraphSessionStatus::Pending,
+        };
+        self.auth.lock().insert(sign_in_id.clone(), session);
+        GraphSignInStartOutcome::Started {
+            sign_in: GraphDeviceCodeInfo {
+                sign_in_id,
+                verification_url: raw.verification_uri.trim().to_string(),
+                user_code: raw.user_code.trim().to_string(),
+                expires_in_seconds: expires_in,
+                interval_seconds: interval,
+            },
+        }
+    }
+
+    /// Start device-code sign-in again for a registered Microsoft Graph
+    /// Source, reusing its Private Zone client ID without exposing it to the UI.
+    pub fn start_sign_in_for_source(
+        &self,
+        workspace: &Path,
+        source_id: &str,
+    ) -> GraphSignInStartOutcome {
+        let source_id = source_id.trim();
+        if !crate::source_profiles::is_valid_source_id(source_id) {
+            return graph_sign_in_error(SourceErrorCode::InvalidSourceId);
+        }
+        let store = match load_store(workspace) {
+            Ok(store) => store,
+            Err(_) => return graph_sign_in_error(SourceErrorCode::SourcesStoreCorrupt),
+        };
+        let Some(record) = store
+            .sources
+            .iter()
+            .find(|record| record.source_id == source_id)
+        else {
+            return graph_sign_in_error(SourceErrorCode::UnknownSource);
+        };
+        if record.source_type != PROVIDER_MICROSOFT_GRAPH {
+            return graph_sign_in_error(SourceErrorCode::UnsupportedSourceType);
+        }
+        let profile = match load_graph_profile(workspace, source_id) {
+            Ok(Some(profile)) => profile,
+            Ok(None) => return graph_sign_in_error(SourceErrorCode::ProfileMissing),
+            Err(error) => return graph_sign_in_error(graph_profile_error(error)),
+        };
+        self.start_sign_in(workspace, &profile.client_id)
+    }
+
+    /// Poll one pending device-code session. Pending/slow_down/approved are
+    /// safe statuses; auth/consent/expiry errors map to safe presentations.
+    pub fn poll_sign_in(&self, workspace: &Path, sign_in_id: &str) -> GraphSignInPollOutcome {
+        let sign_in_id = sign_in_id.trim();
+        let pending_inputs = {
+            let mut sessions = self.auth.lock();
+            let Some(session) = sessions.get_mut(sign_in_id) else {
+                return graph_poll_error(SourceErrorCode::SignInExpired);
+            };
+            if Instant::now() >= session.expires_at {
+                sessions.remove(sign_in_id);
+                return graph_poll_error(SourceErrorCode::SignInExpired);
+            }
+            match &session.status {
+                GraphSessionStatus::Approved { .. } => {
+                    return GraphSignInPollOutcome::Approved {
+                        sign_in_id: sign_in_id.to_string(),
+                    };
+                }
+                GraphSessionStatus::Pending => {
+                    (session.client_id.clone(), session.device_code.clone())
+                }
+            }
+        };
+        let raw = match self.invoke_device_poll(workspace, &pending_inputs.0, &pending_inputs.1) {
+            Ok(raw) => raw,
+            Err(code) => {
+                self.auth.lock().remove(sign_in_id);
+                return graph_poll_error(code);
+            }
+        };
+        match raw.state.as_str() {
+            "pending" => {
+                let mut sessions = self.auth.lock();
+                let Some(session) = sessions.get(sign_in_id) else {
+                    return graph_poll_error(SourceErrorCode::SignInExpired);
+                };
+                if Instant::now() >= session.expires_at {
+                    sessions.remove(sign_in_id);
+                    return graph_poll_error(SourceErrorCode::SignInExpired);
+                }
+                GraphSignInPollOutcome::Pending {
+                    sign_in_id: sign_in_id.to_string(),
+                    interval_seconds: session.interval_seconds,
+                }
+            }
+            "slow_down" => {
+                let mut sessions = self.auth.lock();
+                let Some(session) = sessions.get_mut(sign_in_id) else {
+                    return graph_poll_error(SourceErrorCode::SignInExpired);
+                };
+                if Instant::now() >= session.expires_at {
+                    sessions.remove(sign_in_id);
+                    return graph_poll_error(SourceErrorCode::SignInExpired);
+                }
+                session.interval_seconds = session
+                    .interval_seconds
+                    .saturating_add(GRAPH_SLOW_DOWN_INCREMENT_SECONDS);
+                GraphSignInPollOutcome::Pending {
+                    sign_in_id: sign_in_id.to_string(),
+                    interval_seconds: session.interval_seconds,
+                }
+            }
+            "approved" => {
+                let Some(access_token) = raw.access_token.filter(|value| !value.trim().is_empty())
+                else {
+                    self.auth.lock().remove(sign_in_id);
+                    return graph_poll_error(SourceErrorCode::MalformedOutput);
+                };
+                let Some(refresh_token) =
+                    raw.refresh_token.filter(|value| !value.trim().is_empty())
+                else {
+                    self.auth.lock().remove(sign_in_id);
+                    return graph_poll_error(SourceErrorCode::MalformedOutput);
+                };
+                let Some(account) = raw
+                    .account
+                    .as_deref()
+                    .and_then(|value| validate_graph_account(value).ok())
+                else {
+                    self.auth.lock().remove(sign_in_id);
+                    return graph_poll_error(SourceErrorCode::MalformedOutput);
+                };
+                let expires_in = raw
+                    .expires_in
+                    .unwrap_or(GRAPH_DEFAULT_TOKEN_LIFETIME_SECONDS)
+                    .max(1);
+                let mut sessions = self.auth.lock();
+                let Some(session) = sessions.get_mut(sign_in_id) else {
+                    return graph_poll_error(SourceErrorCode::SignInExpired);
+                };
+                session.expires_at = Instant::now() + Duration::from_secs(expires_in);
+                session.status = GraphSessionStatus::Approved {
+                    account,
+                    access_token,
+                    refresh_token: Some(refresh_token),
+                };
+                GraphSignInPollOutcome::Approved {
+                    sign_in_id: sign_in_id.to_string(),
+                }
+            }
+            _ => {
+                self.auth.lock().remove(sign_in_id);
+                graph_poll_error(SourceErrorCode::MalformedOutput)
+            }
+        }
+    }
+
+    /// Cancel a sign-in session (idempotent), dropping all in-memory tokens.
+    pub fn cancel_sign_in(&self, sign_in_id: &str) -> GraphSignInCancelOutcome {
+        self.auth.cancel_sign_in(sign_in_id)
+    }
+
+    fn session_tokens(&self, sign_in_id: &str) -> Result<GraphSessionTokens, SourceErrorCode> {
+        let mut sessions = self.auth.lock();
+        let Some(session) = sessions.get(sign_in_id) else {
+            return Err(SourceErrorCode::SignInExpired);
+        };
+        if Instant::now() >= session.expires_at {
+            sessions.remove(sign_in_id);
+            return Err(SourceErrorCode::SignInExpired);
+        }
+        match &session.status {
+            GraphSessionStatus::Pending => Err(SourceErrorCode::MissingCredentials),
+            GraphSessionStatus::Approved {
+                account,
+                access_token,
+                refresh_token,
+            } => Ok(GraphSessionTokens {
+                client_id: session.client_id.clone(),
+                account: account.clone(),
+                access_token: access_token.clone(),
+                refresh_token: refresh_token.clone(),
+            }),
+        }
+    }
+
+    fn clear_session_refresh_token(&self, sign_in_id: &str) {
+        let mut sessions = self.auth.lock();
+        if let Some(session) = sessions.get_mut(sign_in_id)
+            && let GraphSessionStatus::Approved { refresh_token, .. } = &mut session.status
+        {
+            *refresh_token = None;
+        }
+    }
+
+    fn graph_client_and_token(options: &SourceOptions) -> Result<(String, String), AdapterError> {
+        let client_id = nonempty_option(options, "clientId")
+            .ok_or(AdapterError::Domain(SourceErrorCode::InvalidSettings))?;
+        if !is_valid_entra_client_id(client_id) {
+            return Err(AdapterError::Domain(SourceErrorCode::InvalidSettings));
+        }
+        let access_token = options
+            .get_str("accessToken")
+            .filter(|value| !value.trim().is_empty())
+            .ok_or(AdapterError::Domain(SourceErrorCode::MissingCredentials))?;
+        Ok((client_id.to_string(), access_token.to_string()))
+    }
+
+    fn prepared_preview_options(
+        &self,
+        workspace: &Path,
+        options: &SourceOptions,
+        credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        if let Some(sign_in_id) = nonempty_option(options, "signInId") {
+            if let Some(source_id) = nonempty_option(options, "sourceId") {
+                registered_graph_source_check(workspace, source_id)?;
+            }
+            let tokens = self.session_tokens(sign_in_id)?;
+            return Ok(SourceOptions::new()
+                .with("clientId", tokens.client_id)
+                .with("accessToken", tokens.access_token));
+        }
+        let Some(source_id) = nonempty_option(options, "sourceId") else {
+            if let Some(client_id) = nonempty_option(options, "clientId")
+                && !is_valid_entra_client_id(client_id)
+            {
+                return Err(SourceErrorCode::InvalidSettings);
+            }
+            return Err(SourceErrorCode::MissingCredentials);
+        };
+        registered_graph_source_check(workspace, source_id)?;
+        let profile = match load_graph_profile(workspace, source_id) {
+            Ok(Some(profile)) => profile,
+            Ok(None) => return Err(SourceErrorCode::ProfileMissing),
+            Err(error) => return Err(graph_profile_error(error)),
+        };
+        let refresh = stored_imap_password(credentials, source_id)?;
+        let refreshed = self.invoke_refresh(workspace, &profile.client_id, &refresh)?;
+        Ok(SourceOptions::new()
+            .with("clientId", profile.client_id)
+            .with("accessToken", refreshed.access_token))
+    }
+
+    fn prepared_import_options(
+        &self,
+        workspace: &Path,
+        source_id: &str,
+        options: &SourceOptions,
+        credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        if let Some(option_source_id) = nonempty_option(options, "sourceId")
+            && option_source_id != source_id
+        {
+            return Err(SourceErrorCode::InvalidSettings);
+        }
+        if let Some(sign_in_id) = nonempty_option(options, "signInId") {
+            let tokens = self.session_tokens(sign_in_id)?;
+            let profile = GraphConnectionProfile {
+                client_id: tokens.client_id.clone(),
+                account: tokens.account.clone(),
+            }
+            .validated()
+            .map_err(|_| SourceErrorCode::ProfileInvalid)?;
+            let existing_profile =
+                load_graph_profile(workspace, source_id).map_err(graph_profile_error)?;
+            let profile_changed = existing_profile.as_ref() != Some(&profile);
+            if profile_changed {
+                save_graph_profile(workspace, source_id, &profile)
+                    .map_err(|_| SourceErrorCode::ProfileWriteFailed)?;
+            }
+            if let Some(refresh_token) = tokens.refresh_token.as_deref()
+                && credentials
+                    .save(&source_credential_target(source_id), refresh_token)
+                    .is_err()
+            {
+                if profile_changed {
+                    match &existing_profile {
+                        Some(previous) => {
+                            let _ = save_graph_profile(workspace, source_id, previous);
+                        }
+                        None => {
+                            let _ = remove_graph_profile(workspace, source_id);
+                        }
+                    }
+                }
+                return Err(SourceErrorCode::CredentialStoreFailed);
+            }
+            if tokens.refresh_token.is_some() {
+                self.clear_session_refresh_token(sign_in_id);
+            }
+            return Ok(SourceOptions::new()
+                .with("clientId", tokens.client_id)
+                .with("accessToken", tokens.access_token));
+        }
+        let profile = match load_graph_profile(workspace, source_id) {
+            Ok(Some(profile)) => profile,
+            Ok(None) => return Err(SourceErrorCode::ProfileMissing),
+            Err(error) => return Err(graph_profile_error(error)),
+        };
+        let refresh = stored_imap_password(credentials, source_id)?;
+        let refreshed = self.invoke_refresh(workspace, &profile.client_id, &refresh)?;
+        if refreshed.refresh_token != refresh
+            && credentials
+                .save(
+                    &source_credential_target(source_id),
+                    &refreshed.refresh_token,
+                )
+                .is_err()
+        {
+            return Err(SourceErrorCode::CredentialStoreFailed);
+        }
+        Ok(SourceOptions::new()
+            .with("clientId", profile.client_id)
+            .with("accessToken", refreshed.access_token))
+    }
+}
+
+impl SourceAdapter for GraphSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_MICROSOFT_GRAPH]
+    }
+
+    fn prepare_preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+        credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        self.prepared_preview_options(workspace, options, credentials)
+    }
+
+    fn prepare_import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        credentials: &dyn CredentialStore,
+    ) -> Result<SourceOptions, SourceErrorCode> {
+        self.prepared_import_options(workspace, source_id, options, credentials)
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let (client_id, access_token) = Self::graph_client_and_token(options)?;
+        let request = serde_json::json!({
+            "clientId": client_id,
+            "accessToken": access_token,
+        });
+        let args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        let value = self.run(args, &request, workspace, self.preview_timeout, None)?;
+        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The Microsoft Graph Adapter preview could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: raw.pst_file_name,
+            configured_address_count: raw.configured_address_count,
+            folders: raw.folders,
+            candidate_folder_count: raw.candidate_folder_count,
+            candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: 0,
+            from_match_message_count: raw.from_match_message_count,
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        folders: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let (client_id, access_token) = Self::graph_client_and_token(options)?;
+        let request = serde_json::json!({
+            "clientId": client_id,
+            "accessToken": access_token,
+            "folders": folders,
+        });
+        let args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        let value = self.run(args, &request, workspace, self.import_timeout, None)?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The Microsoft Graph Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {
