@@ -42,7 +42,7 @@ import tempfile
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -53,15 +53,13 @@ from mbox_common import (  # noqa: E402
     NoBodyError,
     SENT_LABEL,
     build_eml,
+    is_sent_export_name,
     read_mbox_messages,
     read_setup_addresses,
 )
 from safe_print import run_safely, safe_print  # noqa: E402
 
 SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
-SENT_NAME_TOKENS = {"sent", "sentmail", "sentitems", "sentmessages"}
-SENT_NAME_TOKENS_COMPACT = {"sentmail", "sentitems", "sentmessages"}
-ARABIC_SENT_NAMES = ("العناصر المرسلة", "المرسلة", "البريد المرسل")
 
 
 @dataclass
@@ -179,31 +177,6 @@ def _extract_tar(archive: Path, destination: Path) -> None:
         raise
     except Exception:
         raise MboxDomainError("invalid_archive")
-
-
-def is_sent_export_name(name: str) -> bool:
-    """True when a file/path looks like a Sent-named export for fallback."""
-    if not name:
-        return False
-    for component in PurePosixPath(name.replace("\\", "/")).parts:
-        text = component
-        if text.casefold().endswith(".mbox"):
-            text = text[:-5]
-        camel_spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
-        normalized = re.sub(r"[_\-.]+", " ", camel_spaced).strip()
-        folded = normalized.casefold()
-        if not folded:
-            continue
-        if folded in SENT_NAME_TOKENS:
-            return True
-        compact = re.sub(r"\s+", "", folded)
-        if compact in SENT_NAME_TOKENS_COMPACT:
-            return True
-        if "sent" in folded.split():
-            return True
-        if any(marker in text for marker in ARABIC_SENT_NAMES):
-            return True
-    return False
 
 
 def _collect_mbox_files(directory: Path) -> list[tuple[str, Path]]:

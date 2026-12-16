@@ -252,12 +252,13 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
         .unwrap();
     assert!(eml_files.available);
     assert!(eml_files.availability_note.is_none());
-    for coming in [
-        PROVIDER_MBOX_FILE,
-        PROVIDER_THUNDERBIRD,
-        PROVIDER_IMAP,
-        PROVIDER_MICROSOFT_GRAPH,
-    ] {
+    let thunderbird = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_THUNDERBIRD)
+        .unwrap();
+    assert!(thunderbird.available);
+    assert!(thunderbird.availability_note.is_none());
+    for coming in [PROVIDER_MBOX_FILE, PROVIDER_IMAP, PROVIDER_MICROSOFT_GRAPH] {
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
         assert!(!provider.available, "{coming} must be coming later");
         assert!(

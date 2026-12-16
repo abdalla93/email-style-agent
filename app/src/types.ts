@@ -293,6 +293,17 @@ export interface SourcesView {
   problem: string | null;
 }
 
+export interface ThunderbirdProfileOption {
+  name: string;
+  profilePath: string;
+  isDefault: boolean;
+}
+
+export interface ThunderbirdDiscovery {
+  profiles: ThunderbirdProfileOption[];
+  problem: string | null;
+}
+
 export type AddSourceOutcome =
   | { kind: "added"; source: SourceView; view: SourcesView }
   | { kind: "invalid"; field: string; message: string }

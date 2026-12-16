@@ -1,10 +1,10 @@
 """Reusable Python standard-library mbox reader and .eml converter.
 
 Used by file Source Adapters that read mbox exports (Gmail / Google Workspace
-Takeout now; Thunderbird and generic MBOX Sources later). It only reads the
-original export and returns raw RFC 5322 message bytes for the Adapter to write
-as plain ``.eml`` files; it never writes to the export or parses mail into
-downstream records.
+Takeout, Thunderbird local profiles, and generic MBOX Sources). It only reads
+the original export and returns raw RFC 5322 message bytes for the Adapter to
+write as plain ``.eml`` files; it never writes to the export or parses mail
+into downstream records.
 
 Key behavior:
 
@@ -34,14 +34,48 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Iterator
 
 SETUP_STATE_REL = "profile/setup_state.json"
 GMAIL_LABELS_HEADER = "X-Gmail-Labels"
 SENT_LABEL = "Sent"
+SENT_NAME_TOKENS = {"sent", "sentmail", "sentitems", "sentmessages"}
+SENT_NAME_TOKENS_COMPACT = {"sentmail", "sentitems", "sentmessages"}
+ARABIC_SENT_NAMES = ("العناصر المرسلة", "المرسلة", "البريد المرسل")
 
 _BLANK_LINE_SPLIT = re.compile(rb"\r?\n\r?\n")
+
+
+def is_sent_export_name(name: str) -> bool:
+    """True when a file/path looks like a Sent-named mbox export.
+
+    Shared by the mbox-based Source Adapters (Gmail Takeout fallback and
+    Thunderbird Sent mbox candidate detection). Handles extensions such as
+    ``.mbox`` as well as Thunderbird folder files with no extension (``Sent``,
+    ``Sent Items``) and common Arabic Sent folder names.
+    """
+    if not name:
+        return False
+    for component in PurePosixPath(name.replace("\\", "/")).parts:
+        text = component
+        if text.casefold().endswith(".mbox"):
+            text = text[:-5]
+        camel_spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
+        normalized = re.sub(r"[_\-.]+", " ", camel_spaced).strip()
+        folded = normalized.casefold()
+        if not folded:
+            continue
+        if folded in SENT_NAME_TOKENS:
+            return True
+        compact = re.sub(r"\s+", "", folded)
+        if compact in SENT_NAME_TOKENS_COMPACT:
+            return True
+        if "sent" in folded.split():
+            return True
+        if any(marker in text for marker in ARABIC_SENT_NAMES):
+            return True
+    return False
 
 
 class MboxDomainError(Exception):

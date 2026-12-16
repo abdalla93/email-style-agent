@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 
-import type { SourceOptions } from "./sourceApi";
+import type { SourceApi, SourceOptions } from "./sourceApi";
 import type { SourcePicker } from "./sourcePicker";
 import type { SourceFlowError } from "./SourceErrorAlert";
 import type { SourceProviderOption, SourceView } from "./types";
@@ -17,6 +17,7 @@ export type SourceBusyState = "preview" | "import" | null;
 export type SourceFlowMode = "add" | "reimport";
 
 export interface SourceFormStepProps {
+  api: SourceApi;
   sourceType: SourceProviderOption;
   mode: SourceFlowMode;
   existingSource: SourceView | null;
@@ -50,6 +51,12 @@ export interface SourceTypeFlowDefinition {
   ReimportStep?: ComponentType<SourceFormStepProps>;
   previewHeading?: string;
   originalNote?: string;
-  /** Preview candidate presentation: folder candidates (PST) or file/entry candidates (Gmail). */
-  previewKind?: "folders" | "files";
+  /** Label for the selected entries in the import result facts (default Entries/Folders). */
+  selectionLabel?: string;
+  /**
+   * Preview candidate presentation: folder candidates (PST), file/entry
+   * candidates (Gmail), or Sent mbox file candidates in the folders array
+   * (Thunderbird).
+   */
+  previewKind?: "folders" | "files" | "mbox";
 }

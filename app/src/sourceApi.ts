@@ -5,6 +5,7 @@ import type {
   SourceImportOutcome,
   SourcePreviewOutcome,
   SourcesView,
+  ThunderbirdDiscovery,
 } from "./types";
 
 /**
@@ -17,6 +18,7 @@ export interface SourceOptions {
   emlPath?: string;
   gmailPaths?: string[];
   gmailPath?: string;
+  thunderbirdPath?: string;
   [key: string]: unknown;
 }
 
@@ -26,6 +28,8 @@ export interface SourceOptions {
  */
 export interface SourceApi {
   getSources(): Promise<SourcesView>;
+  /** Discover default local Thunderbird profiles; injectable/faked in UI tests. */
+  discoverThunderbirdProfiles?(): Promise<ThunderbirdDiscovery>;
   addSource(sourceType: string, label: string): Promise<AddSourceOutcome>;
   previewSource(
     sourceType: string,
@@ -51,6 +55,8 @@ export interface SourceApi {
 
 export const tauriSourceApi: SourceApi = {
   getSources: () => invoke<SourcesView>("get_sources"),
+  discoverThunderbirdProfiles: () =>
+    invoke<ThunderbirdDiscovery>("discover_thunderbird_profiles"),
   addSource: (sourceType, label) =>
     invoke<AddSourceOutcome>("add_source", { sourceType, label }),
   previewSource: (sourceType, options) =>
