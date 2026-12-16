@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import type { SourceApi } from "./sourceApi";
+import type { SourcePicker } from "./sourcePicker";
 import type {
   PstImportResult,
   PstPreview,
@@ -10,8 +11,11 @@ import type {
   SourceView,
   SourcesView,
 } from "./types";
+import SourcePathField from "./SourcePathField";
 
 type Step = "providers" | "outlook" | "folders" | "result";
+
+const PST_FILE_FILTERS = [{ name: "Outlook Data File", extensions: ["pst"] }];
 
 interface FlowError {
   code?: SourceErrorCode | "form";
@@ -46,6 +50,7 @@ function messageCount(count: number): string {
 
 export interface AddSourceProps {
   api: SourceApi;
+  picker: SourcePicker;
   providers: SourceProviderOption[];
   onViewChange: (view: SourcesView) => void;
   onClose: () => void;
@@ -53,6 +58,7 @@ export interface AddSourceProps {
 
 export default function AddSource({
   api,
+  picker,
   providers,
   onViewChange,
   onClose,
@@ -208,8 +214,8 @@ export default function AddSource({
         <header className="add-source-head">
           <h2>Add a source</h2>
           <p>
-            Choose where your sent mail comes from. Outlook classic desktop is available now;
-            other providers are coming later.
+            Choose where your sent mail comes from. Outlook (classic desktop) is available now;
+            other Source Types are coming later.
           </p>
         </header>
         <ul className="provider-list">
@@ -301,28 +307,22 @@ export default function AddSource({
               disabled={busy !== null}
             />
           </div>
-          <div className="setup-field">
-            <label htmlFor="pst-path">Exported PST file</label>
-            <input
-              id="pst-path"
-              className="text-input"
-              type="text"
-              dir="auto"
-              value={pstPath}
-              onChange={(event) => {
-                setPstPath(event.target.value);
-                setError(null);
-              }}
-              placeholder="C:\\Users\\you\\Documents\\Outlook Files\\Sent Items.pst"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy !== null}
-            />
-            <p className="setup-hint">
-              Path input is active here; no native file dialog is used yet. The original export
-              is left untouched.
-            </p>
-          </div>
+          <SourcePathField
+            id="pst-path"
+            label="Exported PST file"
+            value={pstPath}
+            onChange={(value) => {
+              setPstPath(value);
+              setError(null);
+            }}
+            picker={picker}
+            placeholder="C:\\Users\\you\\Documents\\Outlook Files\\Sent Items.pst"
+            pickerTitle="Choose exported PST file"
+            filters={PST_FILE_FILTERS}
+            disabled={busy !== null}
+            onPickError={(message) => setError({ code: "form", message })}
+            hint="Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched."
+          />
 
           {renderError()}
 

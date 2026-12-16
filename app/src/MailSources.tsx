@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import AddSource from "./AddSource";
 import { tauriSourceApi } from "./sourceApi";
 import type { SourceApi } from "./sourceApi";
+import { tauriSourcePicker } from "./sourcePicker";
+import type { SourcePicker } from "./sourcePicker";
 import type { SourcesView } from "./types";
 import "./sources.css";
 
@@ -18,9 +20,13 @@ function errorMessage(error: unknown): string {
 
 export interface MailSourcesProps {
   api?: SourceApi;
+  picker?: SourcePicker;
 }
 
-export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) {
+export default function MailSources({
+  api = tauriSourceApi,
+  picker = tauriSourcePicker,
+}: MailSourcesProps) {
   const [view, setView] = useState<SourcesView | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -73,6 +79,7 @@ export default function MailSources({ api = tauriSourceApi }: MailSourcesProps) 
       {adding ? (
         <AddSource
           api={api}
+          picker={picker}
           providers={view?.providers ?? []}
           onViewChange={(next) => setView(next)}
           onClose={() => setAdding(false)}

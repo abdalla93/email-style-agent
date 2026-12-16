@@ -230,6 +230,22 @@
   gap: 16px;
 }
 
+.path-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.path-input-row .text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.path-input-row .secondary-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .source-error {
   padding: 16px 18px;
   border: 1px solid var(--line-strong);
