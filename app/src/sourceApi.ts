@@ -2,10 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type {
   AddSourceOutcome,
-  PstImportOutcome,
-  PstPreviewOutcome,
+  SourceImportOutcome,
+  SourcePreviewOutcome,
   SourcesView,
 } from "./types";
+
+/**
+ * Adapter-specific Source options sent over the Tauri boundary. Later Source
+ * Types extend this object (for example archive paths, folder lists, or
+ * connection settings) without changing the shared workflow methods.
+ */
+export interface SourceOptions {
+  pstPath?: string;
+  [key: string]: unknown;
+}
 
 /**
  * Small adapter around the Rust Source Adapter workflow. Components take a
@@ -14,20 +24,23 @@ import type {
 export interface SourceApi {
   getSources(): Promise<SourcesView>;
   addSource(sourceType: string, label: string): Promise<AddSourceOutcome>;
-  previewPst(pstPath: string): Promise<PstPreviewOutcome>;
-  importPst(
+  previewSource(
+    sourceType: string,
+    options: SourceOptions,
+  ): Promise<SourcePreviewOutcome>;
+  importSource(
     sourceId: string,
-    pstPath: string,
-    folders: string[],
-  ): Promise<PstImportOutcome>;
+    options: SourceOptions,
+    selection: string[],
+  ): Promise<SourceImportOutcome>;
 }
 
 export const tauriSourceApi: SourceApi = {
   getSources: () => invoke<SourcesView>("get_sources"),
   addSource: (sourceType, label) =>
     invoke<AddSourceOutcome>("add_source", { sourceType, label }),
-  previewPst: (pstPath) =>
-    invoke<PstPreviewOutcome>("preview_pst_source", { pstPath }),
-  importPst: (sourceId, pstPath, folders) =>
-    invoke<PstImportOutcome>("import_pst_source", { sourceId, pstPath, folders }),
+  previewSource: (sourceType, options) =>
+    invoke<SourcePreviewOutcome>("preview_source", { sourceType, options }),
+  importSource: (sourceId, options, selection) =>
+    invoke<SourceImportOutcome>("import_source", { sourceId, options, selection }),
 };

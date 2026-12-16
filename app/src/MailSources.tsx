@@ -70,9 +70,10 @@ export default function MailSources({
         <p className="eyebrow">Mail sources</p>
         <h1 id="sources-title">Mail sources</h1>
         <p className="sources-lede">
-          One source is one mail account or export. Outlook (classic desktop) converts Sent
-          mail into plain <code>.eml</code> files in your Private Zone. Every email records
-          which source it came from, and the original export is never modified.
+          One source is one mail account or export. Outlook (classic desktop) and Outlook (new
+          for Windows) convert Sent mail into plain <code>.eml</code> files in your Private
+          Zone. Every email records which source it came from, and the original export is never
+          modified.
         </p>
       </header>
 

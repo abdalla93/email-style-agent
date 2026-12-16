@@ -1,17 +1,21 @@
-//! Source Adapter workflow seam (ADR 0004, ticket 06).
+//! Source Adapter workflow seam (ADR 0004, ticket 02).
 //!
 //! A Source is one mail account or export added to a Workspace. Source
 //! metadata lives in the Workspace's Safe Zone at `data/safe/sources.json`
-//! (ids, provider type, user label, timestamps, and import counts only — never
+//! (ids, source type, user label, timestamps, and import counts only — never
 //! mail content). Every Source gets a stable `source_id`; converted messages
 //! and import-manifest rows live in the Private Zone under
 //! `data/private/eml/<source_id>/` and every manifest row carries `source_id`.
 //!
-//! The Outlook classic PST Adapter is isolated behind the [`SourceAdapter`]
-//! trait: the production [`PstSourceAdapter`] runs the bundled Python script
-//! `scripts/pst_adapter.py` (libpff-python) through the embedded interpreter.
-//! Adding a future Adapter only needs to implement the trait and produce
-//! `.eml` files; downstream stages stay provider-agnostic.
+//! The workflow is Source-Type-driven: [`SOURCE_TYPE_CATALOG`] describes every
+//! Source Type (label, description, availability, id prefix), catalog options
+//! and add-source validation are derived from it, and [`SourceAdapterRegistry`]
+//! dispatches preview/import to the Adapter that handles the Source Type. The
+//! Outlook classic and Outlook (new for Windows) Source Types share the
+//! [`PstSourceAdapter`], which runs `scripts/pst_adapter.py` (libpff-python)
+//! through the embedded interpreter. Adding a future Adapter only needs to
+//! implement [`SourceAdapter`], register it, and produce the same `.eml` +
+//! manifest layout; downstream stages stay provider-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -27,14 +31,113 @@ use crate::pipeline::{self, PipelinePaths, RunError};
 /// Relative path of the Workspace Source registry (Safe Zone metadata only).
 pub const SOURCES_REL_PATH: &str = "data/safe/sources.json";
 pub const PROVIDER_OUTLOOK_PST: &str = "outlook_pst";
+pub const PROVIDER_OUTLOOK_NEW_PST: &str = "outlook_new_pst";
 pub const PROVIDER_GMAIL_TAKEOUT: &str = "gmail_takeout";
-pub const PROVIDER_IMAP: &str = "imap";
+pub const PROVIDER_MBOX_FILE: &str = "mbox_file";
+pub const PROVIDER_EML_FILES: &str = "eml_files";
 pub const PROVIDER_THUNDERBIRD: &str = "thunderbird";
+pub const PROVIDER_IMAP: &str = "imap";
+pub const PROVIDER_MICROSOFT_GRAPH: &str = "microsoft_graph";
 pub const PREVIEW_TIMEOUT: Duration = Duration::from_secs(120);
 pub const IMPORT_TIMEOUT: Duration = Duration::from_secs(300);
 pub const MAX_LABEL_CHARS: usize = 80;
 
 const SOURCES_SCHEMA: u32 = 1;
+const COMING_LATER_NOTE: &str = "Coming later";
+const PST_PATH_OPTION: &str = "pstPath";
+
+/// Static descriptor for one Source Type in the Add source catalog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceTypeDescriptor {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub prefix: &'static str,
+    pub description: &'static str,
+    pub available: bool,
+    pub availability_note: Option<&'static str>,
+}
+
+/// The eight Source Types in the agreed display order. Classic and new
+/// Outlook are available; the remaining six stay listed as coming later until
+/// their Adapter tickets land.
+pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
+    SourceTypeDescriptor {
+        id: PROVIDER_OUTLOOK_PST,
+        label: "Outlook (classic desktop)",
+        prefix: "outlook",
+        description: "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
+        available: true,
+        availability_note: None,
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_OUTLOOK_NEW_PST,
+        label: "Outlook (new for Windows)",
+        prefix: "outlook_new",
+        description: "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
+        available: true,
+        availability_note: None,
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_GMAIL_TAKEOUT,
+        label: "Gmail / Google Workspace",
+        prefix: "gmail",
+        description: "Google Takeout Sent mail (.mbox).",
+        available: false,
+        availability_note: Some(COMING_LATER_NOTE),
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_MBOX_FILE,
+        label: "MBOX file",
+        prefix: "mbox",
+        description: "Generic .mbox export from Apple Mail, Thunderbird, or another mail tool.",
+        available: false,
+        availability_note: Some(COMING_LATER_NOTE),
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_EML_FILES,
+        label: "EML files",
+        prefix: "eml",
+        description: "Folder or .zip of .eml files.",
+        available: false,
+        availability_note: Some(COMING_LATER_NOTE),
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_THUNDERBIRD,
+        label: "Thunderbird",
+        prefix: "thunderbird",
+        description: "Local Thunderbird Sent mbox file.",
+        available: false,
+        availability_note: Some(COMING_LATER_NOTE),
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_IMAP,
+        label: "IMAP (read-only)",
+        prefix: "imap",
+        description: "Read-only IMAP Sent folder with an app password.",
+        available: false,
+        availability_note: Some(COMING_LATER_NOTE),
+    },
+    SourceTypeDescriptor {
+        id: PROVIDER_MICROSOFT_GRAPH,
+        label: "Microsoft 365 / Outlook.com (read-only)",
+        prefix: "graph",
+        description: "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
+        available: false,
+        availability_note: Some(COMING_LATER_NOTE),
+    },
+];
+
+/// Source Type catalog descriptors in catalog order.
+pub fn source_type_catalog() -> &'static [SourceTypeDescriptor] {
+    &SOURCE_TYPE_CATALOG
+}
+
+/// Look up one Source Type descriptor by its stable id.
+pub fn source_type_descriptor(source_type: &str) -> Option<&'static SourceTypeDescriptor> {
+    SOURCE_TYPE_CATALOG
+        .iter()
+        .find(|descriptor| descriptor.id == source_type)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,47 +149,41 @@ pub struct SourceProviderOption {
     pub availability_note: Option<String>,
 }
 
-/// "Add source" provider list: Outlook enabled, the rest listed as coming later.
+/// "Add source" options derived from the Source Type catalog.
 pub fn provider_catalog() -> Vec<SourceProviderOption> {
-    let coming = Some("Coming later".to_string());
-    vec![
-        SourceProviderOption {
-            id: PROVIDER_OUTLOOK_PST.to_string(),
-            label: "Outlook (classic desktop)".to_string(),
-            description: "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.".to_string(),
-            available: true,
-            availability_note: None,
-        },
-        SourceProviderOption {
-            id: PROVIDER_GMAIL_TAKEOUT.to_string(),
-            label: "Gmail / Google Workspace".to_string(),
-            description: "Google Takeout Sent mail (.mbox).".to_string(),
-            available: false,
-            availability_note: coming.clone(),
-        },
-        SourceProviderOption {
-            id: PROVIDER_IMAP.to_string(),
-            label: "IMAP (read-only)".to_string(),
-            description: "Read-only IMAP Sent folder with an app password.".to_string(),
-            available: false,
-            availability_note: coming.clone(),
-        },
-        SourceProviderOption {
-            id: PROVIDER_THUNDERBIRD.to_string(),
-            label: "Thunderbird".to_string(),
-            description: "Local Thunderbird Sent mbox file.".to_string(),
-            available: false,
-            availability_note: coming,
-        },
-    ]
+    SOURCE_TYPE_CATALOG
+        .iter()
+        .map(|descriptor| SourceProviderOption {
+            id: descriptor.id.to_string(),
+            label: descriptor.label.to_string(),
+            description: descriptor.description.to_string(),
+            available: descriptor.available,
+            availability_note: descriptor.availability_note.map(str::to_string),
+        })
+        .collect()
 }
 
 fn source_type_label(source_type: &str) -> String {
-    provider_catalog()
-        .into_iter()
-        .find(|provider| provider.id == source_type)
-        .map(|provider| provider.label)
+    source_type_descriptor(source_type)
+        .map(|descriptor| descriptor.label.to_string())
         .unwrap_or_else(|| "Unknown source".to_string())
+}
+
+fn available_source_type_labels() -> String {
+    let labels: Vec<&str> = SOURCE_TYPE_CATALOG
+        .iter()
+        .filter(|descriptor| descriptor.available)
+        .map(|descriptor| descriptor.label)
+        .collect();
+    match labels.as_slice() {
+        [] => "no Source Types".to_string(),
+        [only] => only.to_string(),
+        _ => format!(
+            "{} and {}",
+            labels[..labels.len() - 1].join(", "),
+            labels[labels.len() - 1]
+        ),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,26 +296,30 @@ pub enum AddSourceOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PstFolderInfo {
+pub struct SourceFolderInfo {
     pub folder: String,
     pub total_messages: u32,
     pub from_match_messages: u32,
     pub candidate: bool,
 }
 
+pub use SourceFolderInfo as PstFolderInfo;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PstPreview {
+pub struct SourcePreview {
     pub pst_file_name: String,
     pub configured_address_count: u32,
-    pub folders: Vec<PstFolderInfo>,
+    pub folders: Vec<SourceFolderInfo>,
     pub candidate_folder_count: u32,
     pub candidate_message_count: u32,
 }
 
+pub use SourcePreview as PstPreview;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PstImportResult {
+pub struct SourceImportResult {
     pub source_id: String,
     pub imported: u32,
     pub skipped: u32,
@@ -229,6 +330,8 @@ pub struct PstImportResult {
     pub eml_directory: String,
     pub manifest_path: String,
 }
+
+pub use SourceImportResult as PstImportResult;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -378,9 +481,9 @@ impl SourceErrorCode {
     rename_all = "snake_case",
     rename_all_fields = "camelCase"
 )]
-pub enum PstPreviewOutcome {
+pub enum SourcePreviewOutcome {
     Ready {
-        preview: PstPreview,
+        preview: SourcePreview,
     },
     Error {
         code: SourceErrorCode,
@@ -390,15 +493,17 @@ pub enum PstPreviewOutcome {
     },
 }
 
+pub use SourcePreviewOutcome as PstPreviewOutcome;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "snake_case",
     rename_all_fields = "camelCase"
 )]
-pub enum PstImportOutcome {
+pub enum SourceImportOutcome {
     Imported {
-        result: PstImportResult,
+        result: SourceImportResult,
         view: SourcesView,
     },
     Error {
@@ -409,10 +514,40 @@ pub enum PstImportOutcome {
     },
 }
 
+pub use SourceImportOutcome as PstImportOutcome;
+
+/// Adapter-specific input options serialized over the Tauri boundary as a
+/// JSON object (for example `{ "pstPath": "..." }`). Keeping options opaque
+/// lets later Adapter tickets add their own fields without changing the shared
+/// workflow signatures.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SourceOptions(pub serde_json::Map<String, serde_json::Value>);
+
+impl SourceOptions {
+    pub fn new() -> Self {
+        Self(serde_json::Map::new())
+    }
+
+    pub fn with(mut self, key: &str, value: impl Into<serde_json::Value>) -> Self {
+        self.0.insert(key.to_string(), value.into());
+        self
+    }
+
+    pub fn pst_path(path: impl Into<String>) -> Self {
+        Self::new().with(PST_PATH_OPTION, path.into())
+    }
+
+    pub fn get_str(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(|value| value.as_str())
+    }
+}
+
 /// Adapter error before mapping to user-facing outcome text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdapterError {
     Domain(SourceErrorCode),
+    DomainDetail(SourceErrorCode, String),
     MissingBundle(String),
     Timeout { seconds: u64 },
     Malformed(String),
@@ -420,16 +555,59 @@ pub enum AdapterError {
 }
 
 /// Contract every mail Source Adapter implements: inspect a candidate export
-/// and convert confirmed Sent folders into `.eml` files + manifest.
-pub trait SourceAdapter {
-    fn inspect(&self, workspace: &Path, pst_path: &Path) -> Result<PstPreview, AdapterError>;
+/// and convert confirmed Sent candidates into `.eml` files + manifest.
+pub trait SourceAdapter: Send + Sync {
+    /// Source Type ids this Adapter serves (usually one, or a family such as
+    /// the PST Adapter serving both Outlook Source Types).
+    fn source_types(&self) -> &'static [&'static str];
+
+    fn supports(&self, source_type: &str) -> bool {
+        self.source_types().contains(&source_type)
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError>;
+
     fn import(
         &self,
         workspace: &Path,
-        pst_path: &Path,
+        source_type: &str,
         source_id: &str,
-        folders: &[String],
-    ) -> Result<PstImportResult, AdapterError>;
+        options: &SourceOptions,
+        selection: &[String],
+    ) -> Result<SourceImportResult, AdapterError>;
+}
+
+/// Dispatches Source Types to the registered Adapter that handles them.
+#[derive(Default)]
+pub struct SourceAdapterRegistry {
+    adapters: Vec<Box<dyn SourceAdapter>>,
+}
+
+impl SourceAdapterRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register(mut self, adapter: Box<dyn SourceAdapter>) -> Self {
+        self.adapters.push(adapter);
+        self
+    }
+
+    pub fn with_pst(paths: PipelinePaths) -> Self {
+        Self::new().register(Box::new(PstSourceAdapter::new(paths)))
+    }
+
+    pub fn adapter_for(&self, source_type: &str) -> Option<&dyn SourceAdapter> {
+        self.adapters
+            .iter()
+            .find(|adapter| adapter.supports(source_type))
+            .map(|adapter| adapter.as_ref())
+    }
 }
 
 fn sources_path(workspace: &Path) -> PathBuf {
@@ -513,13 +691,9 @@ pub fn sources_view(workspace: &Path) -> SourcesView {
 }
 
 fn provider_prefix(source_type: &str) -> &'static str {
-    match source_type {
-        PROVIDER_OUTLOOK_PST => "outlook",
-        PROVIDER_GMAIL_TAKEOUT => "gmail",
-        PROVIDER_IMAP => "imap",
-        PROVIDER_THUNDERBIRD => "thunderbird",
-        _ => "source",
-    }
+    source_type_descriptor(source_type)
+        .map(|descriptor| descriptor.prefix)
+        .unwrap_or("source")
 }
 
 fn next_source_id(store: &SourcesFile, prefix: &str) -> String {
@@ -547,10 +721,10 @@ fn next_source_id(store: &SourcesFile, prefix: &str) -> String {
     }
 }
 
-/// Add a Source: validates the provider and label and persists a stable
-/// `source_id` in `data/safe/sources.json`. Coming-later providers are
-/// rejected with a clear message; no schema change is needed for another
-/// Source of the same type (ids increment per provider prefix).
+/// Add a Source: validates the Source Type and label and persists a stable
+/// `source_id` in `data/safe/sources.json`. Coming-later Source Types are
+/// rejected with a clear message; ids increment per Source Type prefix and the
+/// registry schema stays version 1.
 pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -> AddSourceOutcome {
     if !workspace.is_dir() {
         return AddSourceOutcome::Failed {
@@ -558,19 +732,19 @@ pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -
                 .to_string(),
         };
     }
-    let providers = provider_catalog();
-    let Some(provider) = providers.iter().find(|item| item.id == source_type) else {
+    let Some(descriptor) = source_type_descriptor(source_type) else {
         return AddSourceOutcome::Invalid {
             field: "type".to_string(),
             message: "Unknown source type.".to_string(),
         };
     };
-    if !provider.available {
+    if !descriptor.available {
         return AddSourceOutcome::UnsupportedProvider {
-            provider: provider.id.clone(),
+            provider: descriptor.id.to_string(),
             message: format!(
-                "{} is coming later. Only Outlook (classic desktop) can be added in this version.",
-                provider.label
+                "{} is coming later. Only {} can be added in this version.",
+                descriptor.label,
+                available_source_type_labels()
             ),
         };
     }
@@ -607,10 +781,10 @@ pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -
             return AddSourceOutcome::Failed { message: problem };
         }
     };
-    let source_id = next_source_id(&store, provider_prefix(&provider.id));
+    let source_id = next_source_id(&store, provider_prefix(descriptor.id));
     let record = SourceRecord {
         source_id,
-        source_type: provider.id.clone(),
+        source_type: descriptor.id.to_string(),
         label: trimmed.to_string(),
         created_at: now.to_string(),
         status: SourceStatus::Registered,
@@ -643,6 +817,7 @@ fn outcome_error(
 fn adapter_error_parts(error: AdapterError) -> (SourceErrorCode, String, String, String) {
     match error {
         AdapterError::Domain(code) => outcome_error(code, None),
+        AdapterError::DomainDetail(code, detail) => outcome_error(code, Some(detail)),
         AdapterError::MissingBundle(_) => outcome_error(SourceErrorCode::AdapterMissing, None),
         AdapterError::Timeout { seconds } => outcome_error(
             SourceErrorCode::Timeout,
@@ -657,41 +832,42 @@ fn adapter_error_parts(error: AdapterError) -> (SourceErrorCode, String, String,
     }
 }
 
-/// Inspect a user-selected `.pst` and return folder candidates + counts.
-/// Does not create a Source or write any files.
-pub fn preview_pst(
+fn preview_error(code: SourceErrorCode, detail: Option<String>) -> SourcePreviewOutcome {
+    let (code, title, message, hint) = outcome_error(code, detail);
+    SourcePreviewOutcome::Error {
+        code,
+        title,
+        message,
+        hint,
+    }
+}
+
+fn import_error(code: SourceErrorCode, detail: Option<String>) -> SourceImportOutcome {
+    let (code, title, message, hint) = outcome_error(code, detail);
+    SourceImportOutcome::Error {
+        code,
+        title,
+        message,
+        hint,
+    }
+}
+
+fn preview_with_adapter(
     workspace: &Path,
     adapter: &dyn SourceAdapter,
-    pst_path: &str,
-) -> PstPreviewOutcome {
-    let trimmed = pst_path.trim();
-    if trimmed.is_empty() {
-        let (code, title, message, hint) = outcome_error(
-            SourceErrorCode::PstNotFound,
-            Some("Choose a .pst file to inspect.".to_string()),
-        );
-        return PstPreviewOutcome::Error {
-            code,
-            title,
-            message,
-            hint,
-        };
+    source_type: &str,
+    options: &SourceOptions,
+) -> SourcePreviewOutcome {
+    let available =
+        source_type_descriptor(source_type).is_some_and(|descriptor| descriptor.available);
+    if !available || !adapter.supports(source_type) {
+        return preview_error(SourceErrorCode::UnsupportedSourceType, None);
     }
-    let path = PathBuf::from(trimmed);
-    if !path.is_file() {
-        let (code, title, message, hint) = outcome_error(SourceErrorCode::PstNotFound, None);
-        return PstPreviewOutcome::Error {
-            code,
-            title,
-            message,
-            hint,
-        };
-    }
-    match adapter.inspect(workspace, &path) {
-        Ok(preview) => PstPreviewOutcome::Ready { preview },
+    match adapter.preview(workspace, source_type, options) {
+        Ok(preview) => SourcePreviewOutcome::Ready { preview },
         Err(error) => {
             let (code, title, message, hint) = adapter_error_parts(error);
-            PstPreviewOutcome::Error {
+            SourcePreviewOutcome::Error {
                 code,
                 title,
                 message,
@@ -701,59 +877,67 @@ pub fn preview_pst(
     }
 }
 
-/// Import confirmed Sent folders for a registered Outlook Source.
-pub fn import_pst(
+/// Inspect a Source Type input and return candidate counts without creating a
+/// Source or writing any files. Dispatches through the Adapter registered for
+/// the Source Type.
+pub fn preview_source(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    source_type: &str,
+    options: &SourceOptions,
+) -> SourcePreviewOutcome {
+    let Some(descriptor) = source_type_descriptor(source_type) else {
+        return preview_error(SourceErrorCode::UnsupportedSourceType, None);
+    };
+    if !descriptor.available {
+        return preview_error(SourceErrorCode::UnsupportedSourceType, None);
+    }
+    let Some(adapter) = adapters.adapter_for(source_type) else {
+        return preview_error(SourceErrorCode::UnsupportedSourceType, None);
+    };
+    preview_with_adapter(workspace, adapter, source_type, options)
+}
+
+/// Inspect a user-selected `.pst` and return folder candidates + counts.
+/// Classic Outlook compatibility wrapper over the generalized workflow.
+pub fn preview_pst(
     workspace: &Path,
     adapter: &dyn SourceAdapter,
+    pst_path: &str,
+) -> PstPreviewOutcome {
+    preview_with_adapter(
+        workspace,
+        adapter,
+        PROVIDER_OUTLOOK_PST,
+        &SourceOptions::pst_path(pst_path),
+    )
+}
+
+fn import_into_store(
+    workspace: &Path,
+    mut store: SourcesFile,
+    index: usize,
+    adapter: &dyn SourceAdapter,
+    source_type: &str,
     now: &str,
     source_id: &str,
-    pst_path: &str,
-    folders: &[String],
-) -> PstImportOutcome {
-    let fail = |code: SourceErrorCode, detail: Option<String>| -> PstImportOutcome {
-        let (code, title, message, hint) = outcome_error(code, detail);
-        PstImportOutcome::Error {
-            code,
-            title,
-            message,
-            hint,
-        }
-    };
-
-    let mut store = match load_store(workspace) {
-        Ok(store) => store,
-        Err(_) => return fail(SourceErrorCode::SourcesStoreCorrupt, None),
-    };
-    let Some(index) = store
-        .sources
-        .iter()
-        .position(|record| record.source_id == source_id)
-    else {
-        return fail(SourceErrorCode::UnknownSource, None);
-    };
-    if store.sources[index].source_type != PROVIDER_OUTLOOK_PST {
-        return fail(SourceErrorCode::UnsupportedSourceType, None);
+    options: &SourceOptions,
+    selection: &[String],
+) -> SourceImportOutcome {
+    let available =
+        source_type_descriptor(source_type).is_some_and(|descriptor| descriptor.available);
+    if !available || !adapter.supports(source_type) {
+        return import_error(SourceErrorCode::UnsupportedSourceType, None);
     }
-    if folders.iter().all(|folder| folder.trim().is_empty()) {
-        return fail(SourceErrorCode::NoFoldersSelected, None);
-    }
-    let trimmed = pst_path.trim();
-    if trimmed.is_empty() {
-        return fail(
-            SourceErrorCode::PstNotFound,
-            Some("Choose a .pst file to import.".to_string()),
-        );
-    }
-    let path = PathBuf::from(trimmed);
-    if !path.is_file() {
-        return fail(SourceErrorCode::PstNotFound, None);
+    if selection.iter().all(|item| item.trim().is_empty()) {
+        return import_error(SourceErrorCode::NoFoldersSelected, None);
     }
 
-    let result = match adapter.import(workspace, &path, source_id, folders) {
+    let result = match adapter.import(workspace, source_type, source_id, options, selection) {
         Ok(result) => result,
         Err(error) => {
             let (code, title, message, hint) = adapter_error_parts(error);
-            return PstImportOutcome::Error {
+            return SourceImportOutcome::Error {
                 code,
                 title,
                 message,
@@ -762,7 +946,7 @@ pub fn import_pst(
         }
     };
     if result.source_id != source_id {
-        return fail(SourceErrorCode::MalformedOutput, None);
+        return import_error(SourceErrorCode::MalformedOutput, None);
     }
 
     let record = &mut store.sources[index];
@@ -777,12 +961,85 @@ pub fn import_pst(
         imported_at: now.to_string(),
     });
     if write_store(workspace, &store).is_err() {
-        return fail(SourceErrorCode::StoreFailed, None);
+        return import_error(SourceErrorCode::StoreFailed, None);
     }
-    PstImportOutcome::Imported {
+    SourceImportOutcome::Imported {
         result,
         view: sources_view(workspace),
     }
+}
+
+/// Import confirmed Sent candidates for a registered Source, dispatching by
+/// the Source Type stored in the Source registry.
+pub fn import_source(
+    workspace: &Path,
+    adapters: &SourceAdapterRegistry,
+    now: &str,
+    source_id: &str,
+    options: &SourceOptions,
+    selection: &[String],
+) -> SourceImportOutcome {
+    let store = match load_store(workspace) {
+        Ok(store) => store,
+        Err(_) => return import_error(SourceErrorCode::SourcesStoreCorrupt, None),
+    };
+    let Some(index) = store
+        .sources
+        .iter()
+        .position(|record| record.source_id == source_id)
+    else {
+        return import_error(SourceErrorCode::UnknownSource, None);
+    };
+    let source_type = store.sources[index].source_type.clone();
+    let Some(adapter) = adapters.adapter_for(&source_type) else {
+        return import_error(SourceErrorCode::UnsupportedSourceType, None);
+    };
+    import_into_store(
+        workspace,
+        store,
+        index,
+        adapter,
+        &source_type,
+        now,
+        source_id,
+        options,
+        selection,
+    )
+}
+
+/// Import confirmed Sent folders for a registered Outlook Source.
+/// Compatibility wrapper over the generalized workflow.
+pub fn import_pst(
+    workspace: &Path,
+    adapter: &dyn SourceAdapter,
+    now: &str,
+    source_id: &str,
+    pst_path: &str,
+    folders: &[String],
+) -> PstImportOutcome {
+    let store = match load_store(workspace) {
+        Ok(store) => store,
+        Err(_) => return import_error(SourceErrorCode::SourcesStoreCorrupt, None),
+    };
+    let Some(index) = store
+        .sources
+        .iter()
+        .position(|record| record.source_id == source_id)
+    else {
+        return import_error(SourceErrorCode::UnknownSource, None);
+    };
+    let source_type = store.sources[index].source_type.clone();
+    import_into_store(
+        workspace,
+        store,
+        index,
+        adapter,
+        &source_type,
+        now,
+        source_id,
+        &SourceOptions::pst_path(pst_path),
+        folders,
+    )
 }
 
 #[derive(Deserialize)]
@@ -890,7 +1147,29 @@ fn run_adapter_script(
     }
 }
 
-/// Production Outlook PST Adapter backed by the bundled Python pipeline.
+fn pst_path_from_options(
+    options: &SourceOptions,
+    missing_detail: &str,
+) -> Result<PathBuf, AdapterError> {
+    let trimmed = options
+        .get_str(PST_PATH_OPTION)
+        .map(str::trim)
+        .unwrap_or("");
+    if trimmed.is_empty() {
+        return Err(AdapterError::DomainDetail(
+            SourceErrorCode::PstNotFound,
+            missing_detail.to_string(),
+        ));
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.is_file() {
+        return Err(AdapterError::Domain(SourceErrorCode::PstNotFound));
+    }
+    Ok(path)
+}
+
+/// Production PST Adapter backed by the bundled Python pipeline. Serves both
+/// Outlook classic desktop and Outlook (new for Windows) Source Types.
 pub struct PstSourceAdapter {
     paths: PipelinePaths,
     preview_timeout: Duration,
@@ -920,7 +1199,17 @@ impl PstSourceAdapter {
 }
 
 impl SourceAdapter for PstSourceAdapter {
-    fn inspect(&self, workspace: &Path, pst_path: &Path) -> Result<PstPreview, AdapterError> {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_OUTLOOK_PST, PROVIDER_OUTLOOK_NEW_PST]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let pst_path = pst_path_from_options(options, "Choose a .pst file to inspect.")?;
         let args = vec![
             OsString::from("preview"),
             OsString::from("--workspace"),
@@ -935,7 +1224,7 @@ impl SourceAdapter for PstSourceAdapter {
         if raw.status != "ok" {
             return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
         }
-        Ok(PstPreview {
+        Ok(SourcePreview {
             pst_file_name: raw.pst_file_name,
             configured_address_count: raw.configured_address_count,
             folders: raw.folders,
@@ -947,10 +1236,12 @@ impl SourceAdapter for PstSourceAdapter {
     fn import(
         &self,
         workspace: &Path,
-        pst_path: &Path,
+        _source_type: &str,
         source_id: &str,
+        options: &SourceOptions,
         folders: &[String],
-    ) -> Result<PstImportResult, AdapterError> {
+    ) -> Result<SourceImportResult, AdapterError> {
+        let pst_path = pst_path_from_options(options, "Choose a .pst file to import.")?;
         let mut args = vec![
             OsString::from("import"),
             OsString::from("--workspace"),
@@ -973,7 +1264,7 @@ impl SourceAdapter for PstSourceAdapter {
         if raw.status != "ok" {
             return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
         }
-        Ok(PstImportResult {
+        Ok(SourceImportResult {
             source_id: raw.source_id,
             imported: raw.imported,
             skipped: raw.skipped,

@@ -1,28 +1,20 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
 
+import { sourceTypeFlow } from "./sourceTypeFlows";
+import type { SourceFormValues } from "./sourceTypeFlowTypes";
+import SourceErrorAlert, { errorMessage } from "./SourceErrorAlert";
+import type { SourceFlowError } from "./SourceErrorAlert";
 import type { SourceApi } from "./sourceApi";
 import type { SourcePicker } from "./sourcePicker";
 import type {
-  PstImportResult,
-  PstPreview,
-  SourceErrorCode,
+  SourceImportResult,
+  SourcePreview,
   SourceProviderOption,
   SourceView,
   SourcesView,
 } from "./types";
-import SourcePathField from "./SourcePathField";
 
-type Step = "providers" | "outlook" | "folders" | "result";
-
-const PST_FILE_FILTERS = [{ name: "Outlook Data File", extensions: ["pst"] }];
-
-interface FlowError {
-  code?: SourceErrorCode | "form";
-  title?: string;
-  message: string;
-  hint?: string;
-}
+type Step = "catalog" | "form" | "folders" | "result";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   from_mismatch: "From address did not match your configured addresses",
@@ -33,16 +25,6 @@ const DROP_REASON_LABELS: Record<string, string> = {
   conversion_failed: "Conversion failed",
   message_unreadable: "Message could not be read",
 };
-
-function errorMessage(error: unknown): string {
-  if (typeof error === "string") {
-    return error;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
-}
 
 function messageCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "message" : "messages"}`;
@@ -63,23 +45,26 @@ export default function AddSource({
   onViewChange,
   onClose,
 }: AddSourceProps) {
-  const [step, setStep] = useState<Step>("providers");
+  const [step, setStep] = useState<Step>("catalog");
+  const [selectedType, setSelectedType] = useState<SourceProviderOption | null>(null);
   const [label, setLabel] = useState("");
-  const [pstPath, setPstPath] = useState("");
-  const [preview, setPreview] = useState<PstPreview | null>(null);
+  const [formValues, setFormValues] = useState<SourceFormValues>({});
+  const [preview, setPreview] = useState<SourcePreview | null>(null);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [confirmed, setConfirmed] = useState(false);
   const [pendingSource, setPendingSource] = useState<SourceView | null>(null);
   const [busy, setBusy] = useState<"preview" | "import" | null>(null);
-  const [error, setError] = useState<FlowError | null>(null);
-  const [result, setResult] = useState<{ result: PstImportResult; label: string } | null>(
-    null,
-  );
+  const [error, setError] = useState<SourceFlowError | null>(null);
+  const [result, setResult] = useState<{
+    result: SourceImportResult;
+    label: string;
+  } | null>(null);
 
   function resetFlow() {
-    setStep("providers");
+    setStep("catalog");
+    setSelectedType(null);
     setLabel("");
-    setPstPath("");
+    setFormValues({});
     setPreview(null);
     setSelected({});
     setConfirmed(false);
@@ -89,25 +74,29 @@ export default function AddSource({
     setResult(null);
   }
 
-  async function handlePreview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) {
+  async function handlePreview() {
+    if (busy || !selectedType) {
+      return;
+    }
+    const flow = sourceTypeFlow(selectedType.id);
+    if (!flow) {
+      setError({ code: "form", message: "This Source Type is not available yet." });
       return;
     }
     const trimmedLabel = label.trim();
-    const trimmedPath = pstPath.trim();
     if (!trimmedLabel) {
       setError({ code: "form", message: "Enter a name for this source." });
       return;
     }
-    if (!trimmedPath) {
-      setError({ code: "form", message: "Enter the path to your exported .pst file." });
+    const options = flow.buildOptions(formValues);
+    if (!options) {
+      setError({ code: "form", message: flow.missingInputMessage });
       return;
     }
     setBusy("preview");
     setError(null);
     try {
-      const outcome = await api.previewPst(trimmedPath);
+      const outcome = await api.previewSource(selectedType.id, options);
       if (outcome.kind === "ready") {
         const nextSelected: Record<string, boolean> = {};
         for (const folder of outcome.preview.folders) {
@@ -136,7 +125,17 @@ export default function AddSource({
   }
 
   async function handleImport() {
-    if (busy || !preview) {
+    if (busy || !preview || !selectedType) {
+      return;
+    }
+    const flow = sourceTypeFlow(selectedType.id);
+    if (!flow) {
+      setError({ code: "form", message: "This Source Type is not available yet." });
+      return;
+    }
+    const options = flow.buildOptions(formValues);
+    if (!options) {
+      setError({ code: "form", message: flow.missingInputMessage });
       return;
     }
     const selectedFolders = preview.folders
@@ -153,7 +152,7 @@ export default function AddSource({
     try {
       let source = pendingSource;
       if (!source) {
-        const addOutcome = await api.addSource("outlook_pst", label.trim());
+        const addOutcome = await api.addSource(selectedType.id, label.trim());
         if (addOutcome.kind === "invalid") {
           setError({ code: "form", message: addOutcome.message });
           return;
@@ -170,7 +169,7 @@ export default function AddSource({
         setPendingSource(source);
         onViewChange(addOutcome.view);
       }
-      const outcome = await api.importPst(source.sourceId, pstPath.trim(), selectedFolders);
+      const outcome = await api.importSource(source.sourceId, options, selectedFolders);
       if (outcome.kind === "error") {
         setError({
           code: outcome.code,
@@ -190,73 +189,60 @@ export default function AddSource({
     }
   }
 
-  function renderError() {
-    if (!error) {
-      return null;
-    }
-    return (
-      <div
-        className="card source-error"
-        role="alert"
-        data-testid="source-error"
-        data-error-code={error.code ?? "form"}
-      >
-        {error.title ? <h3>{error.title}</h3> : null}
-        <p>{error.message}</p>
-        {error.hint ? <p className="source-error-hint">{error.hint}</p> : null}
-      </div>
-    );
-  }
-
-  if (step === "providers") {
+  if (step === "catalog") {
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
           <h2>Add a source</h2>
           <p>
-            Choose where your sent mail comes from. Outlook (classic desktop) is available now;
-            other Source Types are coming later.
+            Choose where your sent mail comes from. Outlook (classic desktop) and Outlook (new
+            for Windows) are available now; other Source Types are coming later.
           </p>
         </header>
         <ul className="provider-list">
-          {providers.map((provider) => (
-            <li
-              key={provider.id}
-              className={`card provider-card${provider.available ? "" : " provider-card-soon"}`}
-              data-testid={`provider-${provider.id}`}
-            >
-              <div className="provider-copy">
-                <h3>{provider.label}</h3>
-                <p>{provider.description}</p>
-              </div>
-              {provider.available ? (
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => {
-                    setError(null);
-                    setStep("outlook");
-                  }}
-                >
-                  Add Outlook source
-                </button>
-              ) : (
-                <div className="provider-coming">
-                  <span className="badge badge-soon">
-                    {provider.availabilityNote ?? "Coming later"}
-                  </span>
+          {providers.map((provider) => {
+            const flow = provider.available ? sourceTypeFlow(provider.id) : undefined;
+            const available = provider.available && flow !== undefined;
+            return (
+              <li
+                key={provider.id}
+                className={`card provider-card${available ? "" : " provider-card-soon"}`}
+                data-testid={`provider-${provider.id}`}
+              >
+                <div className="provider-copy">
+                  <h3>{provider.label}</h3>
+                  <p>{provider.description}</p>
+                </div>
+                {available && flow ? (
                   <button
                     type="button"
-                    className="secondary-button"
-                    data-testid={`provider-coming-${provider.id}`}
-                    disabled
+                    className="primary-button"
+                    onClick={() => {
+                      setError(null);
+                      setSelectedType(provider);
+                      setStep("form");
+                    }}
                   >
-                    Coming later
+                    {flow.addActionLabel}
                   </button>
-                </div>
-              )}
-            </li>
-          ))}
+                ) : (
+                  <div className="provider-coming">
+                    <span className="badge badge-soon">
+                      {provider.availabilityNote ?? "Coming later"}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      data-testid={`provider-coming-${provider.id}`}
+                      disabled
+                    >
+                      Coming later
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
         <div className="add-source-actions">
           <button type="button" className="secondary-button" onClick={onClose}>
@@ -267,95 +253,35 @@ export default function AddSource({
     );
   }
 
-  if (step === "outlook") {
+  if (step === "form" && selectedType) {
+    const flow = sourceTypeFlow(selectedType.id);
+    if (!flow) {
+      return null;
+    }
+    const FormStep = flow.FormStep;
     return (
-      <div className="add-source" data-testid="add-source">
-        <header className="add-source-head">
-          <p className="eyebrow">Outlook (classic desktop)</p>
-          <h2>Add Outlook source</h2>
-          <p>
-            Export Sent Items from classic Outlook first. The App reads your exported file and
-            writes <code>.eml</code> copies into the Private Zone. The original .pst file is not
-            modified.
-          </p>
-        </header>
-
-        <section className="card outlook-steps" aria-labelledby="outlook-export-steps">
-          <h3 id="outlook-export-steps">Export Sent Items to a .pst file</h3>
-          <ol>
-            <li>In Outlook classic, open File &gt; Open &amp; Export &gt; Import/Export.</li>
-            <li>Choose Export to a file, then Outlook Data File (.pst).</li>
-            <li>Select the Sent Items folder (include subfolders if you use them).</li>
-            <li>Finish the export, then enter the name and exported .pst path below.</li>
-          </ol>
-        </section>
-
-        <form className="card outlook-form" onSubmit={handlePreview} noValidate>
-          <div className="setup-field">
-            <label htmlFor="source-label">Source name</label>
-            <input
-              id="source-label"
-              className="text-input"
-              type="text"
-              value={label}
-              onChange={(event) => {
-                setLabel(event.target.value);
-                setError(null);
-              }}
-              placeholder="e.g. Work Outlook"
-              autoComplete="off"
-              disabled={busy !== null}
-            />
-          </div>
-          <SourcePathField
-            id="pst-path"
-            label="Exported PST file"
-            value={pstPath}
-            onChange={(value) => {
-              setPstPath(value);
-              setError(null);
-            }}
-            picker={picker}
-            placeholder="C:\\Users\\you\\Documents\\Outlook Files\\Sent Items.pst"
-            pickerTitle="Choose exported PST file"
-            filters={PST_FILE_FILTERS}
-            disabled={busy !== null}
-            onPickError={(message) => setError({ code: "form", message })}
-            hint="Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched."
-          />
-
-          {renderError()}
-
-          <div className="add-source-actions">
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                setError(null);
-                setStep("providers");
-              }}
-              disabled={busy !== null}
-            >
-              Back
-            </button>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={busy !== null}
-              aria-busy={busy === "preview"}
-            >
-              {busy === "preview" ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  Inspecting PST…
-                </>
-              ) : (
-                "Inspect PST"
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
+      <FormStep
+        sourceType={selectedType}
+        label={label}
+        onLabelChange={(value) => {
+          setLabel(value);
+          setError(null);
+        }}
+        values={formValues}
+        onValueChange={(field, value) => {
+          setFormValues((current) => ({ ...current, [field]: value }));
+          setError(null);
+        }}
+        picker={picker}
+        busy={busy}
+        error={error}
+        onError={(message) => setError({ code: "form", message })}
+        onBack={() => {
+          setError(null);
+          setStep("catalog");
+        }}
+        onSubmit={() => void handlePreview()}
+      />
     );
   }
 
@@ -365,8 +291,7 @@ export default function AddSource({
     const selectedFolders = candidateFolders
       .filter((folder) => selected[folder.folder] && folder.totalMessages > 0)
       .map((folder) => folder.folder);
-    const canConfirm =
-      busy === null && confirmed && selectedFolders.length > 0;
+    const canConfirm = busy === null && confirmed && selectedFolders.length > 0;
 
     return (
       <div className="add-source" data-testid="add-source">
@@ -463,7 +388,7 @@ export default function AddSource({
           </span>
         </label>
 
-        {renderError()}
+        <SourceErrorAlert error={error} />
 
         <div className="add-source-actions">
           <button
@@ -475,7 +400,7 @@ export default function AddSource({
               setSelected({});
               setConfirmed(false);
               setPendingSource(null);
-              setStep("outlook");
+              setStep("form");
             }}
             disabled={busy !== null}
           >

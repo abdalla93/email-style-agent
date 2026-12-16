@@ -14,7 +14,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::sources::{
-    AddSourceOutcome, PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP, PROVIDER_OUTLOOK_PST,
+    AddSourceOutcome, PROVIDER_EML_FILES, PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP,
+    PROVIDER_MBOX_FILE, PROVIDER_MICROSOFT_GRAPH, PROVIDER_OUTLOOK_NEW_PST, PROVIDER_OUTLOOK_PST,
     PROVIDER_THUNDERBIRD, PstImportOutcome, PstPreviewOutcome, PstSourceAdapter, SOURCES_REL_PATH,
     SourceErrorCode, SourceStatus, add_source, import_pst, preview_pst, provider_catalog,
     sources_view,
@@ -164,16 +165,113 @@ fn read_manifest(path: &Path) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn provider_catalog_offers_outlook_and_lists_other_providers_as_coming_later() {
+fn classic_outlook_error_presentations_are_preserved_exactly() {
+    let harness = Harness::new("classic-errors");
+    let workspace = create_temp_workspace(&harness.root);
+    let adapter = PstSourceAdapter::new(repo_pipeline_paths());
+
+    let (code, title, message, hint) = expect_preview_error(preview_pst(
+        &workspace,
+        &adapter,
+        &harness.root.join("missing.pst").to_string_lossy(),
+    ));
+    assert_eq!(code, SourceErrorCode::PstNotFound);
+    assert_eq!(title, "PST file not found");
+    assert_eq!(
+        message,
+        "The selected .pst file was not found. It may have been moved or renamed."
+    );
+    assert_eq!(
+        hint,
+        "Export Sent Items from Outlook classic to a .pst file, then choose that file."
+    );
+
+    let (code, title, message, hint) =
+        expect_preview_error(preview_pst(&workspace, &adapter, "   "));
+    assert_eq!(code, SourceErrorCode::PstNotFound);
+    assert_eq!(title, "PST file not found");
+    assert_eq!(
+        message,
+        "The selected .pst file was not found. It may have been moved or renamed. Choose a .pst file to inspect."
+    );
+    assert_eq!(
+        hint,
+        "Export Sent Items from Outlook classic to a .pst file, then choose that file."
+    );
+
+    let source = added_source(add_source(
+        &workspace,
+        "2026-12-15T10:00:00Z",
+        PROVIDER_OUTLOOK_PST,
+        "Work Outlook",
+    ));
+    let pst = fixture_pst();
+    let pst_text = pst.to_string_lossy().into_owned();
+    let (code, title, message, hint) = expect_import_error(import_pst(
+        &workspace,
+        &adapter,
+        "2026-12-15T10:05:00Z",
+        &source.source_id,
+        &pst_text,
+        &[],
+    ));
+    assert_eq!(code, SourceErrorCode::NoFoldersSelected);
+    assert_eq!(title, "No folders selected");
+    assert_eq!(message, "Select at least one Sent folder to import.");
+    assert_eq!(
+        hint,
+        "Go back, select the Sent Items folder, and confirm the import."
+    );
+
+    let (code, title, message, hint) = expect_import_error(import_pst(
+        &workspace,
+        &adapter,
+        "2026-12-15T10:05:00Z",
+        &source.source_id,
+        "   ",
+        &["Sent Items".to_string()],
+    ));
+    assert_eq!(code, SourceErrorCode::PstNotFound);
+    assert_eq!(title, "PST file not found");
+    assert_eq!(
+        message,
+        "The selected .pst file was not found. It may have been moved or renamed. Choose a .pst file to import."
+    );
+    assert_eq!(
+        hint,
+        "Export Sent Items from Outlook classic to a .pst file, then choose that file."
+    );
+}
+
+#[test]
+fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_coming_later() {
     let catalog = provider_catalog();
     let ids: Vec<&str> = catalog.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
         ids,
         vec![
             PROVIDER_OUTLOOK_PST,
+            PROVIDER_OUTLOOK_NEW_PST,
             PROVIDER_GMAIL_TAKEOUT,
+            PROVIDER_MBOX_FILE,
+            PROVIDER_EML_FILES,
+            PROVIDER_THUNDERBIRD,
             PROVIDER_IMAP,
-            PROVIDER_THUNDERBIRD
+            PROVIDER_MICROSOFT_GRAPH
+        ]
+    );
+    let labels: Vec<&str> = catalog.iter().map(|item| item.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        vec![
+            "Outlook (classic desktop)",
+            "Outlook (new for Windows)",
+            "Gmail / Google Workspace",
+            "MBOX file",
+            "EML files",
+            "Thunderbird",
+            "IMAP (read-only)",
+            "Microsoft 365 / Outlook.com (read-only)"
         ]
     );
     let outlook = catalog
@@ -183,9 +281,41 @@ fn provider_catalog_offers_outlook_and_lists_other_providers_as_coming_later() {
     assert!(outlook.available);
     assert!(outlook.label.to_lowercase().contains("outlook"));
     assert!(outlook.availability_note.is_none());
-    for coming in [PROVIDER_GMAIL_TAKEOUT, PROVIDER_IMAP, PROVIDER_THUNDERBIRD] {
+    let outlook_new = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_OUTLOOK_NEW_PST)
+        .unwrap();
+    assert!(outlook_new.available);
+    assert!(outlook_new.availability_note.is_none());
+    let description = outlook_new.description.to_lowercase();
+    for needle in [
+        "mail-only",
+        "settings",
+        "files",
+        "export",
+        "get started",
+        "calendar",
+        "contacts",
+    ] {
+        assert!(
+            description.contains(needle),
+            "new Outlook description should mention {needle}: {description}"
+        );
+    }
+    for coming in [
+        PROVIDER_GMAIL_TAKEOUT,
+        PROVIDER_MBOX_FILE,
+        PROVIDER_EML_FILES,
+        PROVIDER_THUNDERBIRD,
+        PROVIDER_IMAP,
+        PROVIDER_MICROSOFT_GRAPH,
+    ] {
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
         assert!(!provider.available, "{coming} must be coming later");
+        assert!(
+            !provider.description.trim().is_empty(),
+            "{coming} needs a description"
+        );
         let note = provider
             .availability_note
             .as_deref()
@@ -203,7 +333,7 @@ fn add_source_records_type_label_and_stable_source_id_and_rejects_coming_later()
     let initial = sources_view(&workspace);
     assert!(initial.problem.is_none());
     assert!(initial.sources.is_empty());
-    assert_eq!(initial.providers.len(), 4);
+    assert_eq!(initial.providers.len(), 8);
 
     let first = added_source(add_source(
         &workspace,
