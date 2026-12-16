@@ -17,6 +17,8 @@ export interface SourceOptions {
   emlPath?: string;
   gmailPaths?: string[];
   gmailPath?: string;
+  mboxPaths?: string[];
+  mboxPath?: string;
   [key: string]: unknown;
 }
 

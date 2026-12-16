@@ -23,6 +23,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
   sent_label_mismatch: "Gmail Sent label missing",
   sent_fallback_unavailable: "Labels header missing and export is not Sent-named",
   duplicate_message: "Duplicate message across export files",
+  not_sent_named: "Not a Sent-named .mbox file",
 };
 
 const DROP_REASON_LABELS: Record<string, string> = {
@@ -37,9 +38,11 @@ function messageCount(count: number): string {
 
 function folderSelectableCount(
   folder: SourceFolderInfo,
-  previewKind: "folders" | "files" | undefined,
+  previewKind: "folders" | "files" | "mbox" | undefined,
 ): number {
-  return previewKind === "files" ? (folder.candidateMessages ?? 0) : folder.totalMessages;
+  return previewKind === "files" || previewKind === "mbox"
+    ? (folder.candidateMessages ?? 0)
+    : folder.totalMessages;
 }
 
 function providerForSource(
@@ -217,7 +220,7 @@ export default function AddSource({
         code: "form",
         message: isFilePreview
           ? "Select at least one EML candidate to import."
-          : flow.previewKind === "files"
+          : flow.previewKind === "files" || flow.previewKind === "mbox"
             ? "Select at least one Sent mail file to import."
             : "Select at least one Sent folder to import.",
       });
@@ -382,6 +385,8 @@ export default function AddSource({
     const previewFiles = preview.files ?? [];
     const isFilePreview = previewFiles.length > 0;
     const filesMode = previewFlow?.previewKind === "files";
+    const mboxMode = previewFlow?.previewKind === "mbox";
+    const entriesMode = filesMode || mboxMode;
     const totalFileMessages = previewFiles.reduce(
       (sum, file) => sum + file.totalMessages,
       0,
@@ -405,7 +410,7 @@ export default function AddSource({
     const canConfirm = busy === null && confirmed && selectedCount > 0;
     const previewHeading = isFilePreview
       ? (previewFlow?.previewHeading ?? "Confirm EML files")
-      : filesMode
+      : entriesMode
         ? (previewFlow?.previewHeading ?? "Confirm Sent mail files")
         : "Confirm Sent mail folders";
 
@@ -419,13 +424,17 @@ export default function AddSource({
               ? reimporting
                 ? "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
                 : "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is imported until you confirm."
-              : filesMode
+              : mboxMode
                 ? reimporting
-                  ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                  : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
-                : reimporting
-                  ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                  : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
+                  ? "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                  : "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is imported until you confirm."
+                : filesMode
+                  ? reimporting
+                    ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                    : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
+                  : reimporting
+                    ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                    : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
           </p>
         </header>
 
@@ -444,6 +453,16 @@ export default function AddSource({
                 ? "message matches"
                 : "messages match"}{" "}
               your addresses.
+            </p>
+          ) : mboxMode ? (
+            <p>
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
+              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
+              {preview.candidateFolderCount} Sent-named{" "}
+              {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount} Sent{" "}
+              {preview.candidateMessageCount === 1 ? "candidate" : "candidates"}.
             </p>
           ) : filesMode ? (
             <p>
@@ -510,13 +529,19 @@ export default function AddSource({
         ) : (
           <section className="card preview-folders-card" aria-labelledby="sent-folders-title">
             <h3 id="sent-folders-title">
-              {filesMode ? "Sent mail file candidates" : "Sent folder candidates"}
+              {filesMode
+                ? "Sent mail file candidates"
+                : mboxMode
+                  ? "Sent-named MBOX file candidates"
+                  : "Sent folder candidates"}
             </h3>
             {candidateFolders.length === 0 ? (
               <p className="preview-empty">
                 {filesMode
                   ? "No Sent mail candidates were detected in this Takeout export. Go back and check the export, or export the Sent label or all mail again."
-                  : "No folder named like Sent Items was detected in this PST. Go back and check the export, or export Sent Items again."}
+                  : mboxMode
+                    ? "No Sent-named .mbox files with messages from your addresses were detected. Go back and check the export, or choose Sent-named .mbox files."
+                    : "No folder named like Sent Items was detected in this PST. Go back and check the export, or export Sent Items again."}
               </p>
             ) : (
               <ul className="preview-folders">
@@ -546,12 +571,23 @@ export default function AddSource({
                       <span className="folder-name">{folder.folder}</span>
                     </label>
                     <span className="badge badge-sent">
-                      {filesMode ? "Sent mail candidate" : "Sent folder candidate"}
+                      {filesMode
+                        ? "Sent mail candidate"
+                        : mboxMode
+                          ? "Sent-named .mbox candidate"
+                          : "Sent folder candidate"}
                     </span>
                     {filesMode ? (
                       <span className="folder-counts">
                         {messageCount(folder.totalMessages)} ·{" "}
                         {folder.sentLabelMessages ?? 0} Sent label ·{" "}
+                        {folder.fromMatchMessages} from your addresses ·{" "}
+                        {folder.candidateMessages ?? 0} Sent{" "}
+                        {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
+                      </span>
+                    ) : mboxMode ? (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
                         {folder.fromMatchMessages} from your addresses ·{" "}
                         {folder.candidateMessages ?? 0} Sent{" "}
                         {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
@@ -570,7 +606,11 @@ export default function AddSource({
             {otherFolders.length > 0 ? (
               <div className="preview-other" data-testid="other-folders">
                 <h4>
-                  {filesMode ? "Other mail files (not imported)" : "Other folders (not imported)"}
+                  {filesMode
+                    ? "Other mail files (not imported)"
+                    : mboxMode
+                      ? "Other .mbox files (not imported)"
+                      : "Other folders (not imported)"}
                 </h4>
                 <ul>
                   {otherFolders.map((folder) => (
@@ -586,7 +626,7 @@ export default function AddSource({
                         {folder.fromMatchMessages} from your addresses
                       </span>
                       <span className="badge badge-muted">
-                        {filesMode ? "No Sent candidates" : "Not a Sent folder"}
+                        {filesMode || mboxMode ? "No Sent candidates" : "Not a Sent folder"}
                       </span>
                     </li>
                   ))}
@@ -733,9 +773,11 @@ export default function AddSource({
           <dl className="source-facts">
             <div>
               <dt>
-                {selectedType && sourceTypeFlow(selectedType.id)?.previewKind === "files"
-                  ? "Entries"
-                  : "Folders"}
+                {selectedType && sourceTypeFlow(selectedType.id)?.previewKind === "mbox"
+                  ? "Files"
+                  : selectedType && sourceTypeFlow(selectedType.id)?.previewKind === "files"
+                    ? "Entries"
+                    : "Folders"}
               </dt>
               <dd>{result.result.folders.join(", ")}</dd>
             </div>

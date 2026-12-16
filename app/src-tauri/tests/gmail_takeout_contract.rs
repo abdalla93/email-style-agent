@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::sources::{
-    AddSourceOutcome, PROVIDER_GMAIL_TAKEOUT, PROVIDER_MBOX_FILE, SOURCES_REL_PATH,
+    AddSourceOutcome, PROVIDER_GMAIL_TAKEOUT, PROVIDER_MICROSOFT_GRAPH, SOURCES_REL_PATH,
     SourceAdapterRegistry, SourceErrorCode, SourceImportOutcome, SourceImportResult, SourceOptions,
     SourcePreview, SourcePreviewOutcome, SourceStatus, SourceView, add_source, import_source,
     preview_source, provider_catalog, reimport_source, sources_view,
@@ -411,11 +411,11 @@ fn gmail_catalog_is_enabled_and_add_source_uses_gmail_prefix_and_schema_v1() {
     match add_source(
         &workspace,
         "2026-12-16T10:02:00Z",
-        PROVIDER_MBOX_FILE,
-        "Mbox",
+        PROVIDER_MICROSOFT_GRAPH,
+        "Graph",
     ) {
         AddSourceOutcome::UnsupportedProvider { provider, message } => {
-            assert_eq!(provider, PROVIDER_MBOX_FILE);
+            assert_eq!(provider, PROVIDER_MICROSOFT_GRAPH);
             assert!(message.to_lowercase().contains("coming later"));
         }
         other => panic!("expected UnsupportedProvider, got: {other:?}"),

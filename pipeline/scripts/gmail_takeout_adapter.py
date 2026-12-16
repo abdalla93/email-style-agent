@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import sys
 import tarfile
@@ -42,7 +41,7 @@ import tempfile
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -53,15 +52,16 @@ from mbox_common import (  # noqa: E402
     NoBodyError,
     SENT_LABEL,
     build_eml,
+    collect_mbox_files,
+    display_name,
+    is_sent_export_name,
+    manifest_row,
     read_mbox_messages,
     read_setup_addresses,
+    unique_entry_id,
+    validate_source_id,
 )
 from safe_print import run_safely, safe_print  # noqa: E402
-
-SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
-SENT_NAME_TOKENS = {"sent", "sentmail", "sentitems", "sentmessages"}
-SENT_NAME_TOKENS_COMPACT = {"sentmail", "sentitems", "sentmessages"}
-ARABIC_SENT_NAMES = ("العناصر المرسلة", "المرسلة", "البريد المرسل")
 
 
 @dataclass
@@ -181,63 +181,6 @@ def _extract_tar(archive: Path, destination: Path) -> None:
         raise MboxDomainError("invalid_archive")
 
 
-def is_sent_export_name(name: str) -> bool:
-    """True when a file/path looks like a Sent-named export for fallback."""
-    if not name:
-        return False
-    for component in PurePosixPath(name.replace("\\", "/")).parts:
-        text = component
-        if text.casefold().endswith(".mbox"):
-            text = text[:-5]
-        camel_spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
-        normalized = re.sub(r"[_\-.]+", " ", camel_spaced).strip()
-        folded = normalized.casefold()
-        if not folded:
-            continue
-        if folded in SENT_NAME_TOKENS:
-            return True
-        compact = re.sub(r"\s+", "", folded)
-        if compact in SENT_NAME_TOKENS_COMPACT:
-            return True
-        if "sent" in folded.split():
-            return True
-        if any(marker in text for marker in ARABIC_SENT_NAMES):
-            return True
-    return False
-
-
-def _collect_mbox_files(directory: Path) -> list[tuple[str, Path]]:
-    found: list[tuple[str, Path]] = []
-    for root, dirs, files in os.walk(directory):
-        dirs[:] = sorted(
-            item for item in dirs if item not in ("__MACOSX",) and not item.startswith(".")
-        )
-        for filename in sorted(files):
-            if filename.startswith("._"):
-                continue
-            if not filename.casefold().endswith(".mbox"):
-                continue
-            full = Path(root) / filename
-            if not full.is_file():
-                continue
-            found.append((full.relative_to(directory).as_posix(), full))
-    found.sort(key=lambda item: item[0].casefold())
-    return found
-
-
-def _unique_entry_id(base: str, taken: set[str]) -> str:
-    normalized = base.replace("\\", "/").lstrip("/")
-    if normalized not in taken:
-        taken.add(normalized)
-        return normalized
-    counter = 2
-    while f"{normalized} ({counter})" in taken:
-        counter += 1
-    candidate = f"{normalized} ({counter})"
-    taken.add(candidate)
-    return candidate
-
-
 def collect_entries(
     workspace: Path, input_paths: list[str]
 ) -> tuple[list[ExportEntry], Path | None]:
@@ -258,9 +201,9 @@ def collect_entries(
             if not path.exists():
                 raise MboxDomainError("export_not_found")
             if path.is_dir():
-                found = _collect_mbox_files(path)
+                found = collect_mbox_files(path)
                 for relative_name, full_path in found:
-                    entry_id = _unique_entry_id(relative_name, taken)
+                    entry_id = unique_entry_id(relative_name, taken)
                     entries.append(
                         ExportEntry(
                             entry_id=entry_id,
@@ -274,7 +217,7 @@ def collect_entries(
                 raise MboxDomainError("export_not_found")
             lower = path.name.casefold()
             if lower.endswith(".mbox"):
-                entry_id = _unique_entry_id(path.name, taken)
+                entry_id = unique_entry_id(path.name, taken)
                 entries.append(
                     ExportEntry(
                         entry_id=entry_id,
@@ -294,12 +237,12 @@ def collect_entries(
                     _extract_zip(path, extraction)
                 else:
                     _extract_tar(path, extraction)
-                found = _collect_mbox_files(extraction)
+                found = collect_mbox_files(extraction)
                 if not found:
                     raise MboxDomainError("empty_export")
                 archive_label = path.name
                 for relative_name, full_path in found:
-                    entry_id = _unique_entry_id(
+                    entry_id = unique_entry_id(
                         f"{archive_label}/{relative_name}", taken
                     )
                     entries.append(
@@ -319,15 +262,6 @@ def collect_entries(
         if temp_root is not None:
             shutil.rmtree(temp_root, ignore_errors=True)
         raise
-
-
-def _display_name(input_paths: list[str]) -> str:
-    names = [Path(item).name for item in input_paths if item.strip()]
-    if not names:
-        return "Takeout export"
-    if len(names) == 1:
-        return names[0]
-    return f"{names[0]} (+{len(names) - 1})"
 
 
 def _safe_read_messages(entry: ExportEntry):
@@ -399,7 +333,7 @@ def inspect_gmail(workspace: Path, input_paths: list[str]) -> dict:
         candidate_folder_count = sum(1 for item in folders if item["candidate"])
         return {
             "status": "ok",
-            "pstFileName": _display_name(input_paths),
+            "pstFileName": display_name(input_paths, "Takeout export"),
             "configuredAddressCount": len(addresses),
             "totalMessageCount": total_messages,
             "sentLabelMessageCount": sent_label_total,
@@ -413,28 +347,6 @@ def inspect_gmail(workspace: Path, input_paths: list[str]) -> dict:
             shutil.rmtree(temp_root, ignore_errors=True)
 
 
-def _validate_source_id(source_id: str) -> str:
-    if not isinstance(source_id, str) or not SOURCE_ID_PATTERN.match(source_id):
-        raise MboxDomainError("invalid_source_id")
-    return source_id
-
-
-def _manifest_row(
-    source_id: str,
-    eml_file: str | None,
-    folder: str,
-    status: str,
-    reason: str | None,
-) -> dict:
-    return {
-        "source_id": source_id,
-        "eml_file": eml_file,
-        "folder": folder,
-        "status": status,
-        "reason": reason,
-    }
-
-
 def import_gmail(
     workspace: Path,
     input_paths: list[str],
@@ -443,7 +355,7 @@ def import_gmail(
     output_dir: Path | None,
 ) -> dict:
     """Convert confirmed Sent candidates from selected entries into .eml."""
-    source_id = _validate_source_id(source_id)
+    source_id = validate_source_id(source_id)
     if output_dir is None:
         raise MboxDomainError("adapter_failed")
     addresses = read_setup_addresses(workspace)
@@ -481,7 +393,7 @@ def import_gmail(
                     dropped += 1
                     drop_reasons[info.parse_error] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id, None, entry_name, "dropped", info.parse_error
                         )
                     )
@@ -490,7 +402,7 @@ def import_gmail(
                     skipped += 1
                     skip_reasons["from_mismatch"] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id, None, entry_name, "skipped", "from_mismatch"
                         )
                     )
@@ -500,7 +412,7 @@ def import_gmail(
                         skipped += 1
                         skip_reasons["sent_label_mismatch"] += 1
                         manifest_rows.append(
-                            _manifest_row(
+                            manifest_row(
                                 source_id,
                                 None,
                                 entry_name,
@@ -513,7 +425,7 @@ def import_gmail(
                     skipped += 1
                     skip_reasons["sent_fallback_unavailable"] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id,
                             None,
                             entry_name,
@@ -528,7 +440,7 @@ def import_gmail(
                     dropped += 1
                     drop_reasons["no_body"] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id, None, entry_name, "dropped", "no_body"
                         )
                     )
@@ -537,7 +449,7 @@ def import_gmail(
                     skipped += 1
                     skip_reasons["duplicate_message"] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id,
                             None,
                             entry_name,
@@ -553,7 +465,7 @@ def import_gmail(
                     dropped += 1
                     drop_reasons["no_body"] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id, None, entry_name, "dropped", "no_body"
                         )
                     )
@@ -562,7 +474,7 @@ def import_gmail(
                     dropped += 1
                     drop_reasons["conversion_failed"] += 1
                     manifest_rows.append(
-                        _manifest_row(
+                        manifest_row(
                             source_id,
                             None,
                             entry_name,
@@ -578,7 +490,7 @@ def import_gmail(
                 except OSError:
                     raise MboxDomainError("replace_failed")
                 manifest_rows.append(
-                    _manifest_row(
+                    manifest_row(
                         source_id, file_name, entry_name, "imported", None
                     )
                 )

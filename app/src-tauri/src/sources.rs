@@ -17,9 +17,11 @@
 //! [`EmlSourceAdapter`], which runs the stdlib-only `scripts/eml_adapter.py`.
 //! Gmail / Google Workspace runs the stdlib-only [`GmailTakeoutSourceAdapter`]
 //! (`scripts/gmail_takeout_adapter.py`) for Takeout `.mbox`/`.zip`/`.tgz`
-//! exports. Adding a future Adapter only needs to implement [`SourceAdapter`],
-//! register it, and produce the same `.eml` + manifest layout; downstream
-//! stages stay provider-agnostic.
+//! exports, and MBOX file runs the stdlib-only [`MboxFileSourceAdapter`]
+//! (`scripts/mbox_file_adapter.py`) for generic `.mbox` files/folders. Adding a
+//! future Adapter only needs to implement [`SourceAdapter`], register it, and
+//! produce the same `.eml` + manifest layout; downstream stages stay
+//! provider-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -53,6 +55,8 @@ const PST_PATH_OPTION: &str = "pstPath";
 const EML_PATH_OPTION: &str = "emlPath";
 const GMAIL_PATHS_OPTION: &str = "gmailPaths";
 const GMAIL_PATH_OPTION: &str = "gmailPath";
+const MBOX_PATHS_OPTION: &str = "mboxPaths";
+const MBOX_PATH_OPTION: &str = "mboxPath";
 const IMPORT_MANIFEST_FILE: &str = "import_manifest.jsonl";
 
 fn is_zero_u32(value: &u32) -> bool {
@@ -111,9 +115,9 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         id: PROVIDER_MBOX_FILE,
         label: "MBOX file",
         prefix: "mbox",
-        description: "Generic .mbox export from Apple Mail, Thunderbird, or another mail tool.",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        description: "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
+        available: true,
+        availability_note: None,
     },
     SourceTypeDescriptor {
         id: PROVIDER_EML_FILES,
@@ -648,6 +652,55 @@ impl SourceErrorCode {
                 ),
                 _ => self.presentation(),
             }
+        } else if source_type == PROVIDER_MBOX_FILE {
+            match self {
+                Self::ExportNotFound => (
+                    "MBOX file not found",
+                    "The selected .mbox file or folder was not found. It may have been moved or renamed.",
+                    "Choose a .mbox file or a folder of .mbox files, then try again.",
+                ),
+                Self::EmptyExport => (
+                    "MBOX export has no mail",
+                    "No messages were found in the selected .mbox file or folder.",
+                    "Choose a non-empty .mbox export or a folder that contains .mbox files, then try again.",
+                ),
+                Self::InvalidExport => (
+                    "MBOX export could not be read",
+                    "The selected file is not a valid .mbox export or it is malformed.",
+                    "Choose a standard .mbox file exported from Apple Mail, Thunderbird, or another mail tool, or a folder of .mbox files.",
+                ),
+                Self::NoSentCandidates => (
+                    "No Sent mail candidates found",
+                    "No Sent-named .mbox files contained messages from your configured sending addresses.",
+                    "Choose Sent-named .mbox files exported from your mail app, or check your configured sending addresses and try again.",
+                ),
+                Self::UnknownEntry => (
+                    "MBOX file not found in export",
+                    "One of the selected .mbox files is not present in this selection.",
+                    "Inspect the export again and choose from the listed files.",
+                ),
+                Self::AdapterUnavailable | Self::AdapterMissing => (
+                    "MBOX Adapter is missing",
+                    "The bundled Python pipeline is not available.",
+                    pipeline::VENDOR_HINT,
+                ),
+                Self::AdapterFailed => (
+                    "MBOX import failed",
+                    "The MBOX Adapter could not complete. The original export was not modified.",
+                    "Check the .mbox files or folder and try again, or run Diagnostics.",
+                ),
+                Self::Timeout => (
+                    "MBOX Adapter timed out",
+                    "The MBOX Adapter did not finish in time.",
+                    "Try again; for a very large export, choose fewer .mbox files first.",
+                ),
+                Self::MalformedOutput => (
+                    "Unexpected MBOX Adapter output",
+                    "The MBOX Adapter returned output that could not be read. No mail was modified.",
+                    "Run Diagnostics to verify the bundled pipeline, then try again.",
+                ),
+                _ => self.presentation(),
+            }
         } else {
             self.presentation()
         }
@@ -733,6 +786,22 @@ impl SourceOptions {
         Self::new().with(GMAIL_PATHS_OPTION, serde_json::Value::Array(values))
     }
 
+    pub fn mbox_paths<I, S>(paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let values = paths
+            .into_iter()
+            .map(|path| serde_json::Value::String(path.into()))
+            .collect();
+        Self::new().with(MBOX_PATHS_OPTION, serde_json::Value::Array(values))
+    }
+
+    pub fn mbox_path(path: impl Into<String>) -> Self {
+        Self::new().with(MBOX_PATH_OPTION, path.into())
+    }
+
     pub fn get_str(&self, key: &str) -> Option<&str> {
         self.0.get(key).and_then(|value| value.as_str())
     }
@@ -810,7 +879,8 @@ impl SourceAdapterRegistry {
         Self::new()
             .register(Box::new(PstSourceAdapter::new(paths.clone())))
             .register(Box::new(EmlSourceAdapter::new(paths.clone())))
-            .register(Box::new(GmailTakeoutSourceAdapter::new(paths)))
+            .register(Box::new(GmailTakeoutSourceAdapter::new(paths.clone())))
+            .register(Box::new(MboxFileSourceAdapter::new(paths)))
     }
 
     pub fn adapter_for(&self, source_type: &str) -> Option<&dyn SourceAdapter> {
@@ -2002,6 +2072,201 @@ impl SourceAdapter for GmailTakeoutSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The Gmail Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+fn mbox_paths_from_options(
+    options: &SourceOptions,
+    missing_detail: &str,
+) -> Result<Vec<PathBuf>, AdapterError> {
+    let mut raw_paths: Vec<String> = Vec::new();
+    if let Some(value) = options.0.get(MBOX_PATHS_OPTION) {
+        match value {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    if let Some(text) = item.as_str() {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() && !raw_paths.iter().any(|item| item == trimmed) {
+                            raw_paths.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+            serde_json::Value::String(text) => {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    raw_paths.push(trimmed.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    if raw_paths.is_empty()
+        && let Some(text) = options.get_str(MBOX_PATH_OPTION)
+    {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            raw_paths.push(trimmed.to_string());
+        }
+    }
+    if raw_paths.is_empty() {
+        return Err(AdapterError::DomainDetail(
+            SourceErrorCode::ExportNotFound,
+            missing_detail.to_string(),
+        ));
+    }
+    let mut paths = Vec::with_capacity(raw_paths.len());
+    for raw in raw_paths {
+        let path = PathBuf::from(raw);
+        if !path.exists() {
+            return Err(AdapterError::Domain(SourceErrorCode::ExportNotFound));
+        }
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
+/// Production generic MBOX file Adapter backed by the bundled stdlib-only
+/// Python pipeline (`scripts/mbox_file_adapter.py`).
+pub struct MboxFileSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+}
+
+impl MboxFileSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+        }
+    }
+}
+
+impl SourceAdapter for MboxFileSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_MBOX_FILE]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let export_paths = mbox_paths_from_options(
+            options,
+            "Choose one or more .mbox files or a folder to inspect.",
+        )?;
+        let mut args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        for path in &export_paths {
+            args.push(OsString::from("--path"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.mbox_file_adapter_script(),
+            "MBOX",
+            args,
+            workspace,
+            self.preview_timeout,
+        )?;
+        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed("The MBOX Adapter preview could not be parsed.".to_string())
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: raw.pst_file_name,
+            configured_address_count: raw.configured_address_count,
+            folders: raw.folders,
+            candidate_folder_count: raw.candidate_folder_count,
+            candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: raw.sent_label_message_count,
+            from_match_message_count: raw.from_match_message_count,
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        entries: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let export_paths = mbox_paths_from_options(
+            options,
+            "Choose one or more .mbox files or a folder to import.",
+        )?;
+        let mut args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        for path in &export_paths {
+            args.push(OsString::from("--path"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        for entry in entries {
+            if entry.trim().is_empty() {
+                continue;
+            }
+            args.push(OsString::from("--entry"));
+            args.push(OsString::from(entry));
+        }
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.mbox_file_adapter_script(),
+            "MBOX",
+            args,
+            workspace,
+            self.import_timeout,
+        )?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The MBOX Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {
