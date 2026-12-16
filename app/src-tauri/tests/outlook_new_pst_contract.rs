@@ -252,7 +252,14 @@ fn source_type_catalog_lists_all_eight_in_agreed_order_with_both_outlook_types_e
         .unwrap();
     assert!(eml_files.available);
     assert!(eml_files.availability_note.is_none());
-    for coming in [PROVIDER_MBOX_FILE, PROVIDER_THUNDERBIRD] {
+    let mbox = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_MBOX_FILE)
+        .unwrap();
+    assert!(mbox.available);
+    assert!(mbox.availability_note.is_none());
+    {
+        let coming = PROVIDER_THUNDERBIRD;
         let provider = catalog.iter().find(|item| item.id == coming).unwrap();
         assert!(!provider.available, "{coming} must be coming later");
         assert!(
@@ -394,11 +401,11 @@ fn add_source_records_new_outlook_with_outlook_new_prefix_and_schema_v1() {
     match add_source(
         &workspace,
         "2026-12-16T10:04:00Z",
-        PROVIDER_MBOX_FILE,
-        "Mbox",
+        PROVIDER_THUNDERBIRD,
+        "Thunderbird",
     ) {
         AddSourceOutcome::UnsupportedProvider { provider, message } => {
-            assert_eq!(provider, PROVIDER_MBOX_FILE);
+            assert_eq!(provider, PROVIDER_THUNDERBIRD);
             assert!(message.to_lowercase().contains("coming later"));
         }
         other => panic!("expected UnsupportedProvider, got: {other:?}"),
