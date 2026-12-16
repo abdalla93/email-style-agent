@@ -6,7 +6,7 @@
 
 **Decision refs:** Q29, Q34, Q36 · ADR 0004
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Each imported/registered PST Source shows **Import again** in the Sources list; it opens the Source flow prefilled for that Source Type/label and never creates a duplicate Source or new id.
 - [ ] Re-import requires a fresh `.pst` choice plus the same preview, counts, explicit confirmation checkbox, and result summary as first import; no files are replaced before confirmation.
@@ -15,3 +15,7 @@
 - [ ] The re-import workflow and UI action are generic for all Source Types (adapters describe their re-import inputs; type-specific step components plug in) so Tickets 04–09 only wire their adapter/preview/import behavior.
 - [ ] Tests: Rust workflow-seam contract tests cover successful re-import (changed counts and mail set), same source id, byte-for-byte prior preservation on failure, staging cleanup and retry; Vitest tests cover the Import again action, fresh preview/confirm, result update, and error/retry states; existing tests remain green.
 - [ ] `scripts/check.ps1` passes on the ticket branch.
+
+## Comments
+
+Closed 2026-12-16. Merged `ticket/03-import-again-atomic` (3e9c265) into `feat/mail-source-expansion` at 5b79b1e; verified full check gate green (191 frontend tests, 198 pipeline tests, new import_again_contract Rust tests). Added generic reimport workflow + Tauri command, Private Zone staging/backup swap, --output-dir adapter contract, Sources-list Import again action, and reusable ReimportStep/buildOptions slots.
