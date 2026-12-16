@@ -14,10 +14,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use email_style_agent_lib::pipeline::{PipelineMode, PipelinePaths, resolve_pipeline_root};
 use email_style_agent_lib::sources::{
-    AddSourceOutcome, PROVIDER_MICROSOFT_GRAPH, PROVIDER_THUNDERBIRD, SOURCES_REL_PATH,
-    SourceAdapterRegistry, SourceErrorCode, SourceImportOutcome, SourceImportResult, SourceOptions,
-    SourcePreview, SourcePreviewOutcome, SourceStatus, SourceView, ThunderbirdProfileDiscovery,
-    add_source, discover_thunderbird_profiles, import_source, preview_source, provider_catalog,
+    AddSourceOutcome, PROVIDER_THUNDERBIRD, SOURCES_REL_PATH, SourceAdapterRegistry,
+    SourceErrorCode, SourceImportOutcome, SourceImportResult, SourceOptions, SourcePreview,
+    SourcePreviewOutcome, SourceStatus, SourceView, ThunderbirdProfileDiscovery, add_source,
+    discover_thunderbird_profiles, import_source, preview_source, provider_catalog,
     reimport_source, source_type_catalog, sources_view,
 };
 use email_style_agent_lib::workspace::{
@@ -492,18 +492,6 @@ fn thunderbird_catalog_is_enabled_and_add_source_uses_thunderbird_prefix_and_sch
         assert!(!store_text.contains(secret), "sources.json leaked {secret}");
     }
 
-    match add_source(
-        &workspace,
-        "2026-12-16T10:02:00Z",
-        PROVIDER_MICROSOFT_GRAPH,
-        "Graph",
-    ) {
-        AddSourceOutcome::UnsupportedProvider { provider, message } => {
-            assert_eq!(provider, PROVIDER_MICROSOFT_GRAPH);
-            assert!(message.to_lowercase().contains("coming later"));
-        }
-        other => panic!("expected UnsupportedProvider, got: {other:?}"),
-    }
     assert_eq!(sources_view(&workspace).sources.len(), 2);
 }
 

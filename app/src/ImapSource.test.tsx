@@ -79,8 +79,8 @@ const providers: SourceProviderOption[] = [
     label: "Microsoft 365 / Outlook.com (read-only)",
     description:
       "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
   },
 ];
 
@@ -245,7 +245,7 @@ describe("IMAP Source Type catalog and form", () => {
     expect(
       within(imapCard).getByRole("button", { name: "Add IMAP source" }),
     ).toBeEnabled();
-    expect(screen.getByTestId("provider-microsoft_graph")).toHaveTextContent(
+    expect(screen.getByTestId("provider-microsoft_graph")).not.toHaveTextContent(
       /coming later/i,
     );
 

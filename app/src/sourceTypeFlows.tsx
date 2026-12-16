@@ -1,9 +1,14 @@
 import EmlFilesForm from "./EmlFilesForm";
 import GmailTakeoutForm from "./GmailTakeoutForm";
+import GraphSourceForm from "./GraphForm";
 import ImapSourceForm from "./ImapForm";
 import MboxFileForm from "./MboxFileForm";
 import OutlookPstForm from "./OutlookPstForm";
 import ThunderbirdForm from "./ThunderbirdForm";
+import {
+  MICROSOFT_GRAPH_SOURCE_TYPE,
+  buildGraphOptions,
+} from "./graphClientId";
 import { IMAP_SOURCE_TYPE, buildImapOptions } from "./imapPresets";
 import type {
   SourceFlowMode,
@@ -18,7 +23,7 @@ export const EML_FILES_SOURCE_TYPE = "eml_files";
 export const GMAIL_TAKEOUT_SOURCE_TYPE = "gmail_takeout";
 export const THUNDERBIRD_SOURCE_TYPE = "thunderbird";
 export const MBOX_FILE_SOURCE_TYPE = "mbox_file";
-export { IMAP_SOURCE_TYPE };
+export { IMAP_SOURCE_TYPE, MICROSOFT_GRAPH_SOURCE_TYPE };
 
 function OutlookClassicFormStep(props: SourceFormStepProps) {
   return <OutlookPstForm variant="classic" {...props} />;
@@ -34,6 +39,14 @@ function ImapAddFormStep(props: SourceFormStepProps) {
 
 function ImapReimportFormStep(props: SourceFormStepProps) {
   return <ImapSourceForm variant="reimport" {...props} />;
+}
+
+function GraphAddFormStep(props: SourceFormStepProps) {
+  return <GraphSourceForm variant="add" {...props} />;
+}
+
+function GraphReimportFormStep(props: SourceFormStepProps) {
+  return <GraphSourceForm variant="reimport" {...props} />;
 }
 
 function pstOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
@@ -173,6 +186,19 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     ReimportStep: ImapReimportFormStep,
     originalNote:
       "Your mailbox was read read-only; no messages, flags, folders, or labels were changed.",
+  },
+  [MICROSOFT_GRAPH_SOURCE_TYPE]: {
+    id: MICROSOFT_GRAPH_SOURCE_TYPE,
+    addActionLabel: "Add Microsoft 365 / Outlook.com source",
+    missingInputMessage:
+      "Enter a valid Entra application client ID and finish Microsoft sign-in.",
+    reimportMissingInputMessage:
+      "This source needs its saved sign-in; sign in with Microsoft again to reconnect.",
+    buildOptions: buildGraphOptions,
+    FormStep: GraphAddFormStep,
+    ReimportStep: GraphReimportFormStep,
+    originalNote:
+      "Microsoft Graph was read with GET requests only; no messages, folders, or flags were changed.",
   },
 };
 

@@ -335,27 +335,18 @@ fn provider_catalog_offers_both_outlook_types_first_and_keeps_agreed_order() {
         .unwrap();
     assert!(thunderbird.available);
     assert!(thunderbird.availability_note.is_none());
-    let graph = catalog
-        .iter()
-        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
-        .unwrap();
-    assert!(!graph.available, "Microsoft Graph must be coming later");
-    assert!(
-        !graph.description.trim().is_empty(),
-        "Microsoft Graph needs a description"
-    );
-    let note = graph
-        .availability_note
-        .as_deref()
-        .unwrap_or_default()
-        .to_lowercase();
-    assert!(note.contains("coming later"), "note for graph: {note}");
     let imap = catalog
         .iter()
         .find(|item| item.id == PROVIDER_IMAP)
         .unwrap();
     assert!(imap.available);
     assert!(imap.availability_note.is_none());
+    let graph = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_MICROSOFT_GRAPH)
+        .unwrap();
+    assert!(graph.available);
+    assert!(graph.availability_note.is_none());
 }
 
 #[test]
@@ -415,18 +406,6 @@ fn add_source_records_type_label_and_stable_source_id_and_rejects_coming_later()
     assert_ne!(second.source_id, first.source_id);
     assert_eq!(sources_view(&workspace).sources.len(), 2);
 
-    match add_source(
-        &workspace,
-        "2026-12-15T10:02:00Z",
-        PROVIDER_MICROSOFT_GRAPH,
-        "Graph",
-    ) {
-        AddSourceOutcome::UnsupportedProvider { provider, message } => {
-            assert_eq!(provider, PROVIDER_MICROSOFT_GRAPH);
-            assert!(message.to_lowercase().contains("coming later"));
-        }
-        other => panic!("expected UnsupportedProvider, got: {other:?}"),
-    }
     assert_eq!(sources_view(&workspace).sources.len(), 2);
 
     match add_source(

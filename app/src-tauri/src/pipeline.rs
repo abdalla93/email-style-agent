@@ -27,6 +27,7 @@ pub const RUN_TESTS_REL: &str = "run_tests.py";
 pub const SMOKE_SCRIPT_REL: &str = "scripts/smoke.py";
 pub const PST_ADAPTER_SCRIPT_REL: &str = "scripts/pst_adapter.py";
 pub const IMAP_ADAPTER_SCRIPT_REL: &str = "scripts/imap_adapter.py";
+pub const GRAPH_ADAPTER_SCRIPT_REL: &str = "scripts/graph_adapter.py";
 pub const EML_ADAPTER_SCRIPT_REL: &str = "scripts/eml_adapter.py";
 pub const GMAIL_TAKEOUT_ADAPTER_SCRIPT_REL: &str = "scripts/gmail_takeout_adapter.py";
 pub const THUNDERBIRD_ADAPTER_SCRIPT_REL: &str = "scripts/thunderbird_adapter.py";
@@ -154,6 +155,10 @@ impl PipelinePaths {
 
     pub fn imap_adapter_script(&self) -> PathBuf {
         self.pipeline_root.join("scripts").join("imap_adapter.py")
+    }
+
+    pub fn graph_adapter_script(&self) -> PathBuf {
+        self.pipeline_root.join("scripts").join("graph_adapter.py")
     }
 
     pub fn eml_adapter_script(&self) -> PathBuf {
@@ -575,6 +580,7 @@ pub fn verify_bundle(paths: &PipelinePaths) -> Result<BundleInfo, MissingBundle>
         SMOKE_SCRIPT_REL,
         PST_ADAPTER_SCRIPT_REL,
         IMAP_ADAPTER_SCRIPT_REL,
+        GRAPH_ADAPTER_SCRIPT_REL,
         EML_ADAPTER_SCRIPT_REL,
         GMAIL_TAKEOUT_ADAPTER_SCRIPT_REL,
         THUNDERBIRD_ADAPTER_SCRIPT_REL,

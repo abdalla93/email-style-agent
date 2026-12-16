@@ -413,7 +413,45 @@ export type SourceErrorCode =
   | "profile_missing"
   | "profile_invalid"
   | "profile_write_failed"
-  | "not_network_source";
+  | "not_network_source"
+  | "admin_consent_required"
+  | "sign_in_expired"
+  | "sign_in_declined"
+  | "sign_in_cancelled"
+  | "invalid_client"
+  | "credential_expired"
+  | "rate_limited";
+
+export interface GraphDeviceCodeInfo {
+  signInId: string;
+  verificationUrl: string;
+  userCode: string;
+  expiresInSeconds: number;
+  intervalSeconds: number;
+}
+
+export type GraphSignInStartOutcome =
+  | { kind: "started"; signIn: GraphDeviceCodeInfo }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type GraphSignInPollOutcome =
+  | { kind: "pending"; signInId: string; intervalSeconds: number }
+  | { kind: "approved"; signInId: string }
+  | {
+      kind: "error";
+      code: SourceErrorCode;
+      title: string;
+      message: string;
+      hint: string;
+    };
+
+export type GraphSignInCancelOutcome = { kind: "cancelled"; signInId: string };
 
 export type SourcePreviewOutcome =
   | { kind: "ready"; preview: SourcePreview }

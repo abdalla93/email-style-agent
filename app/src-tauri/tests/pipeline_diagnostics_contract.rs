@@ -133,6 +133,7 @@ fn write_fake_bundle(root: &Path, manifest: Option<&str>) -> PipelinePaths {
         "smoke.py",
         "pst_adapter.py",
         "imap_adapter.py",
+        "graph_adapter.py",
         "eml_adapter.py",
         "gmail_takeout_adapter.py",
         "thunderbird_adapter.py",

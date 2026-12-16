@@ -50,8 +50,9 @@ use provider_profiles::{
 use provider_routing::RoutedComposer;
 use review::{CheckpointOutcome, ReviewErrorCode, ReviewOutcome};
 use sources::{
-    AddSourceOutcome, ForgetCredentialsOutcome, SourceCredentialsStatusOutcome, SourceErrorCode,
-    SourceImportOutcome, SourcePreviewOutcome, SourcesView,
+    AddSourceOutcome, ForgetCredentialsOutcome, GraphSignInCancelOutcome, GraphSignInPollOutcome,
+    GraphSignInStartOutcome, SourceCredentialsStatusOutcome, SourceErrorCode, SourceImportOutcome,
+    SourcePreviewOutcome, SourcesView,
 };
 use tauri::Emitter;
 use tauri::Manager;
@@ -573,7 +574,11 @@ async fn preview_source(
         Ok(path) => path,
         Err(_) => return preview_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
+    let graph_auth = app.state::<sources::GraphAuthState>().inner().clone();
+    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters_with_graph_auth(
+        pipeline_paths(&app),
+        graph_auth,
+    );
     let credentials = WindowsCredentialStore::new();
     let result = tauri::async_runtime::spawn_blocking(move || {
         sources::preview_source_with_credentials(
@@ -612,7 +617,11 @@ async fn import_source(
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
+    let graph_auth = app.state::<sources::GraphAuthState>().inner().clone();
+    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters_with_graph_auth(
+        pipeline_paths(&app),
+        graph_auth,
+    );
     let credentials = WindowsCredentialStore::new();
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -648,7 +657,11 @@ async fn reimport_source(
         Ok(path) => path,
         Err(_) => return import_setup_failure(),
     };
-    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters(pipeline_paths(&app));
+    let graph_auth = app.state::<sources::GraphAuthState>().inner().clone();
+    let adapters = sources::SourceAdapterRegistry::with_builtin_adapters_with_graph_auth(
+        pipeline_paths(&app),
+        graph_auth,
+    );
     let credentials = WindowsCredentialStore::new();
     let now = workspace::utc_timestamp_now();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -720,6 +733,145 @@ fn forget_source_credentials(app: tauri::AppHandle, source_id: String) -> Forget
     };
     let credentials = WindowsCredentialStore::new();
     sources::forget_source_credentials(&workspace, &credentials, &source_id)
+}
+
+fn graph_start_failure() -> GraphSignInStartOutcome {
+    let code = SourceErrorCode::SetupMissing;
+    let (title, message, hint) = code.presentation_for(sources::PROVIDER_MICROSOFT_GRAPH);
+    GraphSignInStartOutcome::Error {
+        code,
+        title: title.to_string(),
+        message: message.to_string(),
+        hint: hint.to_string(),
+    }
+}
+
+fn graph_poll_failure(code: SourceErrorCode) -> GraphSignInPollOutcome {
+    let (title, message, hint) = code.presentation_for(sources::PROVIDER_MICROSOFT_GRAPH);
+    GraphSignInPollOutcome::Error {
+        code,
+        title: title.to_string(),
+        message: message.to_string(),
+        hint: hint.to_string(),
+    }
+}
+
+/// Thin Tauri adapter: start Microsoft Graph device-code sign-in for a
+/// user-supplied Entra application client ID.
+#[tauri::command]
+async fn start_graph_sign_in(app: tauri::AppHandle, client_id: String) -> GraphSignInStartOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(_) => return graph_start_failure(),
+    };
+    let auth = app.state::<sources::GraphAuthState>().inner().clone();
+    let adapter = sources::GraphSourceAdapter::with_auth(pipeline_paths(&app), auth);
+    let result =
+        tauri::async_runtime::spawn_blocking(move || adapter.start_sign_in(&workspace, &client_id))
+            .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => graph_start_failure(),
+    }
+}
+
+/// Thin Tauri adapter: start device-code sign-in again for a registered
+/// Microsoft Graph Source using its stored client ID profile.
+#[tauri::command]
+async fn start_graph_reauth(app: tauri::AppHandle, source_id: String) -> GraphSignInStartOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(_) => return graph_start_failure(),
+    };
+    let auth = app.state::<sources::GraphAuthState>().inner().clone();
+    let adapter = sources::GraphSourceAdapter::with_auth(pipeline_paths(&app), auth);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        adapter.start_sign_in_for_source(&workspace, &source_id)
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => graph_start_failure(),
+    }
+}
+
+/// Thin Tauri adapter: poll one pending Microsoft Graph device-code sign-in.
+#[tauri::command]
+async fn poll_graph_sign_in(app: tauri::AppHandle, sign_in_id: String) -> GraphSignInPollOutcome {
+    let workspace = match source_workspace_from_app(&app) {
+        Ok(path) => path,
+        Err(_) => return graph_poll_failure(SourceErrorCode::SetupMissing),
+    };
+    let auth = app.state::<sources::GraphAuthState>().inner().clone();
+    let adapter = sources::GraphSourceAdapter::with_auth(pipeline_paths(&app), auth);
+    let result =
+        tauri::async_runtime::spawn_blocking(move || adapter.poll_sign_in(&workspace, &sign_in_id))
+            .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => graph_poll_failure(SourceErrorCode::AdapterFailed),
+    }
+}
+
+/// Thin Tauri adapter: cancel a pending device-code sign-in and drop its
+/// in-memory tokens.
+#[tauri::command]
+fn cancel_graph_sign_in(app: tauri::AppHandle, sign_in_id: String) -> GraphSignInCancelOutcome {
+    app.state::<sources::GraphAuthState>()
+        .inner()
+        .cancel_sign_in(&sign_in_id)
+}
+
+fn verification_host_allowed(host: &str) -> bool {
+    let host = host.trim().to_ascii_lowercase();
+    host == "microsoft.com"
+        || host.ends_with(".microsoft.com")
+        || host == "microsoftonline.com"
+        || host.ends_with(".microsoftonline.com")
+        || host == "live.com"
+        || host.ends_with(".live.com")
+}
+
+/// Thin Tauri adapter: open the Microsoft verification page in the user's
+/// default browser (https Microsoft hosts only; no shell interpolation).
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://")
+        || trimmed.len() > 2048
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        return Err("Only an https Microsoft verification link can be opened.".to_string());
+    }
+    let without_scheme = &trimmed["https://".len()..];
+    let authority = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let host = authority
+        .split('@')
+        .next_back()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default();
+    if host.is_empty() || !verification_host_allowed(host) {
+        return Err("Only a Microsoft verification link can be opened.".to_string());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", trimmed])
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "The default browser could not be opened.".to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Opening a browser is only available on Windows.".to_string())
+    }
 }
 
 fn index_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -1857,6 +2009,7 @@ async fn confirm_lesson_question(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(sources::GraphAuthState::new())
         .invoke_handler(tauri::generate_handler![
             get_free_model_profile,
             test_free_model,
@@ -1883,6 +2036,11 @@ pub fn run() {
             reimport_source,
             get_source_credentials_status,
             forget_source_credentials,
+            start_graph_sign_in,
+            start_graph_reauth,
+            poll_graph_sign_in,
+            cancel_graph_sign_in,
+            open_external_url,
             run_pilot,
             get_redaction_review,
             add_private_name,
