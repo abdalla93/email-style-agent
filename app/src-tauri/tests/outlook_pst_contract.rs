@@ -317,9 +317,14 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
             "Gmail description should mention {needle}: {gmail_description}"
         );
     }
+    let eml_files = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_EML_FILES)
+        .unwrap();
+    assert!(eml_files.available);
+    assert!(eml_files.availability_note.is_none());
     for coming in [
         PROVIDER_MBOX_FILE,
-        PROVIDER_EML_FILES,
         PROVIDER_THUNDERBIRD,
         PROVIDER_IMAP,
         PROVIDER_MICROSOFT_GRAPH,

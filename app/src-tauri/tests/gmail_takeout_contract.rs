@@ -57,7 +57,7 @@ fn repo_pipeline_paths() -> PipelinePaths {
 }
 
 fn builtin_registry() -> SourceAdapterRegistry {
-    SourceAdapterRegistry::with_builtin(repo_pipeline_paths())
+    SourceAdapterRegistry::with_builtin_adapters(repo_pipeline_paths())
 }
 
 fn gmail_fixtures() -> PathBuf {

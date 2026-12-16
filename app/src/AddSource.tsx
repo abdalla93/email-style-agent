@@ -145,6 +145,11 @@ export default function AddSource({
             nextSelected[folder.folder] = true;
           }
         }
+        for (const file of outcome.preview.files ?? []) {
+          if (file.candidate && file.totalMessages > 0) {
+            nextSelected[`file:${file.file}`] = true;
+          }
+        }
         setPreview(outcome.preview);
         setSelected(nextSelected);
         setConfirmed(false);
@@ -190,6 +195,8 @@ export default function AddSource({
       });
       return;
     }
+    const previewFiles = preview.files ?? [];
+    const isFilePreview = previewFiles.length > 0;
     const selectedFolders = preview.folders
       .filter(
         (folder) =>
@@ -198,11 +205,19 @@ export default function AddSource({
           folderSelectableCount(folder, flow.previewKind) > 0,
       )
       .map((folder) => folder.folder);
-    if (selectedFolders.length === 0) {
+    const selectedFiles = previewFiles
+      .filter(
+        (file) =>
+          file.candidate && selected[`file:${file.file}`] && file.totalMessages > 0,
+      )
+      .map((file) => file.file);
+    const selection = isFilePreview ? selectedFiles : selectedFolders;
+    if (selection.length === 0) {
       setError({
         code: "form",
-        message:
-          flow.previewKind === "files"
+        message: isFilePreview
+          ? "Select at least one EML candidate to import."
+          : flow.previewKind === "files"
             ? "Select at least one Sent mail file to import."
             : "Select at least one Sent folder to import.",
       });
@@ -217,7 +232,7 @@ export default function AddSource({
           reimportSource.sourceId,
           trimmedLabel,
           options,
-          selectedFolders,
+          selection,
         );
       } else {
         let source = pendingSource;
@@ -239,7 +254,7 @@ export default function AddSource({
           setPendingSource(source);
           onViewChange(addOutcome.view);
         }
-        outcome = await api.importSource(source.sourceId, options, selectedFolders);
+        outcome = await api.importSource(source.sourceId, options, selection);
       }
       if (outcome.kind === "error") {
         setError({
@@ -266,9 +281,8 @@ export default function AddSource({
         <header className="add-source-head">
           <h2>Add a source</h2>
           <p>
-            Choose where your sent mail comes from. Available Source Types convert Sent mail
-            into plain <code>.eml</code> files in your Private Zone; the original export is
-            never modified.
+            Choose where your sent mail comes from. Enabled Source Types are available now;
+            other Source Types are coming later.
           </p>
         </header>
         <ul className="provider-list">
@@ -364,37 +378,74 @@ export default function AddSource({
   }
 
   if (step === "folders" && preview) {
-    const flow = sourceTypeFlow(selectedType?.id ?? "");
-    const filesMode = flow?.previewKind === "files";
+    const previewFlow = selectedType ? sourceTypeFlow(selectedType.id) : undefined;
+    const previewFiles = preview.files ?? [];
+    const isFilePreview = previewFiles.length > 0;
+    const filesMode = previewFlow?.previewKind === "files";
+    const totalFileMessages = previewFiles.reduce(
+      (sum, file) => sum + file.totalMessages,
+      0,
+    );
     const candidateFolders = preview.folders.filter((folder) => folder.candidate);
     const otherFolders = preview.folders.filter((folder) => !folder.candidate);
     const selectedFolders = candidateFolders
       .filter(
         (folder) =>
           selected[folder.folder] &&
-          folderSelectableCount(folder, flow?.previewKind) > 0,
+          folderSelectableCount(folder, previewFlow?.previewKind) > 0,
       )
       .map((folder) => folder.folder);
-    const canConfirm = busy === null && confirmed && selectedFolders.length > 0;
+    const selectedFiles = previewFiles
+      .filter(
+        (file) =>
+          file.candidate && selected[`file:${file.file}`] && file.totalMessages > 0,
+      )
+      .map((file) => file.file);
+    const selectedCount = isFilePreview ? selectedFiles.length : selectedFolders.length;
+    const canConfirm = busy === null && confirmed && selectedCount > 0;
+    const previewHeading = isFilePreview
+      ? (previewFlow?.previewHeading ?? "Confirm EML files")
+      : filesMode
+        ? (previewFlow?.previewHeading ?? "Confirm Sent mail files")
+        : "Confirm Sent mail folders";
 
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
           <p className="eyebrow">Sent verification</p>
-          <h2>{filesMode ? "Confirm Sent mail files" : "Confirm Sent mail folders"}</h2>
+          <h2>{previewHeading}</h2>
           <p>
-            {filesMode
+            {isFilePreview
               ? reimporting
-                ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
-              : reimporting
-                ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
+                ? "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                : "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is imported until you confirm."
+              : filesMode
+                ? reimporting
+                  ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                  : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
+                : reimporting
+                  ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+                  : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
           </p>
         </header>
 
         <section className="card preview-summary" data-testid="preview-summary">
-          {filesMode ? (
+          {isFilePreview ? (
+            <p>
+              <strong>
+                {previewFiles.length === 1
+                  ? previewFiles[0].file
+                  : `${previewFiles.length} EML inputs`}
+              </strong>{" "}
+              · {preview.configuredAddressCount} configured sending addresses ·{" "}
+              {totalFileMessages} .eml {totalFileMessages === 1 ? "file" : "files"} ·{" "}
+              {preview.candidateMessageCount}{" "}
+              {preview.candidateMessageCount === 1
+                ? "message matches"
+                : "messages match"}{" "}
+              your addresses.
+            </p>
+          ) : filesMode ? (
             <p>
               <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
               configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
@@ -415,92 +466,135 @@ export default function AddSource({
           )}
         </section>
 
-        <section className="card preview-folders-card" aria-labelledby="sent-folders-title">
-          <h3 id="sent-folders-title">
-            {filesMode ? "Sent mail file candidates" : "Sent folder candidates"}
-          </h3>
-          {candidateFolders.length === 0 ? (
-            <p className="preview-empty">
-              {filesMode
-                ? "No Sent mail candidates were detected in this Takeout export. Go back and check the export, or export the Sent label or all mail again."
-                : "No folder named like Sent Items was detected in this PST. Go back and check the export, or export Sent Items again."}
-            </p>
-          ) : (
+        {isFilePreview ? (
+          <section
+            className="card preview-folders-card"
+            aria-labelledby="eml-files-candidates-title"
+          >
+            <h3 id="eml-files-candidates-title">EML file candidates</h3>
             <ul className="preview-folders">
-              {candidateFolders.map((folder) => (
+              {previewFiles.map((file) => (
                 <li
-                  key={folder.folder}
+                  key={file.file}
                   className="preview-folder"
-                  data-testid={`folder-row-${folder.folder}`}
+                  data-testid={`file-row-${file.file}`}
                 >
                   <label className="folder-check">
                     <input
                       type="checkbox"
-                      checked={Boolean(selected[folder.folder])}
-                      disabled={
-                        busy !== null ||
-                        folderSelectableCount(folder, flow?.previewKind) === 0
-                      }
+                      checked={Boolean(selected[`file:${file.file}`])}
+                      disabled={busy !== null || file.totalMessages === 0}
                       onChange={(event) => {
                         const checked = event.target.checked;
                         setSelected((current) => ({
                           ...current,
-                          [folder.folder]: checked,
+                          [`file:${file.file}`]: checked,
                         }));
                         setError(null);
                       }}
                     />
-                    <span className="folder-name">{folder.folder}</span>
+                    <span className="folder-name">{file.file}</span>
                   </label>
                   <span className="badge badge-sent">
-                    {filesMode ? "Sent mail candidate" : "Sent folder candidate"}
+                    {file.candidate ? "EML candidate" : "Not selected"}
                   </span>
-                  {filesMode ? (
-                    <span className="folder-counts">
-                      {messageCount(folder.totalMessages)} ·{" "}
-                      {folder.sentLabelMessages ?? 0} Sent label ·{" "}
-                      {folder.fromMatchMessages} from your addresses ·{" "}
-                      {folder.candidateMessages ?? 0} Sent{" "}
-                      {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
-                    </span>
-                  ) : (
-                    <span className="folder-counts">
-                      {messageCount(folder.totalMessages)} · {folder.fromMatchMessages} from
-                      your addresses
-                    </span>
-                  )}
+                  <span className="folder-counts">
+                    {file.totalMessages} .eml{" "}
+                    {file.totalMessages === 1 ? "file" : "files"} ·{" "}
+                    {file.fromMatchMessages} from your addresses
+                  </span>
                 </li>
               ))}
             </ul>
-          )}
-
-          {otherFolders.length > 0 ? (
-            <div className="preview-other" data-testid="other-folders">
-              <h4>
-                {filesMode ? "Other mail files (not imported)" : "Other folders (not imported)"}
-              </h4>
-              <ul>
-                {otherFolders.map((folder) => (
-                  <li key={folder.folder} data-testid={`other-folder-${folder.folder}`}>
-                    <span className="folder-name">{folder.folder}</span>
-                    <span className="folder-counts">
-                      {messageCount(folder.totalMessages)} ·{" "}
-                      {filesMode ? (
-                        <>
-                          {folder.sentLabelMessages ?? 0} Sent label ·{" "}
-                        </>
-                      ) : null}
-                      {folder.fromMatchMessages} from your addresses
+          </section>
+        ) : (
+          <section className="card preview-folders-card" aria-labelledby="sent-folders-title">
+            <h3 id="sent-folders-title">
+              {filesMode ? "Sent mail file candidates" : "Sent folder candidates"}
+            </h3>
+            {candidateFolders.length === 0 ? (
+              <p className="preview-empty">
+                {filesMode
+                  ? "No Sent mail candidates were detected in this Takeout export. Go back and check the export, or export the Sent label or all mail again."
+                  : "No folder named like Sent Items was detected in this PST. Go back and check the export, or export Sent Items again."}
+              </p>
+            ) : (
+              <ul className="preview-folders">
+                {candidateFolders.map((folder) => (
+                  <li
+                    key={folder.folder}
+                    className="preview-folder"
+                    data-testid={`folder-row-${folder.folder}`}
+                  >
+                    <label className="folder-check">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selected[folder.folder])}
+                        disabled={
+                          busy !== null ||
+                          folderSelectableCount(folder, previewFlow?.previewKind) === 0
+                        }
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSelected((current) => ({
+                            ...current,
+                            [folder.folder]: checked,
+                          }));
+                          setError(null);
+                        }}
+                      />
+                      <span className="folder-name">{folder.folder}</span>
+                    </label>
+                    <span className="badge badge-sent">
+                      {filesMode ? "Sent mail candidate" : "Sent folder candidate"}
                     </span>
-                    <span className="badge badge-muted">
-                      {filesMode ? "No Sent candidates" : "Not a Sent folder"}
-                    </span>
+                    {filesMode ? (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {folder.sentLabelMessages ?? 0} Sent label ·{" "}
+                        {folder.fromMatchMessages} from your addresses ·{" "}
+                        {folder.candidateMessages ?? 0} Sent{" "}
+                        {(folder.candidateMessages ?? 0) === 1 ? "candidate" : "candidates"}
+                      </span>
+                    ) : (
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {folder.fromMatchMessages} from your addresses
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
-            </div>
-          ) : null}
-        </section>
+            )}
+
+            {otherFolders.length > 0 ? (
+              <div className="preview-other" data-testid="other-folders">
+                <h4>
+                  {filesMode ? "Other mail files (not imported)" : "Other folders (not imported)"}
+                </h4>
+                <ul>
+                  {otherFolders.map((folder) => (
+                    <li key={folder.folder} data-testid={`other-folder-${folder.folder}`}>
+                      <span className="folder-name">{folder.folder}</span>
+                      <span className="folder-counts">
+                        {messageCount(folder.totalMessages)} ·{" "}
+                        {filesMode ? (
+                          <>
+                            {folder.sentLabelMessages ?? 0} Sent label ·{" "}
+                          </>
+                        ) : null}
+                        {folder.fromMatchMessages} from your addresses
+                      </span>
+                      <span className="badge badge-muted">
+                        {filesMode ? "No Sent candidates" : "Not a Sent folder"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        )}
 
         <label className="confirm-check card">
           <input

@@ -1,3 +1,4 @@
+import EmlFilesForm from "./EmlFilesForm";
 import GmailTakeoutForm from "./GmailTakeoutForm";
 import OutlookPstForm from "./OutlookPstForm";
 import type {
@@ -9,6 +10,7 @@ import type {
 
 export const OUTLOOK_CLASSIC_SOURCE_TYPE = "outlook_pst";
 export const OUTLOOK_NEW_SOURCE_TYPE = "outlook_new_pst";
+export const EML_FILES_SOURCE_TYPE = "eml_files";
 export const GMAIL_TAKEOUT_SOURCE_TYPE = "gmail_takeout";
 
 function OutlookClassicFormStep(props: SourceFormStepProps) {
@@ -22,6 +24,11 @@ function OutlookNewFormStep(props: SourceFormStepProps) {
 function pstOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
   const pstPath = (values.pstPath ?? "").trim();
   return pstPath ? { pstPath } : null;
+}
+
+function emlOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
+  const emlPath = (values.emlPath ?? "").trim();
+  return emlPath ? { emlPath } : null;
 }
 
 export function parseGmailPaths(value: string | undefined): string[] {
@@ -65,6 +72,18 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     FormStep: OutlookNewFormStep,
     originalNote: "The original .pst file was not modified.",
   },
+  [EML_FILES_SOURCE_TYPE]: {
+    id: EML_FILES_SOURCE_TYPE,
+    addActionLabel: "Add EML files source",
+    missingInputMessage: "Enter the path to your EML folder or .zip archive.",
+    reimportMissingInputMessage:
+      "Enter the path to your fresh EML folder or .zip archive.",
+    buildOptions: emlOptions,
+    FormStep: EmlFilesForm,
+    ReimportStep: EmlFilesForm,
+    previewHeading: "Confirm EML files",
+    originalNote: "The original EML files or archive were not modified.",
+  },
   [GMAIL_TAKEOUT_SOURCE_TYPE]: {
     id: GMAIL_TAKEOUT_SOURCE_TYPE,
     addActionLabel: "Add Gmail / Google Workspace source",
@@ -73,6 +92,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
       "Enter or choose a fresh Takeout mail export, archive, or folder.",
     buildOptions: gmailOptions,
     FormStep: GmailTakeoutFormStep,
+    previewHeading: "Confirm Sent mail files",
     originalNote: "The original Takeout export was not modified.",
     previewKind: "files",
   },
