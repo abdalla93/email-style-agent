@@ -3,15 +3,23 @@ import type { ComponentType } from "react";
 import type { SourceOptions } from "./sourceApi";
 import type { SourcePicker } from "./sourcePicker";
 import type { SourceFlowError } from "./SourceErrorAlert";
-import type { SourceProviderOption } from "./types";
+import type { SourceProviderOption, SourceView } from "./types";
 
 /** Per-Source-Type form state; keys are adapter option fields (for example `pstPath`). */
 export type SourceFormValues = Record<string, string>;
 
 export type SourceBusyState = "preview" | "import" | null;
 
+/**
+ * Source flow mode. `add` registers a new Source; `reimport` replaces the
+ * converted mail for an existing Source under the same source_id/Source record.
+ */
+export type SourceFlowMode = "add" | "reimport";
+
 export interface SourceFormStepProps {
   sourceType: SourceProviderOption;
+  mode: SourceFlowMode;
+  existingSource: SourceView | null;
   label: string;
   onLabelChange: (value: string) => void;
   values: SourceFormValues;
@@ -27,11 +35,18 @@ export interface SourceFormStepProps {
 /**
  * Pluggable Source-Type step slots. Later Source Types add their own FormStep
  * component and registry entry without editing the shared AddSource composition.
+ * Import again reuses the same preview/confirm/result workflow and calls
+ * `reimportSource` with the same `buildOptions` slot; types that need different
+ * re-import inputs (for example a Network Source reusing its stored connection
+ * profile) supply `ReimportStep` and branch on `mode` in `buildOptions`.
  */
 export interface SourceTypeFlowDefinition {
   id: string;
   addActionLabel: string;
   missingInputMessage: string;
-  buildOptions: (values: SourceFormValues) => SourceOptions | null;
+  reimportMissingInputMessage?: string;
+  buildOptions: (values: SourceFormValues, mode: SourceFlowMode) => SourceOptions | null;
   FormStep: ComponentType<SourceFormStepProps>;
+  ReimportStep?: ComponentType<SourceFormStepProps>;
+  originalNote?: string;
 }

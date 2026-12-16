@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import { sourceTypeFlow } from "./sourceTypeFlows";
-import type { SourceFormValues } from "./sourceTypeFlowTypes";
+import type { SourceFlowMode, SourceFormValues } from "./sourceTypeFlowTypes";
 import SourceErrorAlert, { errorMessage } from "./SourceErrorAlert";
 import type { SourceFlowError } from "./SourceErrorAlert";
 import type { SourceApi } from "./sourceApi";
 import type { SourcePicker } from "./sourcePicker";
 import type {
+  SourceImportOutcome,
   SourceImportResult,
   SourcePreview,
   SourceProviderOption,
@@ -30,10 +31,28 @@ function messageCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "message" : "messages"}`;
 }
 
+function providerForSource(
+  source: SourceView,
+  providers: SourceProviderOption[],
+): SourceProviderOption {
+  const known = providers.find((provider) => provider.id === source.type);
+  if (known) {
+    return { ...known, available: true };
+  }
+  return {
+    id: source.type,
+    label: source.typeLabel,
+    description: "",
+    available: true,
+    availabilityNote: null,
+  };
+}
+
 export interface AddSourceProps {
   api: SourceApi;
   picker: SourcePicker;
   providers: SourceProviderOption[];
+  reimportSource?: SourceView | null;
   onViewChange: (view: SourcesView) => void;
   onClose: () => void;
 }
@@ -42,12 +61,17 @@ export default function AddSource({
   api,
   picker,
   providers,
+  reimportSource = null,
   onViewChange,
   onClose,
 }: AddSourceProps) {
-  const [step, setStep] = useState<Step>("catalog");
-  const [selectedType, setSelectedType] = useState<SourceProviderOption | null>(null);
-  const [label, setLabel] = useState("");
+  const reimporting = reimportSource !== null;
+  const mode: SourceFlowMode = reimporting ? "reimport" : "add";
+  const [step, setStep] = useState<Step>(reimporting ? "form" : "catalog");
+  const [selectedType, setSelectedType] = useState<SourceProviderOption | null>(() =>
+    reimportSource ? providerForSource(reimportSource, providers) : null,
+  );
+  const [label, setLabel] = useState(reimportSource?.label ?? "");
   const [formValues, setFormValues] = useState<SourceFormValues>({});
   const [preview, setPreview] = useState<SourcePreview | null>(null);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -88,9 +112,15 @@ export default function AddSource({
       setError({ code: "form", message: "Enter a name for this source." });
       return;
     }
-    const options = flow.buildOptions(formValues);
+    const options = flow.buildOptions(formValues, mode);
     if (!options) {
-      setError({ code: "form", message: flow.missingInputMessage });
+      setError({
+        code: "form",
+        message:
+          mode === "reimport"
+            ? (flow.reimportMissingInputMessage ?? flow.missingInputMessage)
+            : flow.missingInputMessage,
+      });
       return;
     }
     setBusy("preview");
@@ -133,9 +163,20 @@ export default function AddSource({
       setError({ code: "form", message: "This Source Type is not available yet." });
       return;
     }
-    const options = flow.buildOptions(formValues);
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) {
+      setError({ code: "form", message: "Enter a name for this source." });
+      return;
+    }
+    const options = flow.buildOptions(formValues, mode);
     if (!options) {
-      setError({ code: "form", message: flow.missingInputMessage });
+      setError({
+        code: "form",
+        message:
+          mode === "reimport"
+            ? (flow.reimportMissingInputMessage ?? flow.missingInputMessage)
+            : flow.missingInputMessage,
+      });
       return;
     }
     const selectedFolders = preview.folders
@@ -150,26 +191,36 @@ export default function AddSource({
     setBusy("import");
     setError(null);
     try {
-      let source = pendingSource;
-      if (!source) {
-        const addOutcome = await api.addSource(selectedType.id, label.trim());
-        if (addOutcome.kind === "invalid") {
-          setError({ code: "form", message: addOutcome.message });
-          return;
+      let outcome: SourceImportOutcome;
+      if (reimportSource) {
+        outcome = await api.reimportSource(
+          reimportSource.sourceId,
+          trimmedLabel,
+          options,
+          selectedFolders,
+        );
+      } else {
+        let source = pendingSource;
+        if (!source) {
+          const addOutcome = await api.addSource(selectedType.id, trimmedLabel);
+          if (addOutcome.kind === "invalid") {
+            setError({ code: "form", message: addOutcome.message });
+            return;
+          }
+          if (addOutcome.kind === "unsupported_provider") {
+            setError({ code: "form", message: addOutcome.message });
+            return;
+          }
+          if (addOutcome.kind === "failed") {
+            setError({ code: "form", message: addOutcome.message });
+            return;
+          }
+          source = addOutcome.source;
+          setPendingSource(source);
+          onViewChange(addOutcome.view);
         }
-        if (addOutcome.kind === "unsupported_provider") {
-          setError({ code: "form", message: addOutcome.message });
-          return;
-        }
-        if (addOutcome.kind === "failed") {
-          setError({ code: "form", message: addOutcome.message });
-          return;
-        }
-        source = addOutcome.source;
-        setPendingSource(source);
-        onViewChange(addOutcome.view);
+        outcome = await api.importSource(source.sourceId, options, selectedFolders);
       }
-      const outcome = await api.importSource(source.sourceId, options, selectedFolders);
       if (outcome.kind === "error") {
         setError({
           code: outcome.code,
@@ -180,7 +231,7 @@ export default function AddSource({
         return;
       }
       onViewChange(outcome.view);
-      setResult({ result: outcome.result, label: label.trim() });
+      setResult({ result: outcome.result, label: trimmedLabel });
       setStep("result");
     } catch (importFailure: unknown) {
       setError({ code: "form", message: errorMessage(importFailure) });
@@ -258,10 +309,12 @@ export default function AddSource({
     if (!flow) {
       return null;
     }
-    const FormStep = flow.FormStep;
+    const FormStep = (mode === "reimport" && flow.ReimportStep) || flow.FormStep;
     return (
       <FormStep
         sourceType={selectedType}
+        mode={mode}
+        existingSource={reimportSource}
         label={label}
         onLabelChange={(value) => {
           setLabel(value);
@@ -278,7 +331,11 @@ export default function AddSource({
         onError={(message) => setError({ code: "form", message })}
         onBack={() => {
           setError(null);
-          setStep("catalog");
+          if (reimporting) {
+            onClose();
+          } else {
+            setStep("catalog");
+          }
         }}
         onSubmit={() => void handlePreview()}
       />
@@ -299,8 +356,9 @@ export default function AddSource({
           <p className="eyebrow">Sent verification</p>
           <h2>Confirm Sent mail folders</h2>
           <p>
-            Review which folders hold your Sent mail and how many messages come from your
-            configured addresses. Nothing is imported until you confirm.
+            {reimporting
+              ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
+              : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
           </p>
         </header>
 
@@ -434,14 +492,26 @@ export default function AddSource({
     const dropEntries = Object.entries(result.result.dropReasons).filter(
       ([, count]) => count > 0,
     );
+    const originalNote =
+      (selectedType ? sourceTypeFlow(selectedType.id)?.originalNote : undefined) ??
+      "The original export was not modified.";
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
           <p className="eyebrow">Sent mail import</p>
           <h2>Import complete</h2>
           <p>
-            Sent mail was converted into <code>.eml</code> files in the Private Zone with source
-            id <code>{result.result.sourceId}</code>.
+            {reimporting ? (
+              <>
+                Import again replaced the converted <code>.eml</code> files for this source
+                under the same source id <code>{result.result.sourceId}</code>.
+              </>
+            ) : (
+              <>
+                Sent mail was converted into <code>.eml</code> files in the Private Zone with
+                source id <code>{result.result.sourceId}</code>.
+              </>
+            )}
           </p>
         </header>
 
@@ -520,13 +590,20 @@ export default function AddSource({
             </div>
           </dl>
 
-          <p className="result-meta">The original .pst file was not modified.</p>
+          <p className="result-meta">
+            {originalNote}
+            {reimporting
+              ? " The previous converted mail was replaced only after this import succeeded."
+              : ""}
+          </p>
         </section>
 
         <div className="add-source-actions">
-          <button type="button" className="secondary-button" onClick={resetFlow}>
-            Add another source
-          </button>
+          {reimporting ? null : (
+            <button type="button" className="secondary-button" onClick={resetFlow}>
+              Add another source
+            </button>
+          )}
           <button type="button" className="primary-button" onClick={onClose}>
             Done
           </button>

@@ -833,6 +833,7 @@ impl SourceAdapter for FailingAdapter {
         _source_id: &str,
         _options: &SourceOptions,
         _selection: &[String],
+        _output_dir: &Path,
     ) -> Result<SourceImportResult, AdapterError> {
         Err(AdapterError::Malformed(
             "The PST Adapter returned no output.".to_string(),

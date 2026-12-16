@@ -1,5 +1,6 @@
 import OutlookPstForm from "./OutlookPstForm";
 import type {
+  SourceFlowMode,
   SourceFormStepProps,
   SourceFormValues,
   SourceTypeFlowDefinition,
@@ -16,7 +17,7 @@ function OutlookNewFormStep(props: SourceFormStepProps) {
   return <OutlookPstForm variant="new" {...props} />;
 }
 
-function pstOptions(values: SourceFormValues) {
+function pstOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
   const pstPath = (values.pstPath ?? "").trim();
   return pstPath ? { pstPath } : null;
 }
@@ -26,15 +27,19 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
     id: OUTLOOK_CLASSIC_SOURCE_TYPE,
     addActionLabel: "Add Outlook source",
     missingInputMessage: "Enter the path to your exported .pst file.",
+    reimportMissingInputMessage: "Enter the path to your fresh exported .pst file.",
     buildOptions: pstOptions,
     FormStep: OutlookClassicFormStep,
+    originalNote: "The original .pst file was not modified.",
   },
   [OUTLOOK_NEW_SOURCE_TYPE]: {
     id: OUTLOOK_NEW_SOURCE_TYPE,
     addActionLabel: "Add Outlook (new for Windows) source",
     missingInputMessage: "Enter the path to your exported .pst file.",
+    reimportMissingInputMessage: "Enter the path to your fresh exported .pst file.",
     buildOptions: pstOptions,
     FormStep: OutlookNewFormStep,
+    originalNote: "The original .pst file was not modified.",
   },
 };
 

@@ -33,6 +33,17 @@ export interface SourceApi {
     options: SourceOptions,
     selection: string[],
   ): Promise<SourceImportOutcome>;
+  /**
+   * Import again for an existing Source. Reuses the same source_id/Source
+   * record, takes a fresh Adapter options payload and selection, and updates
+   * label/counts/folders/paths/time only after atomic replacement succeeds.
+   */
+  reimportSource(
+    sourceId: string,
+    label: string,
+    options: SourceOptions,
+    selection: string[],
+  ): Promise<SourceImportOutcome>;
 }
 
 export const tauriSourceApi: SourceApi = {
@@ -43,4 +54,11 @@ export const tauriSourceApi: SourceApi = {
     invoke<SourcePreviewOutcome>("preview_source", { sourceType, options }),
   importSource: (sourceId, options, selection) =>
     invoke<SourceImportOutcome>("import_source", { sourceId, options, selection }),
+  reimportSource: (sourceId, label, options, selection) =>
+    invoke<SourceImportOutcome>("reimport_source", {
+      sourceId,
+      label,
+      options,
+      selection,
+    }),
 };

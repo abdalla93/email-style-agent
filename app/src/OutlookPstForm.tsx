@@ -11,20 +11,32 @@ export type OutlookPstVariant = "classic" | "new";
 interface OutlookPstCopy {
   eyebrow: string;
   heading: string;
+  reimportHeading: string;
   intro: ReactNode;
+  reimportIntro: ReactNode;
   stepsTitle: string;
   steps: ReactNode[];
+  pathHint: string;
+  reimportPathHint: string;
 }
 
 const OUTLOOK_PST_COPY: Record<OutlookPstVariant, OutlookPstCopy> = {
   classic: {
     eyebrow: "Outlook (classic desktop)",
     heading: "Add Outlook source",
+    reimportHeading: "Import again",
     intro: (
       <>
         Export Sent Items from classic Outlook first. The App reads your exported file and
         writes <code>.eml</code> copies into the Private Zone. The original .pst file is not
         modified.
+      </>
+    ),
+    reimportIntro: (
+      <>
+        Choose a fresh classic Outlook export for this source. Your previous{" "}
+        <code>.eml</code> files stay in place until the new import succeeds; the original .pst
+        file is not modified.
       </>
     ),
     stepsTitle: "Export Sent Items to a .pst file",
@@ -34,15 +46,27 @@ const OUTLOOK_PST_COPY: Record<OutlookPstVariant, OutlookPstCopy> = {
       "Select the Sent Items folder (include subfolders if you use them).",
       "Finish the export, then enter the name and exported .pst path below.",
     ],
+    pathHint:
+      "Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched.",
+    reimportPathHint:
+      "Choose a fresh .pst file to fill this field, or type or paste its path. The previous converted mail is replaced only after you confirm and the import succeeds.",
   },
   new: {
     eyebrow: "Outlook (new for Windows)",
     heading: "Add Outlook (new for Windows) source",
+    reimportHeading: "Import again",
     intro: (
       <>
         Export Sent mail from new Outlook first. The App reads your mail-only exported file
         and writes <code>.eml</code> copies into the Private Zone. The original .pst file is
         not modified.
+      </>
+    ),
+    reimportIntro: (
+      <>
+        Choose a fresh new Outlook export for this source. Your previous{" "}
+        <code>.eml</code> files stay in place until the new import succeeds; the original .pst
+        file is not modified.
       </>
     ),
     stepsTitle: "Export mail to a .pst file in new Outlook",
@@ -51,6 +75,10 @@ const OUTLOOK_PST_COPY: Record<OutlookPstVariant, OutlookPstCopy> = {
       "Choose the mail-only .pst export. Calendar and contacts are not included in this export.",
       "Wait for the export to finish, then enter the name and exported .pst path below.",
     ],
+    pathHint:
+      "Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched.",
+    reimportPathHint:
+      "Choose a fresh .pst file to fill this field, or type or paste its path. The previous converted mail is replaced only after you confirm and the import succeeds.",
   },
 };
 
@@ -60,6 +88,8 @@ export interface OutlookPstFormProps extends SourceFormStepProps {
 
 export default function OutlookPstForm({
   variant,
+  mode,
+  existingSource,
   label,
   onLabelChange,
   values,
@@ -73,6 +103,7 @@ export default function OutlookPstForm({
 }: OutlookPstFormProps) {
   const copy = OUTLOOK_PST_COPY[variant];
   const headingId = `outlook-export-steps-${variant}`;
+  const reimporting = mode === "reimport";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,8 +114,13 @@ export default function OutlookPstForm({
     <div className="add-source" data-testid="add-source">
       <header className="add-source-head">
         <p className="eyebrow">{copy.eyebrow}</p>
-        <h2>{copy.heading}</h2>
-        <p>{copy.intro}</p>
+        <h2>{reimporting ? copy.reimportHeading : copy.heading}</h2>
+        <p>{reimporting ? copy.reimportIntro : copy.intro}</p>
+        {reimporting && existingSource ? (
+          <p className="setup-hint">
+            Existing source id <code>{existingSource.sourceId}</code> · {existingSource.typeLabel}
+          </p>
+        ) : null}
       </header>
 
       <section className="card outlook-steps" aria-labelledby={headingId}>
@@ -121,7 +157,7 @@ export default function OutlookPstForm({
           filters={PST_FILE_FILTERS}
           disabled={busy !== null}
           onPickError={onError}
-          hint="Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched."
+          hint={reimporting ? copy.reimportPathHint : copy.pathHint}
         />
 
         <SourceErrorAlert error={error} />

@@ -170,6 +170,7 @@ function makeApi(overrides: Partial<SourceApi> = {}): SourceApi {
     addSource: vi.fn(),
     previewSource: vi.fn(),
     importSource: vi.fn(),
+    reimportSource: vi.fn(),
     ...overrides,
   };
 }

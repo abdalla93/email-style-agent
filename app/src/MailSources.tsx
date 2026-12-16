@@ -5,7 +5,8 @@ import { tauriSourceApi } from "./sourceApi";
 import type { SourceApi } from "./sourceApi";
 import { tauriSourcePicker } from "./sourcePicker";
 import type { SourcePicker } from "./sourcePicker";
-import type { SourcesView } from "./types";
+import { sourceTypeFlow } from "./sourceTypeFlows";
+import type { SourceView, SourcesView } from "./types";
 import "./sources.css";
 
 function errorMessage(error: unknown): string {
@@ -31,6 +32,22 @@ export default function MailSources({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [reimportSource, setReimportSource] = useState<SourceView | null>(null);
+
+  function openAddFlow() {
+    setReimportSource(null);
+    setAdding(true);
+  }
+
+  function openReimportFlow(source: SourceView) {
+    setReimportSource(source);
+    setAdding(true);
+  }
+
+  function closeFlow() {
+    setAdding(false);
+    setReimportSource(null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -79,11 +96,13 @@ export default function MailSources({
 
       {adding ? (
         <AddSource
+          key={reimportSource?.sourceId ?? "add"}
           api={api}
           picker={picker}
           providers={view?.providers ?? []}
+          reimportSource={reimportSource}
           onViewChange={(next) => setView(next)}
-          onClose={() => setAdding(false)}
+          onClose={closeFlow}
         />
       ) : (
         <>
@@ -122,7 +141,7 @@ export default function MailSources({
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => setAdding(true)}
+                onClick={openAddFlow}
               >
                 Add source
               </button>
@@ -139,13 +158,15 @@ export default function MailSources({
                 <button
                   type="button"
                   className="primary-button"
-                  onClick={() => setAdding(true)}
+                  onClick={openAddFlow}
                 >
                   Add source
                 </button>
               </div>
               <ul className="source-list" data-testid="source-list">
-                {view.sources.map((source) => (
+                {view.sources.map((source) => {
+                  const canReimport = sourceTypeFlow(source.type) !== undefined;
+                  return (
                   <li
                     key={source.sourceId}
                     className="card source-card"
@@ -156,13 +177,25 @@ export default function MailSources({
                         <h2>{source.label}</h2>
                         <p className="source-type">{source.typeLabel}</p>
                       </div>
-                      <span
-                        className={`badge ${
-                          source.status === "imported" ? "badge-imported" : "badge-registered"
-                        }`}
-                      >
-                        {source.status === "imported" ? "Imported" : "Not imported"}
-                      </span>
+                      <div className="source-card-actions">
+                        <span
+                          className={`badge ${
+                            source.status === "imported" ? "badge-imported" : "badge-registered"
+                          }`}
+                        >
+                          {source.status === "imported" ? "Imported" : "Not imported"}
+                        </span>
+                        {canReimport ? (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            data-testid={`import-again-${source.sourceId}`}
+                            onClick={() => openReimportFlow(source)}
+                          >
+                            Import again
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
                     <dl className="source-facts">
                       <div>
@@ -203,7 +236,8 @@ export default function MailSources({
                       ) : null}
                     </dl>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </>
           ) : null}

@@ -22,6 +22,12 @@ Usage::
     python scripts/pst_adapter.py preview --workspace <dir> --pst <file.pst>
     python scripts/pst_adapter.py import --workspace <dir> --pst <file.pst> \
         --source-id <id> --folder "Sent Items" [--folder ...]
+    python scripts/pst_adapter.py import ... --output-dir <staging-dir>
+
+When ``--output-dir`` is supplied (the shared Source workflow does this), the
+adapter writes only into that staging directory; the workflow owns the atomic
+swap into ``data/private/eml/<source_id>/``. Without it, direct CLI use keeps
+the standalone staging/backup swap for backwards compatibility.
 """
 
 from __future__ import annotations
@@ -480,6 +486,7 @@ def import_pst(
     pst_path: Path,
     source_id: str,
     selected_folders: list[str],
+    output_dir: Path | None = None,
 ) -> dict:
     """Convert matching messages from selected folders into .eml + manifest."""
     source_id = _validate_source_id(source_id)
@@ -493,7 +500,12 @@ def import_pst(
         raise AdapterDomainError("no_folders_selected")
 
     pff = _open_pst(pst_path)
-    staged = workspace / "data" / "private" / "eml" / f".staging-{source_id}-{os.getpid()}"
+    owns_staging = output_dir is None
+    eml_root = workspace / "data" / "private" / "eml"
+    if owns_staging:
+        staged = eml_root / f".staging-{source_id}-{os.getpid()}"
+    else:
+        staged = output_dir
     try:
         all_folders = _iter_folders(pff)
         by_path = {path: folder for path, folder in all_folders}
@@ -508,9 +520,9 @@ def import_pst(
         if not any_messages:
             raise AdapterDomainError("empty_pst")
 
-        if staged.exists():
+        if owns_staging and staged.exists():
             shutil.rmtree(staged)
-        staged.mkdir(parents=True)
+        staged.mkdir(parents=True, exist_ok=True)
 
         imported = 0
         skipped = 0
@@ -600,28 +612,28 @@ def import_pst(
             encoding="utf-8",
         )
 
-        eml_root = workspace / "data" / "private" / "eml"
-        eml_root.mkdir(parents=True, exist_ok=True)
-        final_dir = eml_root / source_id
-        backup_dir = eml_root / f".old-{source_id}-{os.getpid()}"
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir)
-        if final_dir.exists():
-            final_dir.rename(backup_dir)
-        try:
-            staged.rename(final_dir)
-        except Exception:
+        if owns_staging:
+            eml_root.mkdir(parents=True, exist_ok=True)
+            final_dir = eml_root / source_id
+            backup_dir = eml_root / f".old-{source_id}-{os.getpid()}"
+            if backup_dir.exists():
+                shutil.rmtree(backup_dir)
             if final_dir.exists():
-                shutil.rmtree(final_dir, ignore_errors=True)
-            if backup_dir.exists():
-                backup_dir.rename(final_dir)
-            raise
-        else:
-            if backup_dir.exists():
-                shutil.rmtree(backup_dir, ignore_errors=True)
+                final_dir.rename(backup_dir)
+            try:
+                staged.rename(final_dir)
+            except Exception:
+                if final_dir.exists():
+                    shutil.rmtree(final_dir, ignore_errors=True)
+                if backup_dir.exists():
+                    backup_dir.rename(final_dir)
+                raise
+            else:
+                if backup_dir.exists():
+                    shutil.rmtree(backup_dir, ignore_errors=True)
     finally:
         pff.close()
-        if staged.exists():
+        if owns_staging and staged.exists():
             shutil.rmtree(staged, ignore_errors=True)
 
     return {
@@ -647,12 +659,19 @@ def parse_args(argv: list[str] | None) -> tuple[str, dict]:
         "workspace": None,
         "pst": None,
         "source_id": None,
+        "output_dir": None,
         "folders": [],
     }
     index = 1
     while index < len(args):
         token = args[index]
-        if token in ("--workspace", "--pst", "--source-id", "--folder"):
+        if token in (
+            "--workspace",
+            "--pst",
+            "--source-id",
+            "--output-dir",
+            "--folder",
+        ):
             if index + 1 >= len(args):
                 raise ValueError("missing argument value")
             value = args[index + 1]
@@ -663,6 +682,8 @@ def parse_args(argv: list[str] | None) -> tuple[str, dict]:
                 options["pst"] = value
             elif token == "--source-id":
                 options["source_id"] = value
+            elif token == "--output-dir":
+                options["output_dir"] = value
             else:
                 options["folders"].append(value)
             continue
@@ -689,6 +710,7 @@ def main(argv: list[str] | None) -> int:
                 pst_path,
                 options["source_id"],
                 list(options["folders"]),
+                Path(options["output_dir"]) if options["output_dir"] else None,
             )
         else:
             raise ValueError("unknown command")

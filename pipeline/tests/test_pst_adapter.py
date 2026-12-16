@@ -234,6 +234,44 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(sha256_file(FIXTURE_PST), before_hash)
         self.assertEqual(FIXTURE_PST.stat().st_size, before_size)
 
+    def test_output_dir_writes_only_staging_and_leaves_final_directory_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = make_workspace(Path(tmp))
+            final_dir = workspace / "data" / "private" / "eml" / "src_outlook_0001"
+            final_dir.mkdir(parents=True)
+            previous = final_dir / "msg-0001.eml"
+            previous.write_bytes(b"PREVIOUS-EML-CONTENT\n")
+            staging = workspace / "data" / "private" / "eml" / ".staging-test"
+            result = run_cli(
+                "import",
+                "--workspace",
+                str(workspace),
+                "--pst",
+                str(FIXTURE_PST),
+                "--source-id",
+                "src_outlook_0001",
+                "--output-dir",
+                str(staging),
+                "--folder",
+                "Sent Items",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = parse_single_json_line(result)
+            self.assertEqual(payload["status"], "ok")
+            self.assertEqual(payload["sourceId"], "src_outlook_0001")
+            self.assertEqual(payload["imported"], 3)
+            self.assertEqual(
+                payload["emlDirectory"], "data/private/eml/src_outlook_0001"
+            )
+            self.assertEqual(
+                payload["manifestPath"],
+                "data/private/eml/src_outlook_0001/import_manifest.jsonl",
+            )
+            self.assertEqual(len(list(staging.glob("*.eml"))), 3)
+            self.assertTrue((staging / "import_manifest.jsonl").is_file())
+            self.assertEqual(list(final_dir.iterdir()), [previous])
+            self.assertEqual(previous.read_bytes(), b"PREVIOUS-EML-CONTENT\n")
+
     def test_eml_preserves_headers_bodies_and_attachments(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = make_workspace(Path(tmp))
