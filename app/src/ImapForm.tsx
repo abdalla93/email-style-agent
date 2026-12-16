@@ -5,6 +5,7 @@ import {
   getImapPreset,
   isImapCustomPreset,
 } from "./imapPresets";
+import MaskedSecretInput from "./MaskedSecretInput";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
 
@@ -224,10 +225,9 @@ export default function ImapSourceForm({
 
             <div className="setup-field">
               <label htmlFor="imap-password">App password</label>
-              <input
+              <MaskedSecretInput
                 id="imap-password"
                 className="text-input"
-                type="password"
                 value={values.password ?? ""}
                 onChange={(event) =>
                   onValueChange("password", event.target.value)
@@ -250,10 +250,9 @@ export default function ImapSourceForm({
             <label htmlFor="imap-new-password">
               New app password (optional)
             </label>
-            <input
+            <MaskedSecretInput
               id="imap-new-password"
               className="text-input"
-              type="password"
               value={values.password ?? ""}
               onChange={(event) =>
                 onValueChange("password", event.target.value)

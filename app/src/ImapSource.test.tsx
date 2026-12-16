@@ -532,6 +532,11 @@ describe("IMAP Source Type catalog and form", () => {
     expect(screen.getByLabelText("Source name")).toHaveValue("Mira Gmail");
     expect(screen.getByLabelText("IMAP username")).toHaveValue(USERNAME);
     expect(screen.getByLabelText("App password")).toHaveValue(SECRET);
+    expect(screen.getByLabelText("App password")).toHaveAttribute(
+      "type",
+      "password",
+    );
+    expect(document.body.innerHTML).not.toContain(SECRET);
 
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
