@@ -6,7 +6,7 @@
 
 **Decision refs:** Q27, Q29, Q35, Q36 · ADR 0004
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The Add source catalog shows **Outlook (classic desktop)** and **Outlook (new for Windows)** enabled, in that order, with accurate descriptions; the new tile explains new Outlook's mail-only `.pst` export via Settings → Files → Export → Get started and notes calendar/contacts are not in that export.
 - [ ] Adding an Outlook (new for Windows) Source records type `outlook_new_pst` and a stable `src_outlook_new_0001`-style id; classic keeps `src_outlook_0001`; `sources.json` stays schema version 1 with friendly per-type labels in Views.
@@ -15,3 +15,7 @@
 - [ ] The Source workflow seam is Source-Type-driven for all later adapters: catalog/provider options, add-source validation, adapter dispatch, preview/import workflow and frontend Source-Type step slots/components are pluggable without editing shared screen composition or duplicating registry/confirmation/manifest logic; Tauri commands remain thin wrappers.
 - [ ] Tests: existing Python PST adapter tests stay green; Rust workflow-seam contract tests cover catalog order/availability, both Outlook types' add/preview/confirmation/import/error and source-id prefixes; Vitest tests cover the new tile, instructions, picker/path, preview, confirm, result, error, and updated catalog expectations.
 - [ ] `scripts/check.ps1` passes on the ticket branch.
+
+## Comments
+
+Closed 2026-12-16. Merged `ticket/02-outlook-new-pst-source` (b3db268) into `feat/mail-source-expansion` at 6794bf8; verified full check gate green (186 frontend tests, new Rust outlook_new_pst_contract covering real embedded Python + synthetic PST fixture). Generalized Source Type catalog/workflow/registry and pluggable frontend form slots; added Outlook (new for Windows) tile and instructions.
