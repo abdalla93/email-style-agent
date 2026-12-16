@@ -23,6 +23,7 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+tauri-plugin-dialog = "2"
 
 # Structural lints intentionally allowed: Tauri wire view models are large value enums and
 # workflow signatures mirror the command surface; shrinking/boxing them is not worth the churn.
