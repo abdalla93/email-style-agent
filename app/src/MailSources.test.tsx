@@ -40,9 +40,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "gmail_takeout",
     label: "Gmail / Google Workspace",
-    description: "Google Takeout Sent mail (.mbox).",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "mbox_file",
@@ -83,7 +84,6 @@ const providers: SourceProviderOption[] = [
 ];
 
 const comingLaterIds = [
-  "gmail_takeout",
   "mbox_file",
   "thunderbird",
   "microsoft_graph",
@@ -341,7 +341,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers both Outlook types, EML files, and IMAP enabled and lists the other four as coming later in catalog order", async () => {
+  it("offers Outlook classic, new Outlook, Gmail / Google Workspace, EML files, and IMAP enabled and lists the other three as coming later in catalog order", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -376,6 +376,14 @@ describe("Add source flow", () => {
       screen.getByRole("button", { name: "Add Outlook (new for Windows) source" }),
     ).toBeEnabled();
 
+    const gmailCard = screen.getByTestId("provider-gmail_takeout");
+    expect(gmailCard).toHaveTextContent("Gmail / Google Workspace");
+    expect(gmailCard).toHaveTextContent(/Google Takeout/i);
+    expect(gmailCard).toHaveTextContent(/Takeout → Mail/i);
+    expect(gmailCard).toHaveTextContent(/\.mbox, \.zip, or \.tgz archive/i);
+    expect(
+      screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+    ).toBeEnabled();
     const imapCard = screen.getByTestId("provider-imap");
     expect(imapCard).toHaveTextContent("IMAP (read-only)");
     expect(imapCard).not.toHaveTextContent(/coming later/i);

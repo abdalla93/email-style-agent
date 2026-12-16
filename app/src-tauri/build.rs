@@ -33,6 +33,11 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         pipeline_root.join("scripts").join("smoke.py"),
         pipeline_root.join("scripts").join("pst_adapter.py"),
         pipeline_root.join("scripts").join("imap_adapter.py"),
+        pipeline_root.join("scripts").join("eml_adapter.py"),
+        pipeline_root
+            .join("scripts")
+            .join("gmail_takeout_adapter.py"),
+        pipeline_root.join("scripts").join("mbox_common.py"),
         pipeline_root.join("scripts").join("parse.py"),
         pipeline_root.join("scripts").join("injection_scan.py"),
         pipeline_root.join("scripts").join("redact.py"),
@@ -146,6 +151,8 @@ fn check_pipeline_bundle(pipeline_root: &Path) {
         "scripts/pst_adapter.py",
         "scripts/imap_adapter.py",
         "scripts/eml_adapter.py",
+        "scripts/gmail_takeout_adapter.py",
+        "scripts/mbox_common.py",
         "scripts/parse.py",
         "scripts/injection_scan.py",
         "scripts/redact.py",

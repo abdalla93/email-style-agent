@@ -15,9 +15,11 @@
 //! [`PstSourceAdapter`], which runs `scripts/pst_adapter.py` (libpff-python)
 //! through the embedded interpreter. The EML files Source Type uses
 //! [`EmlSourceAdapter`], which runs the stdlib-only `scripts/eml_adapter.py`.
-//! Adding a future Adapter only needs to implement [`SourceAdapter`], register
-//! it, and produce the same `.eml` + manifest layout; downstream stages stay
-//! provider-agnostic.
+//! Gmail / Google Workspace runs the stdlib-only [`GmailTakeoutSourceAdapter`]
+//! (`scripts/gmail_takeout_adapter.py`) for Takeout `.mbox`/`.zip`/`.tgz`
+//! exports. Adding a future Adapter only needs to implement [`SourceAdapter`],
+//! register it, and produce the same `.eml` + manifest layout; downstream
+//! stages stay provider-agnostic.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -55,7 +57,13 @@ const SOURCES_SCHEMA: u32 = 1;
 const COMING_LATER_NOTE: &str = "Coming later";
 const PST_PATH_OPTION: &str = "pstPath";
 const EML_PATH_OPTION: &str = "emlPath";
+const GMAIL_PATHS_OPTION: &str = "gmailPaths";
+const GMAIL_PATH_OPTION: &str = "gmailPath";
 const IMPORT_MANIFEST_FILE: &str = "import_manifest.jsonl";
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn unique_suffix() -> String {
@@ -78,8 +86,9 @@ pub struct SourceTypeDescriptor {
 }
 
 /// The eight Source Types in the agreed display order. Classic Outlook, new
-/// Outlook, EML files, and read-only IMAP are available; the remaining four
-/// stay listed as coming later until their Adapter tickets land.
+/// Outlook, Gmail / Google Workspace, EML files, and read-only IMAP are
+/// available; the remaining three stay listed as coming later until their
+/// Adapter tickets land.
 pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
     SourceTypeDescriptor {
         id: PROVIDER_OUTLOOK_PST,
@@ -101,9 +110,9 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         id: PROVIDER_GMAIL_TAKEOUT,
         label: "Gmail / Google Workspace",
         prefix: "gmail",
-        description: "Google Takeout Sent mail (.mbox).",
-        available: false,
-        availability_note: Some(COMING_LATER_NOTE),
+        description: "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+        available: true,
+        availability_note: None,
     },
     SourceTypeDescriptor {
         id: PROVIDER_MBOX_FILE,
@@ -325,6 +334,10 @@ pub struct SourceFolderInfo {
     pub total_messages: u32,
     pub from_match_messages: u32,
     pub candidate: bool,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub sent_label_messages: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub candidate_messages: u32,
 }
 
 pub use SourceFolderInfo as PstFolderInfo;
@@ -351,6 +364,12 @@ pub struct SourcePreview {
     /// for PST folder previews.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<SourceFileInfo>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub total_message_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub sent_label_message_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub from_match_message_count: u32,
 }
 
 pub use SourcePreview as PstPreview;
@@ -398,6 +417,12 @@ pub enum SourceErrorCode {
     ReplaceFailed,
     InvalidLabel,
     SourcesStoreCorrupt,
+    ExportNotFound,
+    EmptyExport,
+    InvalidArchive,
+    InvalidExport,
+    NoSentCandidates,
+    UnknownEntry,
     AuthFailed,
     ImapAccessDisabled,
     MissingCredentials,
@@ -405,7 +430,6 @@ pub enum SourceErrorCode {
     NetworkFailed,
     NetworkTimeout,
     TlsFailed,
-    NoSentCandidates,
     CredentialStoreFailed,
     ProfileMissing,
     ProfileInvalid,
@@ -422,6 +446,12 @@ impl SourceErrorCode {
             "eml_not_found" => Self::EmlNotFound,
             "empty_eml" => Self::EmptyEml,
             "invalid_eml_archive" => Self::InvalidEmlArchive,
+            "export_not_found" => Self::ExportNotFound,
+            "empty_export" => Self::EmptyExport,
+            "invalid_archive" => Self::InvalidArchive,
+            "invalid_export" => Self::InvalidExport,
+            "no_sent_candidates" => Self::NoSentCandidates,
+            "unknown_entry" => Self::UnknownEntry,
             "setup_missing" => Self::SetupMissing,
             "setup_invalid" => Self::SetupInvalid,
             "no_configured_addresses" => Self::NoConfiguredAddresses,
@@ -447,7 +477,6 @@ impl SourceErrorCode {
             "network_failed" => Self::NetworkFailed,
             "network_timeout" => Self::NetworkTimeout,
             "tls_failed" => Self::TlsFailed,
-            "no_sent_candidates" => Self::NoSentCandidates,
             "credential_store_failed" => Self::CredentialStoreFailed,
             "profile_missing" => Self::ProfileMissing,
             "profile_invalid" => Self::ProfileInvalid,
@@ -489,6 +518,36 @@ impl SourceErrorCode {
                 "EML archive could not be read",
                 "The selected .zip file is not a valid archive or it is corrupt.",
                 "Choose a valid .zip archive of .eml files, or choose a folder instead.",
+            ),
+            Self::ExportNotFound => (
+                "Export not found",
+                "The selected Takeout export, archive, or folder was not found. It may have been moved or renamed.",
+                "Download or extract the Google Takeout export again, then choose the .mbox, .zip, .tgz, or folder.",
+            ),
+            Self::EmptyExport => (
+                "Export has no mail",
+                "No messages were found in the selected Takeout export or archive.",
+                "Choose a Takeout mail export that includes the Sent label or all mail (.mbox, .zip, or .tgz).",
+            ),
+            Self::InvalidArchive => (
+                "Takeout archive could not be opened",
+                "The selected .zip or .tgz archive is damaged or contains unsafe paths.",
+                "Download the Takeout archive again, or extract it and choose the .mbox files or folder.",
+            ),
+            Self::InvalidExport => (
+                "Export could not be read",
+                "The selected file is not a supported Takeout mail export or it is malformed.",
+                "Choose an extracted .mbox file, a .zip or .tgz Takeout archive, or a folder of .mbox files.",
+            ),
+            Self::NoSentCandidates => (
+                "No Sent mail candidates found",
+                "No messages matched your configured sending addresses and the Gmail Sent label.",
+                "Export the Sent label (or all mail) from Google Takeout, or check your configured sending addresses and try again.",
+            ),
+            Self::UnknownEntry => (
+                "Export entry not found",
+                "One of the selected export entries is not present in this Takeout export.",
+                "Inspect the export again and choose from the listed entries.",
             ),
             Self::SetupMissing | Self::SetupInvalid => (
                 "Workspace setup is incomplete",
@@ -605,11 +664,6 @@ impl SourceErrorCode {
                 "The TLS certificate could not be verified for this mail server.",
                 "Use the provider's preset server and port; certificate verification is always on.",
             ),
-            Self::NoSentCandidates => (
-                "No Sent folder found",
-                "The IMAP server did not report a Sent folder with the \\Sent special-use flag.",
-                "Check that your mailbox has a Sent folder and try again, or use a local export Source Type.",
-            ),
             Self::CredentialStoreFailed => (
                 "Credentials could not be saved",
                 "The app password could not be stored in Windows Credential Manager. No converted mail was replaced.",
@@ -641,7 +695,16 @@ impl SourceErrorCode {
     /// Source-Type-aware presentation: EML keeps its own wording for shared
     /// Adapter failure codes; all other Source Types keep the classic PST text.
     pub fn presentation_for(self, source_type: &str) -> (&'static str, &'static str, &'static str) {
-        if source_type == PROVIDER_EML_FILES {
+        if source_type == PROVIDER_IMAP {
+            match self {
+                Self::NoSentCandidates => (
+                    "No Sent folder found",
+                    "The IMAP server did not report a Sent folder with the \\Sent special-use flag.",
+                    "Check that your mailbox has a Sent folder and try again, or use a local export Source Type.",
+                ),
+                _ => self.presentation(),
+            }
+        } else if source_type == PROVIDER_EML_FILES {
             match self {
                 Self::AdapterUnavailable | Self::AdapterMissing => (
                     "EML Adapter is missing",
@@ -661,6 +724,30 @@ impl SourceErrorCode {
                 Self::MalformedOutput => (
                     "Unexpected EML Adapter output",
                     "The EML Adapter returned output that could not be read. No mail was modified.",
+                    "Run Diagnostics to verify the bundled pipeline, then try again.",
+                ),
+                _ => self.presentation(),
+            }
+        } else if source_type == PROVIDER_GMAIL_TAKEOUT {
+            match self {
+                Self::AdapterUnavailable | Self::AdapterMissing => (
+                    "Gmail Adapter is missing",
+                    "The bundled Python pipeline is not available.",
+                    pipeline::VENDOR_HINT,
+                ),
+                Self::AdapterFailed => (
+                    "Gmail import failed",
+                    "The Gmail Adapter could not complete. The original export was not modified.",
+                    "Check the Takeout export and try again, or run Diagnostics.",
+                ),
+                Self::Timeout => (
+                    "Gmail Adapter timed out",
+                    "The Gmail Adapter did not finish in time.",
+                    "Try again; for a very large Takeout export, choose a smaller archive or fewer split parts first.",
+                ),
+                Self::MalformedOutput => (
+                    "Unexpected Gmail Adapter output",
+                    "The Gmail Adapter returned output that could not be read. No mail was modified.",
                     "Run Diagnostics to verify the bundled pipeline, then try again.",
                 ),
                 _ => self.presentation(),
@@ -761,6 +848,18 @@ impl SourceOptions {
 
     pub fn eml_path(path: impl Into<String>) -> Self {
         Self::new().with(EML_PATH_OPTION, path.into())
+    }
+
+    pub fn gmail_paths<I, S>(paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let values = paths
+            .into_iter()
+            .map(|path| serde_json::Value::String(path.into()))
+            .collect();
+        Self::new().with(GMAIL_PATHS_OPTION, serde_json::Value::Array(values))
     }
 
     pub fn get_str(&self, key: &str) -> Option<&str> {
@@ -916,11 +1015,13 @@ impl SourceAdapterRegistry {
     }
 
     /// All builtin Source Adapters for production workflows: PST (classic and
-    /// new Outlook), EML files, and read-only IMAP.
+    /// new Outlook), EML files, Gmail / Google Workspace Takeout, and read-only
+    /// IMAP.
     pub fn with_builtin_adapters(paths: PipelinePaths) -> Self {
         Self::new()
             .register(Box::new(PstSourceAdapter::new(paths.clone())))
             .register(Box::new(EmlSourceAdapter::new(paths.clone())))
+            .register(Box::new(GmailTakeoutSourceAdapter::new(paths.clone())))
             .register(Box::new(ImapSourceAdapter::new(paths)))
     }
 
@@ -1972,6 +2073,12 @@ struct RawPreview {
     candidate_folder_count: u32,
     #[serde(default)]
     candidate_message_count: u32,
+    #[serde(default)]
+    total_message_count: u32,
+    #[serde(default)]
+    sent_label_message_count: u32,
+    #[serde(default)]
+    from_match_message_count: u32,
 }
 
 #[derive(Deserialize)]
@@ -2225,6 +2332,9 @@ impl SourceAdapter for PstSourceAdapter {
             candidate_folder_count: raw.candidate_folder_count,
             candidate_message_count: raw.candidate_message_count,
             files: Vec::new(),
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: raw.sent_label_message_count,
+            from_match_message_count: raw.from_match_message_count,
         })
     }
 
@@ -2423,6 +2533,9 @@ impl SourceAdapter for ImapSourceAdapter {
             candidate_folder_count: raw.candidate_folder_count,
             candidate_message_count: raw.candidate_message_count,
             files: Vec::new(),
+            total_message_count: 0,
+            sent_label_message_count: 0,
+            from_match_message_count: 0,
         })
     }
 
@@ -2553,6 +2666,9 @@ impl SourceAdapter for EmlSourceAdapter {
                 from_match_messages: raw.from_match_files,
                 candidate: true,
             }],
+            total_message_count: 0,
+            sent_label_message_count: 0,
+            from_match_message_count: 0,
         })
     }
 
@@ -2589,6 +2705,201 @@ impl SourceAdapter for EmlSourceAdapter {
         let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
             AdapterError::Malformed(
                 "The EML Adapter import result could not be parsed.".to_string(),
+            )
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourceImportResult {
+            source_id: raw.source_id,
+            imported: raw.imported,
+            skipped: raw.skipped,
+            dropped: raw.dropped,
+            skip_reasons: raw.skip_reasons,
+            drop_reasons: raw.drop_reasons,
+            folders: raw.folders,
+            eml_directory: raw.eml_directory,
+            manifest_path: raw.manifest_path,
+        })
+    }
+}
+
+fn gmail_paths_from_options(
+    options: &SourceOptions,
+    missing_detail: &str,
+) -> Result<Vec<PathBuf>, AdapterError> {
+    let mut raw_paths: Vec<String> = Vec::new();
+    if let Some(value) = options.0.get(GMAIL_PATHS_OPTION) {
+        match value {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    if let Some(text) = item.as_str() {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() && !raw_paths.iter().any(|item| item == trimmed) {
+                            raw_paths.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+            serde_json::Value::String(text) => {
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    raw_paths.push(trimmed.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    if raw_paths.is_empty()
+        && let Some(text) = options.get_str(GMAIL_PATH_OPTION)
+    {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            raw_paths.push(trimmed.to_string());
+        }
+    }
+    if raw_paths.is_empty() {
+        return Err(AdapterError::DomainDetail(
+            SourceErrorCode::ExportNotFound,
+            missing_detail.to_string(),
+        ));
+    }
+    let mut paths = Vec::with_capacity(raw_paths.len());
+    for raw in raw_paths {
+        let path = PathBuf::from(raw);
+        if !path.exists() {
+            return Err(AdapterError::Domain(SourceErrorCode::ExportNotFound));
+        }
+        paths.push(path);
+    }
+    Ok(paths)
+}
+
+/// Production Gmail / Google Workspace Takeout Adapter backed by the bundled
+/// stdlib-only Python pipeline (`scripts/gmail_takeout_adapter.py`).
+pub struct GmailTakeoutSourceAdapter {
+    paths: PipelinePaths,
+    preview_timeout: Duration,
+    import_timeout: Duration,
+}
+
+impl GmailTakeoutSourceAdapter {
+    pub fn new(paths: PipelinePaths) -> Self {
+        Self {
+            paths,
+            preview_timeout: PREVIEW_TIMEOUT,
+            import_timeout: IMPORT_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeouts(
+        paths: PipelinePaths,
+        preview_timeout: Duration,
+        import_timeout: Duration,
+    ) -> Self {
+        Self {
+            paths,
+            preview_timeout,
+            import_timeout,
+        }
+    }
+}
+
+impl SourceAdapter for GmailTakeoutSourceAdapter {
+    fn source_types(&self) -> &'static [&'static str] {
+        &[PROVIDER_GMAIL_TAKEOUT]
+    }
+
+    fn preview(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        options: &SourceOptions,
+    ) -> Result<SourcePreview, AdapterError> {
+        let export_paths = gmail_paths_from_options(
+            options,
+            "Choose a Takeout export, archive, or folder to inspect.",
+        )?;
+        let mut args = vec![
+            OsString::from("preview"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+        ];
+        for path in &export_paths {
+            args.push(OsString::from("--path"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.gmail_takeout_adapter_script(),
+            "Gmail",
+            args,
+            workspace,
+            self.preview_timeout,
+        )?;
+        let raw: RawPreview = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed("The Gmail Adapter preview could not be parsed.".to_string())
+        })?;
+        if raw.status != "ok" {
+            return Err(AdapterError::Domain(SourceErrorCode::MalformedOutput));
+        }
+        Ok(SourcePreview {
+            pst_file_name: raw.pst_file_name,
+            configured_address_count: raw.configured_address_count,
+            folders: raw.folders,
+            candidate_folder_count: raw.candidate_folder_count,
+            candidate_message_count: raw.candidate_message_count,
+            files: Vec::new(),
+            total_message_count: raw.total_message_count,
+            sent_label_message_count: raw.sent_label_message_count,
+            from_match_message_count: raw.from_match_message_count,
+        })
+    }
+
+    fn import(
+        &self,
+        workspace: &Path,
+        _source_type: &str,
+        source_id: &str,
+        options: &SourceOptions,
+        entries: &[String],
+        output_dir: &Path,
+    ) -> Result<SourceImportResult, AdapterError> {
+        let export_paths = gmail_paths_from_options(
+            options,
+            "Choose a Takeout export, archive, or folder to import.",
+        )?;
+        let mut args = vec![
+            OsString::from("import"),
+            OsString::from("--workspace"),
+            workspace.as_os_str().to_os_string(),
+            OsString::from("--source-id"),
+            OsString::from(source_id),
+            OsString::from("--output-dir"),
+            output_dir.as_os_str().to_os_string(),
+        ];
+        for path in &export_paths {
+            args.push(OsString::from("--path"));
+            args.push(path.as_os_str().to_os_string());
+        }
+        for entry in entries {
+            if entry.trim().is_empty() {
+                continue;
+            }
+            args.push(OsString::from("--entry"));
+            args.push(OsString::from(entry));
+        }
+        let value = run_adapter_script(
+            &self.paths,
+            self.paths.gmail_takeout_adapter_script(),
+            "Gmail",
+            args,
+            workspace,
+            self.import_timeout,
+        )?;
+        let raw: RawImportResult = serde_json::from_value(value).map_err(|_| {
+            AdapterError::Malformed(
+                "The Gmail Adapter import result could not be parsed.".to_string(),
             )
         })?;
         if raw.status != "ok" {

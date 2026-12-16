@@ -302,15 +302,28 @@ fn provider_catalog_offers_both_outlook_types_first_and_lists_other_six_as_comin
             "new Outlook description should mention {needle}: {description}"
         );
     }
+    let gmail = catalog
+        .iter()
+        .find(|item| item.id == PROVIDER_GMAIL_TAKEOUT)
+        .unwrap();
+    assert!(gmail.available);
+    assert!(gmail.availability_note.is_none());
+    let gmail_description = gmail.description.to_lowercase();
+    for needle in [
+        "takeout", "mail", "sent", "all mail", ".mbox", ".zip", ".tgz",
+    ] {
+        assert!(
+            gmail_description.contains(needle),
+            "Gmail description should mention {needle}: {gmail_description}"
+        );
+    }
     let eml_files = catalog
         .iter()
         .find(|item| item.id == PROVIDER_EML_FILES)
         .unwrap();
     assert!(eml_files.available);
     assert!(eml_files.availability_note.is_none());
-
     for coming in [
-        PROVIDER_GMAIL_TAKEOUT,
         PROVIDER_MBOX_FILE,
         PROVIDER_THUNDERBIRD,
         PROVIDER_MICROSOFT_GRAPH,
@@ -396,11 +409,11 @@ fn add_source_records_type_label_and_stable_source_id_and_rejects_coming_later()
     match add_source(
         &workspace,
         "2026-12-15T10:02:00Z",
-        PROVIDER_GMAIL_TAKEOUT,
-        "Gmail",
+        PROVIDER_MBOX_FILE,
+        "Mbox",
     ) {
         AddSourceOutcome::UnsupportedProvider { provider, message } => {
-            assert_eq!(provider, PROVIDER_GMAIL_TAKEOUT);
+            assert_eq!(provider, PROVIDER_MBOX_FILE);
             assert!(message.to_lowercase().contains("coming later"));
         }
         other => panic!("expected UnsupportedProvider, got: {other:?}"),

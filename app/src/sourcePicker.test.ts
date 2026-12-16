@@ -41,6 +41,33 @@ describe("tauriSourcePicker", () => {
     });
   });
 
+  it("picks multiple files through the Tauri dialog plugin open command", async () => {
+    const pickFiles = tauriSourcePicker.pickFiles;
+    expect(pickFiles).toBeDefined();
+    if (!pickFiles) {
+      return;
+    }
+    openMock.mockResolvedValue(["D:\\Mail\\Part 1.mbox", "D:\\Mail\\Part 2.mbox"]);
+    const filters = [
+      { name: "Takeout mail export", extensions: ["mbox", "zip", "tgz"] },
+    ];
+
+    await expect(
+      pickFiles({ title: "Choose Takeout mail exports", filters }),
+    ).resolves.toEqual(["D:\\Mail\\Part 1.mbox", "D:\\Mail\\Part 2.mbox"]);
+
+    expect(openMock).toHaveBeenCalledTimes(1);
+    expect(openMock.mock.calls[0][0]).toMatchObject({
+      multiple: true,
+      directory: false,
+      title: "Choose Takeout mail exports",
+      filters,
+    });
+
+    openMock.mockResolvedValue(null);
+    await expect(pickFiles()).resolves.toEqual([]);
+  });
+
   it("picks one folder through the Tauri dialog plugin open command", async () => {
     openMock.mockResolvedValue("D:\\Mail\\Exports");
 

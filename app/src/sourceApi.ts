@@ -18,6 +18,8 @@ import type {
 export interface SourceOptions {
   pstPath?: string;
   emlPath?: string;
+  gmailPaths?: string[];
+  gmailPath?: string;
   preset?: string;
   host?: string;
   port?: number;

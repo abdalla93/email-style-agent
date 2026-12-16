@@ -36,9 +36,10 @@ const providers: SourceProviderOption[] = [
   {
     id: "gmail_takeout",
     label: "Gmail / Google Workspace",
-    description: "Google Takeout Sent mail (.mbox).",
-    available: false,
-    availabilityNote: "Coming later",
+    description:
+      "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+    available: true,
+    availabilityNote: null,
   },
   {
     id: "mbox_file",

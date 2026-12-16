@@ -331,6 +331,8 @@ export interface SourceFolderInfo {
   totalMessages: number;
   fromMatchMessages: number;
   candidate: boolean;
+  sentLabelMessages?: number;
+  candidateMessages?: number;
 }
 
 export type PstFolderInfo = SourceFolderInfo;
@@ -350,6 +352,9 @@ export interface SourcePreview {
   candidateMessageCount: number;
   /** File-based candidates (EML files and later local file Sources). */
   files?: SourceFileInfo[];
+  totalMessageCount?: number;
+  sentLabelMessageCount?: number;
+  fromMatchMessageCount?: number;
 }
 
 export type PstPreview = SourcePreview;
@@ -361,6 +366,12 @@ export type SourceErrorCode =
   | "eml_not_found"
   | "empty_eml"
   | "invalid_eml_archive"
+  | "export_not_found"
+  | "empty_export"
+  | "invalid_archive"
+  | "invalid_export"
+  | "no_sent_candidates"
+  | "unknown_entry"
   | "setup_missing"
   | "setup_invalid"
   | "no_configured_addresses"
