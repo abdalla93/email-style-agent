@@ -753,7 +753,9 @@ class ProductionTransportTests(unittest.TestCase):
 
         def starttls(self, ssl_context=None):
             self.calls.append(("starttls", ssl_context))
-            return "OK", [b"Begin TLS"]
+            if "starttls_error" in self.responses:
+                raise self.responses["starttls_error"]
+            return self.responses.get("starttls_result", ("OK", [b"Begin TLS"]))
 
         def logout(self):
             self.calls.append(("logout",))
@@ -809,6 +811,22 @@ class ProductionTransportTests(unittest.TestCase):
             context = starttls[1]
             self.assertTrue(context.check_hostname)
             self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+
+    def test_production_starttls_failure_shuts_down_connection_without_leaking(self):
+        for responses, expected_code in [
+            ({"starttls_error": ssl.SSLError("handshake failed")}, "tls_failed"),
+            ({"starttls_error": socket.timeout("timed out")}, "network_timeout"),
+            ({"starttls_result": ("NO", [b"STARTTLS rejected"])}, "tls_failed"),
+        ]:
+            connection = self.FakeConnection(responses)
+            with mock.patch.object(imaplib, "IMAP4", return_value=connection):
+                transport = imap_adapter.ImaplibTransport()
+                with self.assertRaises(imap_adapter.TransportError) as caught:
+                    transport.open("mail.internal.example", 143, "starttls", 12.0)
+                self.assertEqual(caught.exception.code, expected_code)
+                self.assertIn(("shutdown",), connection.calls)
+                self.assertNotIn(("logout",), connection.calls)
+                self.assertIsNone(transport._connection)
 
     def test_production_transport_maps_errors_without_leaking_password(self):
         login_error = imaplib.IMAP4.error("Invalid credentials for user")

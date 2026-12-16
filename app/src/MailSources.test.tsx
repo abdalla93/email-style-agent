@@ -28,6 +28,7 @@ const providers: SourceProviderOption[] = [
       "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "outlook_new_pst",
@@ -36,6 +37,7 @@ const providers: SourceProviderOption[] = [
       "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "gmail_takeout",
@@ -44,6 +46,7 @@ const providers: SourceProviderOption[] = [
       "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "mbox_file",
@@ -52,6 +55,7 @@ const providers: SourceProviderOption[] = [
       "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "eml_files",
@@ -60,13 +64,15 @@ const providers: SourceProviderOption[] = [
       "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "thunderbird",
     label: "Thunderbird",
     description: "Local Thunderbird Sent mbox file.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
+    network: false,
   },
   {
     id: "imap",
@@ -74,6 +80,7 @@ const providers: SourceProviderOption[] = [
     description: "Read-only IMAP Sent folder with an app password.",
     available: true,
     availabilityNote: null,
+    network: true,
   },
   {
     id: "microsoft_graph",
@@ -81,10 +88,9 @@ const providers: SourceProviderOption[] = [
     description: "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
     available: true,
     availabilityNote: null,
+    network: true,
   },
 ];
-
-const comingLaterIds = ["thunderbird"];
 
 const emptyView: SourcesView = { providers, sources: [], problem: null };
 
@@ -338,7 +344,7 @@ describe("Mail sources panel", () => {
 });
 
 describe("Add source flow", () => {
-  it("offers Outlook, Gmail, MBOX file, EML files, IMAP, and Microsoft Graph enabled and lists Thunderbird as coming later in catalog order", async () => {
+  it("offers all eight Source Types available in catalog order with no coming-later controls", async () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
@@ -408,10 +414,17 @@ describe("Add source flow", () => {
       screen.getByRole("button", { name: "Add MBOX file source" }),
     ).toBeEnabled();
 
-    for (const id of comingLaterIds) {
-      const card = screen.getByTestId(`provider-${id}`);
-      expect(card).toHaveTextContent(/coming later/i);
-      expect(screen.getByTestId(`provider-coming-${id}`)).toBeDisabled();
+    const thunderbirdCard = screen.getByTestId("provider-thunderbird");
+    expect(thunderbirdCard).toHaveTextContent("Thunderbird");
+    expect(thunderbirdCard).not.toHaveTextContent(/coming later/i);
+    expect(
+      screen.getByRole("button", { name: "Add Thunderbird source" }),
+    ).toBeEnabled();
+    expect(screen.queryByTestId("provider-coming-thunderbird")).toBeNull();
+    for (const provider of providers) {
+      expect(
+        screen.queryByTestId(`provider-coming-${provider.id}`),
+      ).toBeNull();
     }
 
     await user.click(screen.getByRole("button", { name: "Add Outlook source" }));
@@ -626,6 +639,62 @@ describe("Add source flow", () => {
     expect(api.addSource).toHaveBeenCalledTimes(2);
     expect(api.importSource).toHaveBeenCalledTimes(2);
     expect(api.addSource).toHaveBeenLastCalledWith("outlook_pst", "Work Outlook");
+  });
+
+  it("reuses the source id registered for the current flow after import failure, Back, preview, and re-confirm", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
+      addSource: vi.fn().mockResolvedValue(addedOutcome()),
+      importSource: vi
+        .fn()
+        .mockResolvedValueOnce({
+          kind: "error",
+          code: "adapter_failed",
+          title: "PST conversion failed",
+          message: "The PST Adapter could not complete.",
+          hint: "Check the PST file and try again.",
+        })
+        .mockResolvedValue(importedOutcome()),
+    });
+    await advanceToFolders(user, api);
+    await user.click(
+      screen.getByLabelText(
+        "I confirm these messages are my Sent mail from my configured addresses.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+    const importAlert = await screen.findByTestId("source-error");
+    expect(importAlert).toHaveAttribute("data-error-code", "adapter_failed");
+    await waitFor(() => expect(api.importSource).toHaveBeenCalledTimes(1));
+    expect(api.addSource).toHaveBeenCalledTimes(1);
+    expect(api.importSource).toHaveBeenCalledWith(
+      "src_outlook_0001",
+      { pstPath: "C:\\Mail\\synthetic_sent.pst" },
+      ["Sent Items"],
+    );
+
+    // Back from folders, preview again, and confirm: the already-added Source
+    // id is retained so the retry does not register a duplicate Source.
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Add Outlook source" });
+    await user.click(screen.getByRole("button", { name: "Inspect PST" }));
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+    await user.click(
+      screen.getByLabelText(
+        "I confirm these messages are my Sent mail from my configured addresses.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and import" }));
+    const result = await screen.findByTestId("import-result");
+    expect(result).toHaveTextContent("src_outlook_0001");
+    expect(api.addSource).toHaveBeenCalledTimes(1);
+    expect(api.importSource).toHaveBeenCalledTimes(2);
+    expect(api.importSource).toHaveBeenLastCalledWith(
+      "src_outlook_0001",
+      { pstPath: "C:\\Mail\\synthetic_sent.pst" },
+      ["Sent Items"],
+    );
   });
 
   it("shows an invalid label error from addSource and supports back navigation", async () => {

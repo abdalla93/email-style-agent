@@ -11,8 +11,6 @@ import { sourceTypeFlow } from "./sourceTypeFlows";
 import type { SourceView, SourcesView } from "./types";
 import "./sources.css";
 
-const NETWORK_SOURCE_TYPES = new Set(["imap", "microsoft_graph"]);
-
 function errorMessage(error: unknown): string {
   if (typeof error === "string") {
     return error;
@@ -211,7 +209,9 @@ export default function MailSources({
               <ul className="source-list" data-testid="source-list">
                 {view.sources.map((source) => {
                   const canReimport = sourceTypeFlow(source.type) !== undefined;
-                  const isNetwork = NETWORK_SOURCE_TYPES.has(source.type);
+                  const isNetwork =
+                    view.providers.find((provider) => provider.id === source.type)
+                      ?.network === true;
                   const credentialsSaved = source.credentialsSaved === true;
                   const forgetting = forgettingId === source.sourceId;
                   return (

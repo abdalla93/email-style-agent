@@ -179,6 +179,19 @@ def _parse_fetch_responses(data: Any) -> dict[int, bytes]:
     return results
 
 
+def _shutdown_quietly(connection: imaplib.IMAP4) -> None:
+    """Close a connection socket without issuing mailbox commands."""
+    try:
+        connection.shutdown()
+    except Exception:
+        socket_attr = getattr(connection, "sock", None)
+        if socket_attr is not None:
+            try:
+                socket_attr.close()
+            except Exception:
+                pass
+
+
 class ImaplibTransport:
     """Production transport backed by stdlib ``imaplib``.
 
@@ -207,10 +220,14 @@ class ImaplibTransport:
                 )
             else:
                 connection = imaplib.IMAP4(host, port, timeout=timeout)
+                try:
+                    status, _ = connection.starttls(ssl_context=context)
+                    if status != "OK":
+                        raise TransportError("tls_failed")
+                except Exception:
+                    _shutdown_quietly(connection)
+                    raise
                 self._connection = connection
-                status, _ = connection.starttls(ssl_context=context)
-                if status != "OK":
-                    raise TransportError("tls_failed")
         except TransportError:
             raise
         except ssl.SSLCertVerificationError:
@@ -343,10 +360,7 @@ class ImaplibTransport:
         try:
             connection.logout()
         except Exception:
-            try:
-                connection.shutdown()
-            except Exception:
-                pass
+            _shutdown_quietly(connection)
 
 
 class ScriptedImapTransport:

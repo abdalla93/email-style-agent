@@ -61,6 +61,7 @@ function providerForSource(
     description: "",
     available: true,
     availabilityNote: null,
+    network: false,
   };
 }
 
@@ -158,7 +159,6 @@ export default function AddSource({
         setPreview(outcome.preview);
         setSelected(nextSelected);
         setConfirmed(false);
-        setPendingSource(null);
         setStep("folders");
       } else {
         setError({
@@ -242,7 +242,10 @@ export default function AddSource({
           selection,
         );
       } else {
-        let source = pendingSource;
+        let source =
+          pendingSource && pendingSource.type === selectedType.id
+            ? pendingSource
+            : null;
         if (!source) {
           const addOutcome = await api.addSource(selectedType.id, trimmedLabel);
           if (addOutcome.kind === "invalid") {
@@ -314,6 +317,9 @@ export default function AddSource({
                     className="primary-button"
                     onClick={() => {
                       setError(null);
+                      if (pendingSource && pendingSource.type !== provider.id) {
+                        setPendingSource(null);
+                      }
                       setSelectedType(provider);
                       setStep("form");
                     }}
@@ -377,6 +383,12 @@ export default function AddSource({
         onBack={() => {
           setError(null);
           if (reimporting) {
+            if (reimportSource) {
+              sourceTypeFlow(reimportSource.type)?.cancelPreview?.(
+                api,
+                reimportSource,
+              );
+            }
             onClose();
           } else {
             setStep("catalog");
@@ -693,10 +705,13 @@ export default function AddSource({
             className="secondary-button"
             onClick={() => {
               setError(null);
+              if (reimportSource) {
+                const flow = sourceTypeFlow(reimportSource.type);
+                flow?.cancelPreview?.(api, reimportSource);
+              }
               setPreview(null);
               setSelected({});
               setConfirmed(false);
-              setPendingSource(null);
               setStep("form");
             }}
             disabled={busy !== null}

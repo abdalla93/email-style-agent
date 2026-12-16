@@ -42,7 +42,7 @@ export default function GraphSourceForm({
   const reimporting = variant === "reimport";
   const [device, setDevice] = useState<GraphDeviceCodeInfo | null>(null);
   const [signing, setSigning] = useState(false);
-  const [approvedSignInId, setApprovedSignInId] = useState<string>(() =>
+  const [approvedSignInId, setApprovedSignInIdState] = useState<string>(() =>
     (values.signInId ?? "").trim(),
   );
   const [signInError, setSignInError] = useState<SourceFlowError | null>(null);
@@ -53,7 +53,17 @@ export default function GraphSourceForm({
   const runRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const pendingIdRef = useRef<string | null>(null);
+  const approvedIdRef = useRef<string | null>(
+    (values.signInId ?? "").trim() || null,
+  );
+  const handoffIdRef = useRef<string | null>(null);
   const headingId = reimporting ? "graph-reimport-steps" : "graph-add-steps";
+
+  function setApprovedSignInId(value: string) {
+    const normalized = value.trim();
+    approvedIdRef.current = normalized || null;
+    setApprovedSignInIdState(normalized);
+  }
 
   function clearTimer() {
     if (timerRef.current !== null) {
@@ -61,6 +71,14 @@ export default function GraphSourceForm({
       timerRef.current = null;
     }
   }
+
+  useEffect(() => {
+    if (error) {
+      // A preview/submit error means the form stayed mounted and the approved
+      // sign-in was not handed off; re-arm cancellation on unmount.
+      handoffIdRef.current = null;
+    }
+  }, [error]);
 
   useEffect(() => {
     const apiRef = api;
@@ -71,9 +89,15 @@ export default function GraphSourceForm({
         timerRef.current = null;
       }
       const pending = pendingIdRef.current;
+      const approved = approvedIdRef.current;
+      const handoff = handoffIdRef.current;
       pendingIdRef.current = null;
+      approvedIdRef.current = null;
+      handoffIdRef.current = null;
       if (pending && apiRef.cancelGraphSignIn) {
         void apiRef.cancelGraphSignIn(pending).catch(() => undefined);
+      } else if (approved && approved !== handoff && apiRef.cancelGraphSignIn) {
+        void apiRef.cancelGraphSignIn(approved).catch(() => undefined);
       }
     };
   }, [api]);
@@ -81,6 +105,7 @@ export default function GraphSourceForm({
   function clearDeviceState() {
     clearTimer();
     pendingIdRef.current = null;
+    handoffIdRef.current = null;
     setDevice(null);
     setSigning(false);
     setApprovedSignInId("");
@@ -109,6 +134,7 @@ export default function GraphSourceForm({
       }
       if (outcome.kind === "approved") {
         pendingIdRef.current = null;
+        handoffIdRef.current = null;
         clearTimer();
         setDevice(null);
         setSigning(false);
@@ -151,6 +177,13 @@ export default function GraphSourceForm({
     if (signing || busy !== null) {
       return;
     }
+    const previousSession = pendingIdRef.current ?? approvedIdRef.current;
+    if (previousSession && api.cancelGraphSignIn) {
+      void api.cancelGraphSignIn(previousSession).catch(() => undefined);
+    }
+    pendingIdRef.current = null;
+    approvedIdRef.current = null;
+    handoffIdRef.current = null;
     setSignInError(null);
     setCopyStatus(null);
     setOpenStatus(null);
@@ -183,11 +216,6 @@ export default function GraphSourceForm({
     const runId = runRef.current + 1;
     runRef.current = runId;
     clearTimer();
-    const previousSession = pendingIdRef.current ?? (approvedSignInId || null);
-    if (previousSession && api.cancelGraphSignIn) {
-      void api.cancelGraphSignIn(previousSession).catch(() => undefined);
-    }
-    pendingIdRef.current = null;
     setDevice(null);
     setSigning(true);
     try {
@@ -222,7 +250,7 @@ export default function GraphSourceForm({
   }
 
   async function handleCancel() {
-    const id = pendingIdRef.current ?? device?.signInId ?? null;
+    const id = pendingIdRef.current ?? approvedIdRef.current ?? device?.signInId ?? null;
     runRef.current += 1;
     clearDeviceState();
     setSignInError(null);
@@ -276,11 +304,13 @@ export default function GraphSourceForm({
   }
 
   function handleClientIdChange(value: string) {
-    if (approvedSignInId && api.cancelGraphSignIn) {
-      void api.cancelGraphSignIn(approvedSignInId).catch(() => undefined);
+    const approved = approvedIdRef.current ?? (approvedSignInId || null);
+    if (approved && api.cancelGraphSignIn) {
+      void api.cancelGraphSignIn(approved).catch(() => undefined);
     }
     setSignInError(null);
     setCancelStatus(null);
+    handoffIdRef.current = null;
     setApprovedSignInId("");
     onValueChange("signInId", "");
     onValueChange("clientId", value);
@@ -289,8 +319,10 @@ export default function GraphSourceForm({
   function handleBack() {
     runRef.current += 1;
     clearTimer();
-    const active = pendingIdRef.current ?? (approvedSignInId || null);
+    const active = pendingIdRef.current ?? approvedIdRef.current;
     pendingIdRef.current = null;
+    approvedIdRef.current = null;
+    handoffIdRef.current = null;
     if (active && api.cancelGraphSignIn) {
       void api.cancelGraphSignIn(active).catch(() => undefined);
     }
@@ -308,6 +340,11 @@ export default function GraphSourceForm({
       return;
     }
     setSignInError(null);
+    if (approvedIdRef.current) {
+      // The approved session is needed for the preview and any confirmed
+      // import that follows, so hand it off instead of cancelling on unmount.
+      handoffIdRef.current = approvedIdRef.current;
+    }
     onSubmit();
   }
 

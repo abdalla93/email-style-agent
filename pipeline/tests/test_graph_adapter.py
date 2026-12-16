@@ -13,6 +13,7 @@ import json
 import os
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import tempfile
@@ -955,6 +956,8 @@ class CliTests(unittest.TestCase):
                     "device-poll",
                     "--workspace",
                     str(workspace),
+                    "--secret-out",
+                    str(root / "bad-secret.json"),
                     "--fake-transport",
                     str(bad_scenario),
                 ],
@@ -974,7 +977,7 @@ class CliTests(unittest.TestCase):
             for secret in [DEVICE_CODE, ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID]:
                 self.assertNotIn(secret, bad.stdout + bad.stderr)
 
-    def test_cli_device_flow_commands_keep_tokens_off_stderr_and_command_log(self):
+    def test_cli_device_flow_commands_keep_tokens_off_stdout_stderr_and_log(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             workspace = make_workspace(root)
@@ -983,7 +986,124 @@ class CliTests(unittest.TestCase):
             scenario_path.write_text(
                 json.dumps(scenario(commandLog=str(command_log))), encoding="utf-8"
             )
+            start_secret = root / "start-secret.json"
             start = subprocess.run(
+                [
+                    sys.executable,
+                    str(ADAPTER_SCRIPT),
+                    "device-start",
+                    "--workspace",
+                    str(workspace),
+                    "--secret-out",
+                    str(start_secret),
+                    "--fake-transport",
+                    str(scenario_path),
+                ],
+                input=json.dumps({"clientId": CLIENT_ID}),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=self._env(),
+                timeout=60,
+            )
+            self.assertEqual(start.returncode, 0, start.stderr)
+            self.assertEqual(start.stderr, "")
+            started = json.loads(start.stdout.strip())
+            self.assertEqual(started["userCode"], USER_CODE)
+            self.assertEqual(started["verificationUri"], VERIFICATION_URI)
+            self.assertNotIn("deviceCode", started)
+            for secret in [DEVICE_CODE, ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID, ACCOUNT]:
+                self.assertNotIn(secret, start.stdout + start.stderr)
+            self.assertEqual(
+                json.loads(start_secret.read_text(encoding="utf-8")),
+                {"deviceCode": DEVICE_CODE},
+            )
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(start_secret.stat().st_mode), 0o600)
+
+            poll_secret = root / "poll-secret.json"
+            poll = subprocess.run(
+                [
+                    sys.executable,
+                    str(ADAPTER_SCRIPT),
+                    "device-poll",
+                    "--workspace",
+                    str(workspace),
+                    "--secret-out",
+                    str(poll_secret),
+                    "--fake-transport",
+                    str(scenario_path),
+                ],
+                input=json.dumps({"clientId": CLIENT_ID, "deviceCode": DEVICE_CODE}),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=self._env(),
+                timeout=60,
+            )
+            self.assertEqual(poll.returncode, 0, poll.stderr)
+            self.assertEqual(poll.stderr, "")
+            polled = json.loads(poll.stdout.strip())
+            self.assertEqual(polled["state"], "approved")
+            self.assertEqual(polled["account"], ACCOUNT)
+            self.assertEqual(polled["expiresIn"], 3600)
+            self.assertNotIn("accessToken", polled)
+            self.assertNotIn("refreshToken", polled)
+            for secret in [DEVICE_CODE, ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID]:
+                self.assertNotIn(secret, poll.stdout + poll.stderr)
+            self.assertEqual(
+                json.loads(poll_secret.read_text(encoding="utf-8")),
+                {"accessToken": ACCESS_TOKEN, "refreshToken": REFRESH_TOKEN},
+            )
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(poll_secret.stat().st_mode), 0o600)
+
+            refresh_secret = root / "refresh-secret.json"
+            refresh = subprocess.run(
+                [
+                    sys.executable,
+                    str(ADAPTER_SCRIPT),
+                    "refresh",
+                    "--workspace",
+                    str(workspace),
+                    "--secret-out",
+                    str(refresh_secret),
+                    "--fake-transport",
+                    str(scenario_path),
+                ],
+                input=json.dumps(
+                    {"clientId": CLIENT_ID, "refreshToken": REFRESH_TOKEN}
+                ),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=self._env(),
+                timeout=60,
+            )
+            self.assertEqual(refresh.returncode, 0, refresh.stderr)
+            self.assertEqual(refresh.stderr, "")
+            refreshed = json.loads(refresh.stdout.strip())
+            self.assertEqual(refreshed, {"status": "ok", "expiresIn": 3600})
+            for secret in [DEVICE_CODE, ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID, ACCOUNT]:
+                self.assertNotIn(secret, refresh.stdout + refresh.stderr)
+            self.assertEqual(
+                json.loads(refresh_secret.read_text(encoding="utf-8")),
+                {"accessToken": ACCESS_TOKEN, "refreshToken": REFRESH_TOKEN},
+            )
+
+            logged = command_log.read_text(encoding="utf-8")
+            for secret in [DEVICE_CODE, ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID, ACCOUNT]:
+                self.assertNotIn(secret, logged)
+
+    def test_cli_secret_bearing_commands_require_secret_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workspace = make_workspace(root)
+            scenario_path = root / "scenario.json"
+            scenario_path.write_text(
+                json.dumps(scenario()), encoding="utf-8"
+            )
+            omitted = subprocess.run(
                 [
                     sys.executable,
                     str(ADAPTER_SCRIPT),
@@ -1000,42 +1120,20 @@ class CliTests(unittest.TestCase):
                 env=self._env(),
                 timeout=60,
             )
-            self.assertEqual(start.returncode, 0, start.stderr)
-            self.assertEqual(start.stderr, "")
-            started = json.loads(start.stdout.strip())
-            self.assertEqual(started["userCode"], USER_CODE)
-            self.assertEqual(started["verificationUri"], VERIFICATION_URI)
-            self.assertNotIn(ACCESS_TOKEN, start.stdout)
-            self.assertNotIn(REFRESH_TOKEN, start.stdout)
-
-            poll = subprocess.run(
-                [
-                    sys.executable,
-                    str(ADAPTER_SCRIPT),
-                    "device-poll",
-                    "--workspace",
-                    str(workspace),
-                    "--fake-transport",
-                    str(scenario_path),
-                ],
-                input=json.dumps({"clientId": CLIENT_ID, "deviceCode": DEVICE_CODE}),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                env=self._env(),
-                timeout=60,
+            self.assertEqual(omitted.returncode, 1)
+            self.assertEqual(omitted.stderr, "")
+            self.assertEqual(
+                json.loads(omitted.stdout.strip()),
+                {"status": "error", "code": "invalid_settings"},
             )
-            self.assertEqual(poll.returncode, 0, poll.stderr)
-            self.assertEqual(poll.stderr, "")
-            polled = json.loads(poll.stdout.strip())
-            self.assertEqual(polled["state"], "approved")
-            self.assertEqual(polled["account"], ACCOUNT)
-            logged = command_log.read_text(encoding="utf-8")
-            for secret in [DEVICE_CODE, ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID, ACCOUNT]:
-                self.assertNotIn(secret, logged)
-            for secret in [ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_ID, ACCOUNT]:
-                self.assertNotIn(secret, start.stdout + start.stderr + poll.stderr)
-            self.assertNotIn(REFRESH_TOKEN, start.stdout)
+            for secret in [
+                DEVICE_CODE,
+                ACCESS_TOKEN,
+                REFRESH_TOKEN,
+                CLIENT_ID,
+                ACCOUNT,
+            ]:
+                self.assertNotIn(secret, omitted.stdout + omitted.stderr)
 
 
 class ProductionTransportTests(unittest.TestCase):

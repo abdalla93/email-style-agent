@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 /// Relative directory inside the Workspace holding Private Zone profiles.
@@ -170,29 +171,42 @@ fn profile_path(workspace: &Path, source_id: &str) -> Result<PathBuf, ProfileSto
         .join(format!("{source_id}.json")))
 }
 
-/// Load one Source's connection profile; `Ok(None)` when no file exists.
-pub fn load_imap_profile(
+trait ProfileRecord: Clone + Serialize + DeserializeOwned + Sized {
+    fn validated_profile(self) -> Result<Self, ProfileStoreError>;
+}
+
+impl ProfileRecord for ImapConnectionProfile {
+    fn validated_profile(self) -> Result<Self, ProfileStoreError> {
+        self.validated()
+    }
+}
+
+impl ProfileRecord for GraphConnectionProfile {
+    fn validated_profile(self) -> Result<Self, ProfileStoreError> {
+        self.validated()
+    }
+}
+
+fn load_profile<T: ProfileRecord>(
     workspace: &Path,
     source_id: &str,
-) -> Result<Option<ImapConnectionProfile>, ProfileStoreError> {
+) -> Result<Option<T>, ProfileStoreError> {
     let path = profile_path(workspace, source_id)?;
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(ProfileStoreError::Invalid),
     };
-    let profile: ImapConnectionProfile =
-        serde_json::from_str(&text).map_err(|_| ProfileStoreError::Invalid)?;
-    Ok(Some(profile.validated()?))
+    let profile: T = serde_json::from_str(&text).map_err(|_| ProfileStoreError::Invalid)?;
+    Ok(Some(profile.validated_profile()?))
 }
 
-/// Atomically write one Source's connection profile to the Private Zone.
-pub fn save_imap_profile(
+fn save_profile<T: ProfileRecord>(
     workspace: &Path,
     source_id: &str,
-    profile: &ImapConnectionProfile,
+    profile: &T,
 ) -> Result<(), ProfileStoreError> {
-    let profile = profile.clone().validated()?;
+    let profile = profile.clone().validated_profile()?;
     let path = profile_path(workspace, source_id)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|_| ProfileStoreError::WriteFailed)?;
@@ -221,20 +235,38 @@ pub fn save_imap_profile(
     }
 }
 
+fn remove_profile(workspace: &Path, source_id: &str) -> Result<(), ProfileStoreError> {
+    let path = profile_path(workspace, source_id)?;
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(ProfileStoreError::WriteFailed),
+    }
+}
+
+/// Load one Source's connection profile; `Ok(None)` when no file exists.
+pub fn load_imap_profile(
+    workspace: &Path,
+    source_id: &str,
+) -> Result<Option<ImapConnectionProfile>, ProfileStoreError> {
+    load_profile(workspace, source_id)
+}
+
+/// Atomically write one Source's connection profile to the Private Zone.
+pub fn save_imap_profile(
+    workspace: &Path,
+    source_id: &str,
+    profile: &ImapConnectionProfile,
+) -> Result<(), ProfileStoreError> {
+    save_profile(workspace, source_id, profile)
+}
+
 /// Load one Source's Graph client ID/account profile; `Ok(None)` when absent.
 pub fn load_graph_profile(
     workspace: &Path,
     source_id: &str,
 ) -> Result<Option<GraphConnectionProfile>, ProfileStoreError> {
-    let path = profile_path(workspace, source_id)?;
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(ProfileStoreError::Invalid),
-    };
-    let profile: GraphConnectionProfile =
-        serde_json::from_str(&text).map_err(|_| ProfileStoreError::Invalid)?;
-    Ok(Some(profile.validated()?))
+    load_profile(workspace, source_id)
 }
 
 /// Atomically write one Source's Graph client ID/account profile to the
@@ -244,53 +276,17 @@ pub fn save_graph_profile(
     source_id: &str,
     profile: &GraphConnectionProfile,
 ) -> Result<(), ProfileStoreError> {
-    let profile = profile.clone().validated()?;
-    let path = profile_path(workspace, source_id)?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|_| ProfileStoreError::WriteFailed)?;
-    }
-    let mut text =
-        serde_json::to_string_pretty(&profile).map_err(|_| ProfileStoreError::WriteFailed)?;
-    text.push('\n');
-    let temp_path = path.with_file_name(format!(
-        ".{source_id}.json.tmp-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ));
-    if fs::write(&temp_path, text).is_err() {
-        let _ = fs::remove_file(&temp_path);
-        return Err(ProfileStoreError::WriteFailed);
-    }
-    match fs::rename(&temp_path, &path) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            let _ = fs::remove_file(&temp_path);
-            Err(ProfileStoreError::WriteFailed)
-        }
-    }
+    save_profile(workspace, source_id, profile)
 }
 
 /// Remove a Graph profile file (used to roll back a new profile if saving the
 /// refresh token failed before any conversion).
 pub fn remove_graph_profile(workspace: &Path, source_id: &str) -> Result<(), ProfileStoreError> {
-    let path = profile_path(workspace, source_id)?;
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(ProfileStoreError::WriteFailed),
-    }
+    remove_profile(workspace, source_id)
 }
 
 /// Remove a profile file (used to roll back a new profile if saving the
 /// credential failed before any conversion).
 pub fn remove_imap_profile(workspace: &Path, source_id: &str) -> Result<(), ProfileStoreError> {
-    let path = profile_path(workspace, source_id)?;
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(ProfileStoreError::WriteFailed),
-    }
+    remove_profile(workspace, source_id)
 }

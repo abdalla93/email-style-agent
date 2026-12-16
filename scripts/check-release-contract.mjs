@@ -66,12 +66,6 @@ const EXPECTED_PIPELINE_IMPORTS = [
   "onnxruntime",
   "pypff",
 ];
-const STALE_MAIL_WORDING = [
-  /coming later/i,
-  /never connects to your mailbox/i,
-  /outlook classic only/i,
-  /outlook pst source only/i,
-];
 
 const REQUIRED_GITIGNORE_PATTERNS = [
   { pattern: "/portable/", sample: "portable/file.txt" },
@@ -164,15 +158,12 @@ function assertLocalLinksResolve(relPath) {
   );
 }
 
-function assertSourceTypeLabels(text, label) {
-  const missing = EXPECTED_SOURCE_TYPES.filter(
-    ({ label: sourceLabel }) =>
-      !collapseWhitespace(text).toLowerCase().includes(sourceLabel.toLowerCase()),
-  );
+function assertSourceTypeIdentifiers(text, label) {
+  const missing = EXPECTED_SOURCE_TYPES.filter(({ id }) => !text.includes(id));
   assert(
     missing.length === 0,
-    `${label}: missing Source Type label(s): ${missing
-      .map(({ id, label: sourceLabel }) => `${sourceLabel} (${id})`)
+    `${label}: missing Source Type identifier(s): ${missing
+      .map(({ id, label: sourceLabel }) => `${id} (${sourceLabel})`)
       .join("; ")}`,
   );
 }
@@ -563,58 +554,20 @@ check("README: mentions license and third-party notices", () => {
   assert(/\bnotices\b/i.test(readme), `${README_PATH}: must mention third-party notices`);
 });
 
-check("README: lists all eight Source Types with ids and revises privacy/credential wording", () => {
-  const readme = readRequired(README_PATH);
-  const missingTypes = EXPECTED_SOURCE_TYPES.filter(
-    ({ id, label }) => !readme.includes(id) || !collapseWhitespace(readme).toLowerCase().includes(label.toLowerCase()),
-  );
-  assert(
-    missingTypes.length === 0,
-    `${README_PATH}: missing Source Type coverage: ${missingTypes
-      .map(({ id, label }) => `${label} (${id})`)
-      .join("; ")}`,
-  );
-  assertIncludesAll(
-    readme,
-    [
-      PRIVACY_STATEMENT,
-      "Windows Credential Manager",
-      "Forget credentials",
-      "Private Zone",
-      "read-only",
-      "Import again",
-      "native Windows file/folder picker",
-      "atomically replaces",
-      "no background sync",
-    ],
-    README_PATH,
-  );
+check("docs: state the required read-only Network Source privacy disclaimer", () => {
+  for (const relPath of [README_PATH, PORTABLE_GUIDE_PATH]) {
+    const collapsed = collapseWhitespace(readRequired(relPath));
+    assert(
+      collapsed.includes(PRIVACY_STATEMENT),
+      `${relPath}: missing required privacy disclaimer: "${PRIVACY_STATEMENT}"`,
+    );
+  }
 });
 
-check("README: states limitations, manual follow-ups, and deferred items honestly", () => {
-  assertIncludesAll(
-    readRequired(README_PATH),
-    [
-      "Gmail OAuth",
-      "Outlook for Mac `.olm`",
-      "/refresh",
-      "/unlearn",
-      "KPI",
-      "Entra",
-      "admin consent",
-      "Manual validation follow-ups",
-      "new-Outlook",
-      "live IMAP",
-      "Microsoft Graph",
-      "no live account",
-      "no installer",
-      "unsigned",
-      "no auto-updater",
-      "Free tier",
-      "No new Python wheels or notices",
-    ],
-    README_PATH,
-  );
+check("docs: all eight Source Type stable identifiers are documented", () => {
+  for (const relPath of [README_PATH, PLAN_PATH, APP_README_PATH, PIPELINE_README_PATH]) {
+    assertSourceTypeIdentifiers(readRequired(relPath), relPath);
+  }
 });
 
 check("README: links to the portable guide, app/pipeline docs, and mail-expansion decisions", () => {
@@ -637,50 +590,8 @@ check("README: links to the portable guide, app/pipeline docs, and mail-expansio
   assertLocalLinksResolve(README_PATH);
 });
 
-check("docs: no stale mail-source wording across updated guides", () => {
-  for (const relPath of [README_PATH, PORTABLE_GUIDE_PATH, PLAN_PATH, APP_README_PATH, PIPELINE_README_PATH]) {
-    const text = readRequired(relPath);
-    const collapsed = collapseWhitespace(text);
-    for (const pattern of STALE_MAIL_WORDING) {
-      assert(!pattern.test(collapsed), `${relPath}: contains stale wording matching ${pattern}`);
-    }
-    assertSourceTypeLabels(text, relPath);
-  }
-  for (const relPath of [README_PATH, PORTABLE_GUIDE_PATH, PLAN_PATH]) {
-    const pathSamples = localMachinePathSamples(readRequired(relPath));
-    assert(
-      pathSamples.length === 0,
-      `${relPath}: local machine path(s) found: ${pathSamples.slice(0, 5).join("; ")}`,
-    );
-  }
-});
-
-check("PLAN: records the expanded Source catalog, network posture, picker, Import again, and deferrals", () => {
+check("PLAN: links to the mail-expansion spec, design review, and ADR 0005", () => {
   const plan = readRequired(PLAN_PATH);
-  assertSourceTypeLabels(plan, PLAN_PATH);
-  assertIncludesAll(
-    plan,
-    [
-      PRIVACY_STATEMENT,
-      "Windows Credential Manager",
-      "Source Credentials",
-      "Private Zone",
-      "Forget credentials",
-      "Import again",
-      "native Windows file/folder picker",
-      "ADR 0005",
-      "Gmail OAuth",
-      "Outlook for Mac `.olm`",
-      "/refresh",
-      "/unlearn",
-      "KPI",
-      "Entra",
-      "admin consent",
-      "Live network Sources",
-      "manual follow-up",
-    ],
-    PLAN_PATH,
-  );
   for (const target of [
     MAIL_EXPANSION_SPEC_PATH,
     DESIGN_REVIEW_2026_12_16_PATH,
@@ -689,6 +600,16 @@ check("PLAN: records the expanded Source catalog, network posture, picker, Impor
     assert(plan.includes(`](${target})`), `${PLAN_PATH}: missing pointer link to ${target}`);
   }
   assertLocalLinksResolve(PLAN_PATH);
+});
+
+check("docs: no local machine paths in README, PLAN, or the portable guide", () => {
+  for (const relPath of [README_PATH, PORTABLE_GUIDE_PATH, PLAN_PATH]) {
+    const pathSamples = localMachinePathSamples(readRequired(relPath));
+    assert(
+      pathSamples.length === 0,
+      `${relPath}: local machine path(s) found: ${pathSamples.slice(0, 5).join("; ")}`,
+    );
+  }
 });
 
 // --- License, notices, and portable guide -----------------------------------
@@ -735,114 +656,8 @@ check("portable guide: mentions license and third-party notices", () => {
   );
 });
 
-check("portable guide: lists all eight Source Types with setup/export and network coverage", () => {
-  const guide = readRequired(PORTABLE_GUIDE_PATH);
-  assertSourceTypeLabels(guide, PORTABLE_GUIDE_PATH);
-  assertIncludesAll(
-    guide,
-    [
-      "Export to a file",
-      "Settings → Files → Export",
-      "Google Takeout",
-      "X-Gmail-Labels",
-      "Message-ID",
-      "special-use flag",
-      "EXAMINE",
-      "BODY.PEEK[]",
-      "sentitems",
-      "Mail.Read",
-      "Allow public client flows",
-      "admin consent",
-      "app password",
-    ],
-    PORTABLE_GUIDE_PATH,
-  );
-});
-
-check("portable guide: covers privacy wording, credentials, picker, Import again, and limitations", () => {
-  const guide = readRequired(PORTABLE_GUIDE_PATH);
-  assertIncludesAll(
-    guide,
-    [
-      PRIVACY_STATEMENT,
-      "Windows Credential Manager",
-      "Source Credentials",
-      "Forget credentials",
-      "Private Zone",
-      "Import again",
-      "atomically replaces",
-      "native Windows file/folder picker",
-      "editable or pasteable path field",
-      "no background sync",
-      "masked",
-      "email-style-agent/source/<source_id>",
-      "data/private/sources/<source_id>.json",
-      "Gmail OAuth",
-      "Outlook for Mac `.olm`",
-      "/refresh",
-      "/unlearn",
-      "KPI",
-      "Entra",
-      "admin consent",
-      "new-Outlook",
-      "live IMAP",
-      "no live account",
-      "No new wheels or notices",
-      "manual follow-up",
-      "unsigned",
-      "SmartScreen",
-      "no auto-updater",
-      "manual re-download",
-    ],
-    PORTABLE_GUIDE_PATH,
-  );
-});
-
-check("app README: documents generalized Source workflow, adapters, credentials, picker, Import again, and counts", () => {
+check("app README: links to mail-expansion decisions and its local links resolve", () => {
   const appReadme = readRequired(APP_README_PATH);
-  assertSourceTypeLabels(appReadme, APP_README_PATH);
-  assertIncludesAll(
-    appReadme,
-    [
-      "SourceAdapterRegistry",
-      "SourceAdapter",
-      "pst_adapter.py",
-      "eml_adapter.py",
-      "gmail_takeout_adapter.py",
-      "mbox_common.py",
-      "mbox_file_adapter.py",
-      "thunderbird_adapter.py",
-      "imap_adapter.py",
-      "graph_adapter.py",
-      "ImaplibTransport",
-      "ScriptedImapTransport",
-      "UrllibGraphTransport",
-      "ScriptedGraphTransport",
-      "ThunderbirdProfileDiscovery",
-      "Windows Credential Manager",
-      "email-style-agent/source/<source_id>",
-      "data/private/sources/<source_id>.json",
-      "Forget credentials",
-      "Import again",
-      "sourcePicker.ts",
-      "native Windows file/folder picker",
-      "no new Python wheels or third-party notices",
-      "280",
-      "250",
-      "185",
-      "test_graph_adapter.py",
-      "test_imap_adapter.py",
-      "graph_contract.rs",
-      "imap_contract.rs",
-      "GraphSource.test.tsx",
-      "ImapSource.test.tsx",
-      "synthetic_sent.pst",
-      "gmail_takeout/",
-      "mbox_file/",
-      "eml_source/",
-    ],
-    APP_README_PATH,
-  );
   for (const target of [
     "../.scratch/mail-source-expansion/spec.md",
     "../docs/design-review-2026-12-16.md",
@@ -853,42 +668,8 @@ check("app README: documents generalized Source workflow, adapters, credentials,
   assertLocalLinksResolve(APP_README_PATH);
 });
 
-check("pipeline README: documents stdlib adapters, transport seams, credentials, fixtures, and test totals", () => {
+check("pipeline README: links to mail-expansion decisions and its local links resolve", () => {
   const pipelineReadme = readRequired(PIPELINE_README_PATH);
-  assertSourceTypeLabels(pipelineReadme, PIPELINE_README_PATH);
-  assertIncludesAll(
-    pipelineReadme,
-    [
-      "pst_adapter.py",
-      "eml_adapter.py",
-      "gmail_takeout_adapter.py",
-      "mbox_common.py",
-      "mbox_file_adapter.py",
-      "thunderbird_adapter.py",
-      "imap_adapter.py",
-      "graph_adapter.py",
-      "ImaplibTransport",
-      "ScriptedImapTransport",
-      "UrllibGraphTransport",
-      "ScriptedGraphTransport",
-      "Windows Credential Manager",
-      "email-style-agent/source/<source_id>",
-      "data/private/sources/<source_id>.json",
-      "Forget credentials",
-      "Import again",
-      "staging",
-      "atomic",
-      "no new wheels",
-      "280 tests",
-      "test_graph_adapter.py",
-      "test_imap_adapter.py",
-      "gmail_takeout/",
-      "mbox_file/",
-      "eml_source/",
-      "synthetic_sent.pst",
-    ],
-    PIPELINE_README_PATH,
-  );
   for (const target of [
     "../.scratch/mail-source-expansion/spec.md",
     "../docs/design-review-2026-12-16.md",

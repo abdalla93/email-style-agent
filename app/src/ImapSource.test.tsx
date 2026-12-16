@@ -29,6 +29,7 @@ const providers: SourceProviderOption[] = [
       "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "outlook_new_pst",
@@ -37,20 +38,23 @@ const providers: SourceProviderOption[] = [
       "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "gmail_takeout",
     label: "Gmail / Google Workspace",
     description: "Google Takeout Sent mail (.mbox).",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
+    network: false,
   },
   {
     id: "mbox_file",
     label: "MBOX file",
     description: "Generic .mbox export from Apple Mail, Thunderbird, or another mail tool.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
+    network: false,
   },
   {
     id: "eml_files",
@@ -59,13 +63,15 @@ const providers: SourceProviderOption[] = [
       "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "thunderbird",
     label: "Thunderbird",
     description: "Local Thunderbird Sent mbox file.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
+    network: false,
   },
   {
     id: "imap",
@@ -73,6 +79,7 @@ const providers: SourceProviderOption[] = [
     description: "Read-only IMAP Sent folder with an app password.",
     available: true,
     availabilityNote: null,
+    network: true,
   },
   {
     id: "microsoft_graph",
@@ -81,6 +88,7 @@ const providers: SourceProviderOption[] = [
       "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
     available: true,
     availabilityNote: null,
+    network: true,
   },
 ];
 

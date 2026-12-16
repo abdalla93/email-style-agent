@@ -264,6 +264,8 @@ export interface SourceProviderOption {
   description: string;
   available: boolean;
   availabilityNote: string | null;
+  /** True for Network Sources (credentials in Windows Credential Manager). */
+  network: boolean;
 }
 
 export interface SourceImportCounts {

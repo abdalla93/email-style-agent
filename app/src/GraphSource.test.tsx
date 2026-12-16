@@ -37,6 +37,7 @@ const providers: SourceProviderOption[] = [
     description: "Classic PST.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "outlook_new_pst",
@@ -44,6 +45,7 @@ const providers: SourceProviderOption[] = [
     description: "New Outlook PST.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "gmail_takeout",
@@ -51,13 +53,15 @@ const providers: SourceProviderOption[] = [
     description: "Takeout.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "mbox_file",
     label: "MBOX file",
     description: "Generic mbox.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
+    network: false,
   },
   {
     id: "eml_files",
@@ -65,13 +69,15 @@ const providers: SourceProviderOption[] = [
     description: "EML folder/zip.",
     available: true,
     availabilityNote: null,
+    network: false,
   },
   {
     id: "thunderbird",
     label: "Thunderbird",
     description: "Thunderbird mbox.",
-    available: false,
-    availabilityNote: "Coming later",
+    available: true,
+    availabilityNote: null,
+    network: false,
   },
   {
     id: "imap",
@@ -79,6 +85,7 @@ const providers: SourceProviderOption[] = [
     description: "Read-only IMAP.",
     available: true,
     availabilityNote: null,
+    network: true,
   },
   {
     id: "microsoft_graph",
@@ -86,6 +93,7 @@ const providers: SourceProviderOption[] = [
     description: "Read-only Sent Items through Microsoft Graph.",
     available: true,
     availabilityNote: null,
+    network: true,
   },
 ];
 
@@ -596,6 +604,67 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
     expect(screen.queryByTestId("graph-device-panel")).toBeNull();
     expect(api.pollGraphSignIn).not.toHaveBeenCalled();
   });
+
+  it("cancels an approved but unconsumed sign-in when the form unmounts", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      startGraphSignIn: vi.fn().mockResolvedValue(startedOutcome()),
+      pollGraphSignIn: vi.fn().mockResolvedValue(approvedPoll()),
+    });
+    const view = render(<MailSources api={api} picker={makePicker()} />);
+    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Add Microsoft 365 / Outlook.com source",
+      }),
+    );
+    await screen.findByRole("heading", {
+      name: "Add Microsoft 365 / Outlook.com source",
+    });
+    await fillGraphIdentity(user);
+    await signInToApproval(user, api);
+    expect(api.cancelGraphSignIn).not.toHaveBeenCalled();
+
+    view.unmount();
+    await waitFor(() =>
+      expect(api.cancelGraphSignIn).toHaveBeenCalledWith(SIGN_IN_ID),
+    );
+  });
+
+  it("cancels an approved sign-in on unmount after a preview failure re-arms handoff", async () => {
+    const user = userEvent.setup();
+    const api = makeApi({
+      startGraphSignIn: vi.fn().mockResolvedValue(startedOutcome()),
+      pollGraphSignIn: vi.fn().mockResolvedValue(approvedPoll()),
+      previewSource: vi.fn().mockResolvedValue({
+        kind: "error",
+        code: "rate_limited",
+        title: "Microsoft Graph is throttling requests",
+        message: "Microsoft asked the app to slow down.",
+        hint: "Wait a few minutes, then try again.",
+      }),
+    });
+    const view = render(<MailSources api={api} picker={makePicker()} />);
+    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Add Microsoft 365 / Outlook.com source",
+      }),
+    );
+    await screen.findByRole("heading", {
+      name: "Add Microsoft 365 / Outlook.com source",
+    });
+    await fillGraphIdentity(user);
+    await signInToApproval(user, api);
+    await user.click(screen.getByRole("button", { name: "Check Sent items" }));
+    await screen.findByTestId("source-error");
+    expect(api.cancelGraphSignIn).not.toHaveBeenCalled();
+
+    view.unmount();
+    await waitFor(() =>
+      expect(api.cancelGraphSignIn).toHaveBeenCalledWith(SIGN_IN_ID),
+    );
+  });
 });
 
 describe("Microsoft Graph preview, confirmation, import, and result", () => {
@@ -619,6 +688,7 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
       signInId: SIGN_IN_ID,
     });
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+    expect(api.cancelGraphSignIn).not.toHaveBeenCalled();
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
     expect(summary).toHaveTextContent("2 configured sending addresses");
@@ -668,6 +738,7 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
       expect(document.body.innerHTML).not.toContain(secret);
     }
 
+    expect(api.cancelGraphSignIn).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Mira Graph");
@@ -825,6 +896,26 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Mira Graph Refreshed");
     expect(list).toHaveTextContent("src_graph_0001");
+  });
+
+  it("cancels an unconfirmed Graph preview when returning from folders", async () => {
+    const user = userEvent.setup();
+    const source = makeSource();
+    const api = makeApi({
+      getSources: vi.fn().mockResolvedValue(viewWith([source])),
+      previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview: reimportPreview }),
+      cancelGraphPreview: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<MailSources api={api} picker={makePicker()} />);
+    const card = await screen.findByTestId("source-src_graph_0001");
+    await user.click(within(card).getByRole("button", { name: "Import again" }));
+    await user.click(await screen.findByRole("button", { name: "Check Sent items" }));
+    await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Import again" });
+    await waitFor(() =>
+      expect(api.cancelGraphPreview).toHaveBeenCalledWith("src_graph_0001"),
+    );
   });
 
   it("prompts sign-in on Import again when credentials are missing or expired", async () => {

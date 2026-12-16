@@ -21,16 +21,20 @@ socket. The script accepts the test-only ``--fake-transport <scenario.json>``
 flag for that hook; the production App never passes it.
 
 Secrets (client device code, OAuth access/refresh tokens) never appear in
-error text, command logs, preview/import results, or Safe Zone metadata. The
-OAuth token commands print an internal JSON line consumed by the Rust backend
-only; the backend keeps access tokens in memory and stores refresh tokens only
-in Windows Credential Manager.
+stdout/stderr, argv, environment variables, error text, command logs,
+preview/import results, or Safe Zone metadata. The secret-bearing OAuth
+commands (``device-start``, ``device-poll``, ``refresh``) receive a Rust-created
+private ``--secret-out <file>`` path and write only secret JSON fields there;
+stdout carries only safe status/state/account/expiry/interval fields. The
+backend reads the file immediately and removes it on success and error, keeps
+access tokens in memory, and stores refresh tokens only in Windows Credential
+Manager.
 
 Usage::
 
-    python scripts/graph_adapter.py device-start --workspace <dir> [--fake-transport <file>]
-    python scripts/graph_adapter.py device-poll --workspace <dir> [--fake-transport <file>]
-    python scripts/graph_adapter.py refresh --workspace <dir> [--fake-transport <file>]
+    python scripts/graph_adapter.py device-start --workspace <dir> --secret-out <file> [--fake-transport <file>]
+    python scripts/graph_adapter.py device-poll --workspace <dir> --secret-out <file> [--fake-transport <file>]
+    python scripts/graph_adapter.py refresh --workspace <dir> --secret-out <file> [--fake-transport <file>]
     python scripts/graph_adapter.py preview --workspace <dir> [--fake-transport <file>]
     python scripts/graph_adapter.py import --workspace <dir> --source-id <id> \
         --output-dir <staging-dir> [--fake-transport <file>]
@@ -47,6 +51,7 @@ import email.message
 import email.policy
 import email.utils
 import json
+import os
 import re
 import socket
 import ssl
@@ -1296,6 +1301,22 @@ ACCESS_TOKEN_DEFAULT = "synthetic-graph-access-token-9a1b"
 REFRESH_TOKEN_DEFAULT = "synthetic-graph-refresh-token-4c7d"
 
 
+def _write_secret_payload(path_value: Any, secrets: dict[str, Any]) -> None:
+    """Write secret JSON fields to the private Rust-created channel file."""
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise AdapterDomainError("invalid_settings")
+    data = json.dumps(secrets, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    try:
+        descriptor = os.open(Path(path_value), flags, 0o600)
+        try:
+            os.write(descriptor, data)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        raise AdapterDomainError("adapter_failed")
+
+
 def parse_args(argv: list[str] | None) -> tuple[str, dict[str, Any]]:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
@@ -1308,6 +1329,7 @@ def parse_args(argv: list[str] | None) -> tuple[str, dict[str, Any]]:
         "source_id": None,
         "output_dir": None,
         "fake_transport": None,
+        "secret_out": None,
     }
     index = 1
     while index < len(args):
@@ -1317,6 +1339,7 @@ def parse_args(argv: list[str] | None) -> tuple[str, dict[str, Any]]:
             "--source-id",
             "--output-dir",
             "--fake-transport",
+            "--secret-out",
         ):
             if index + 1 >= len(args):
                 raise AdapterDomainError("invalid_settings")
@@ -1328,6 +1351,8 @@ def parse_args(argv: list[str] | None) -> tuple[str, dict[str, Any]]:
                 options["source_id"] = value
             elif token == "--output-dir":
                 options["output_dir"] = value
+            elif token == "--secret-out":
+                options["secret_out"] = value
             else:
                 options["fake_transport"] = value
             continue
@@ -1337,6 +1362,8 @@ def parse_args(argv: list[str] | None) -> tuple[str, dict[str, Any]]:
     if command == "import" and (
         not options["source_id"] or not options["output_dir"]
     ):
+        raise AdapterDomainError("invalid_settings")
+    if command in ("device-start", "device-poll", "refresh") and not options["secret_out"]:
         raise AdapterDomainError("invalid_settings")
     return command, options
 
@@ -1374,9 +1401,12 @@ def main(argv: list[str] | None) -> int:
             if not isinstance(request, dict):
                 raise AdapterDomainError("invalid_settings")
             device = request_device_code(transport, request.get("clientId"))
+            _write_secret_payload(
+                options["secret_out"],
+                {"deviceCode": device["device_code"]},
+            )
             payload = {
                 "status": "ok",
-                "deviceCode": device["device_code"],
                 "userCode": device["user_code"],
                 "verificationUri": device["verification_uri"],
                 "expiresIn": device["expires_in"],
@@ -1392,11 +1422,16 @@ def main(argv: list[str] | None) -> int:
                 account = fetch_account_identifier(
                     transport, result["access_token"], sleep=sleep
                 )
+                _write_secret_payload(
+                    options["secret_out"],
+                    {
+                        "accessToken": result["access_token"],
+                        "refreshToken": result["refresh_token"],
+                    },
+                )
                 payload = {
                     "status": "ok",
                     "state": "approved",
-                    "accessToken": result["access_token"],
-                    "refreshToken": result["refresh_token"],
                     "account": account,
                     "expiresIn": result["expires_in"],
                 }
@@ -1408,10 +1443,15 @@ def main(argv: list[str] | None) -> int:
             tokens = refresh_access_token(
                 transport, request.get("clientId"), request.get("refreshToken")
             )
+            _write_secret_payload(
+                options["secret_out"],
+                {
+                    "accessToken": tokens["access_token"],
+                    "refreshToken": tokens["refresh_token"],
+                },
+            )
             payload = {
                 "status": "ok",
-                "accessToken": tokens["access_token"],
-                "refreshToken": tokens["refresh_token"],
                 "expiresIn": tokens["expires_in"],
             }
         elif command == "preview":
