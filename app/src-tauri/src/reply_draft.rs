@@ -163,8 +163,8 @@ impl ReplyDraftErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so Reply drafting cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so reply drafting cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -190,21 +190,21 @@ impl ReplyDraftErrorCode {
             Self::PromptInvalid => (
                 "Reply prompt could not be built",
                 "The reply instruction override could not be read for this reply.",
-                "Open the Prompt editor, check the Reply template variables, and reset or fix the override.",
+                "Open AI instructions, check the Reply template variables, and reset or fix the override.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
-                "The writer-only Composer could not start the OpenCode CLI, so no reply Options were written.",
+                "AI service is unavailable",
+                "The AI service could not start OpenCode, so no reply Options were written.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then try again.",
             ),
             Self::ComposerNotSignedIn => (
                 "Not signed in to OpenCode",
-                "OpenCode is installed, but it is not signed in, so the Composer could not write reply Options.",
+                "OpenCode is installed, but it is not signed in, so the AI service could not write reply Options.",
                 "Run `opencode auth login` in a terminal, then try again.",
             ),
             Self::ComposerLimit => (
                 "Free usage limit reached",
-                "OpenCode's free model usage limit was reached while drafting reply Options.",
+                "The free AI service limit was reached while writing reply Options.",
                 "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
@@ -225,7 +225,7 @@ impl ReplyDraftErrorCode {
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and try again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -238,38 +238,38 @@ impl ReplyDraftErrorCode {
                 "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::EmptyOutput => (
-                "Empty Composer reply",
-                "The Composer finished without returning any reply Options text.",
+                "Empty AI reply",
+                "The AI service finished without returning any reply Option text.",
                 "Try drafting the reply again.",
             ),
             Self::MalformedOutput => (
-                "Unexpected Composer or check output",
-                "The Composer reply or a pipeline check returned output that could not be read.",
-                "Try again. If it keeps happening, check the Provider in Settings and run Diagnostics.",
+                "Unexpected AI or check output",
+                "The AI reply or a built-in check returned output that could not be read.",
+                "Try again. If it keeps happening, check the AI service in Settings and open Troubleshooting.",
             ),
             Self::InvalidOptions => (
-                "Composer reply did not contain 3 Options",
-                "The Composer reply could not be parsed into exactly three reply Options.",
+                "AI reply did not contain 3 Options",
+                "The AI reply could not be split into exactly three reply Options.",
                 "Try drafting the reply again.",
             ),
             Self::Timeout => (
                 "Reply drafting timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::InvocationFailed => (
                 "Reply drafting could not run",
-                "A pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "A built-in step stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::ChecksFailed => (
-                "Voice Check, Fact Check, or Coverage Check could not run",
-                "A deterministic check script stopped before returning results, so no unchecked reply Option was shown.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Style match, Facts check, or answer coverage could not run",
+                "A built-in check stopped before returning results, so no unchecked reply Option was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Reply Draft could not be saved",
-                "The reply Draft could not be written to drafts/ or feedback/pending.json.",
+                "The reply Draft could not be saved in your folder.",
                 "Check that your folder is writable, then try again.",
             ),
         }
@@ -1757,14 +1757,14 @@ pub fn generate_reply_draft(
     );
     match retrieval.status.as_str() {
         "no_index" => notes.push(
-            "No search index is built yet; continuing without past email examples.".to_string(),
+            "No Safe Zone index is built yet; continuing without retrieved exemplars.".to_string(),
         ),
         "unavailable" => notes.push(format!(
-            "Past email examples were unavailable ({}); continuing without them.",
+            "Exemplar retrieval was unavailable ({}); continuing without exemplars.",
             retrieval.reason.as_deref().unwrap_or("unknown")
         )),
         "empty" => notes.push(
-            "No same-language past email examples matched this reply type and tone; continuing with your writing style."
+            "No same-language exemplars matched this reply type and incoming tone; continuing with the Style Profile."
                 .to_string(),
         ),
         _ => {}

@@ -71,8 +71,9 @@ describe("App shell navigation", () => {
       "aria-current",
       "page",
     );
-    const labels = Array.from(nav.querySelectorAll(".nav-label")).map((node) => node.textContent);
-    expect(labels).toEqual(["Write", "Your writing", "Set up", "Advanced"]);
+    for (const group of ["Write", "Your writing", "Set up", "Advanced"]) {
+      expect(within(nav).getByRole("list", { name: group })).toBeInTheDocument();
+    }
     expect(within(nav).getByRole("button", { name: "Write an email" })).toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Reply to an email" })).toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Writing style" })).toBeInTheDocument();

@@ -251,7 +251,10 @@ describe("DraftScreen", () => {
 
     pending.resolve({ status: "generated", draft, snapshot });
     expect(await screen.findByTestId("draft-options")).toBeInTheDocument();
-    expect(screen.getByTestId("draft-id")).toHaveTextContent(draft.id);
+    const draftIdDetails = screen.getByTestId("draft-summary-details");
+    expect(draftIdDetails).not.toHaveAttribute("open");
+    await user.click(within(draftIdDetails).getByText("Show details"));
+    expect(within(draftIdDetails).getByTestId("draft-id")).toHaveTextContent(draft.id);
     expect(screen.getByTestId("draft-meta-context-mode")).toHaveTextContent(
       "Personal details hidden on this PC",
     );
@@ -373,7 +376,10 @@ describe("DraftScreen", () => {
     );
 
     await user.click(screen.getByTestId("draft-list-item-draft_new"));
-    expect(await screen.findByTestId("draft-id")).toHaveTextContent("draft_new");
+    const newDraftDetails = await screen.findByTestId("draft-summary-details");
+    expect(newDraftDetails).not.toHaveAttribute("open");
+    await user.click(within(newDraftDetails).getByText("Show details"));
+    expect(within(newDraftDetails).getByTestId("draft-id")).toHaveTextContent("draft_new");
     expect(screen.getByTestId("draft-request-context")).toHaveTextContent(
       "Newer saved context for the client.",
     );
@@ -562,7 +568,7 @@ describe("DraftScreen", () => {
     await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
     await screen.findByTestId("draft-error");
     expect(
-      screen.getByRole("button", { name: "Switch to free OpenCode profile" }),
+      screen.getByRole("button", { name: "Switch to free built-in AI service" }),
     ).toBeInTheDocument();
   });
 

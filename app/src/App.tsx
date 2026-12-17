@@ -171,10 +171,13 @@ function TestResult({
         </div>
       ) : null}
       {outcome.detail ? (
-        <details className="failure-detail">
-          <summary>Technical detail</summary>
+        <DetailsDisclosure
+          summary="Technical detail"
+          testId="free-test-failure-detail"
+          className="failure-detail"
+        >
           <pre dir="ltr">{outcome.detail}</pre>
-        </details>
+        </DetailsDisclosure>
       ) : null}
     </section>
   );
@@ -249,7 +252,7 @@ function App() {
     return (
       <div className="setup-loading" role="status" data-testid="workspace-loading">
         <span className="spinner" aria-hidden="true" />
-        <p>Loading Workspace…</p>
+        <p>Loading your folder…</p>
       </div>
     );
   }
@@ -272,10 +275,16 @@ function App() {
         </div>
 
         <nav className="side-nav" aria-label="Sections">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group) => {
+            const labelId = group.label ? `nav-group-${group.id}-label` : undefined;
+            return (
             <div className="nav-group" key={group.id}>
-              {group.label ? <p className="nav-label">{group.label}</p> : null}
-              <ul>
+              {group.label ? (
+                <p className="nav-label" id={labelId}>
+                  {group.label}
+                </p>
+              ) : null}
+              <ul aria-labelledby={labelId}>
                 {group.items.map((item) => (
                   <li key={item.section}>
                     <button
@@ -292,7 +301,8 @@ function App() {
                 ))}
               </ul>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {workspace?.setupComplete ? <WorkspaceStatus snapshot={workspace} /> : null}
@@ -441,7 +451,7 @@ function App() {
           <>
         {workspaceLoadError ? (
           <p className="workspace-unavailable" role="status" data-testid="workspace-unavailable">
-            Workspace setup could not load. Settings are still available.
+            We couldn't load your folder. Settings are still available.
           </p>
         ) : null}
         <header className="page-header">

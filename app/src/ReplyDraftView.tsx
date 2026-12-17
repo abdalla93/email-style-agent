@@ -1,5 +1,6 @@
 import DetailsDisclosure from "./DetailsDisclosure";
 import { highlightPlaceholders } from "./DraftScreen";
+import { languageLabel, privacyHandlingLabel } from "./plainLabels";
 import type {
   DraftOptionView,
   DraftView,
@@ -13,32 +14,6 @@ function formatTimestamp(value: string): string {
     return "—";
   }
   return value.replace("T", " ").replace("Z", " UTC");
-}
-
-function privacyHandlingLabel(sensitivity: string): string {
-  switch (sensitivity) {
-    case "LOW":
-      return "Show normally";
-    case "MASKED":
-      return "Show as hidden detail";
-    case "NEVER STORE":
-      return "Never save";
-    default:
-      return sensitivity;
-  }
-}
-
-export function languageLabel(language: string): string {
-  switch (language) {
-    case "en":
-      return "English";
-    case "ar":
-      return "Arabic";
-    case "mixed":
-      return "Mixed";
-    default:
-      return language;
-  }
 }
 
 export function questionLabel(intake: ReplyIntakeResult | null, index: number): string {
@@ -239,7 +214,7 @@ export default function ReplyDraftView({
         <div className="reply-draft-section-head">
           <div>
             <p className="eyebrow">Saved reply Draft</p>
-            <h2 data-testid="reply-draft-id">{draft.id}</h2>
+            <h2>Saved reply Draft</h2>
           </div>
           <span className="reply-draft-badge">
             Created {formatTimestamp(draft.createdAt)}
@@ -281,6 +256,11 @@ export default function ReplyDraftView({
             </dd>
           </div>
         </dl>
+        <DetailsDisclosure summary="Show details" testId="reply-draft-summary-details">
+          <p>
+            Draft ID: <code data-testid="reply-draft-id">{draft.id}</code>
+          </p>
+        </DetailsDisclosure>
         {draft.notes.length > 0 ? (
           <div className="reply-draft-field-block">
             <span className="reply-draft-field-label">Notes</span>

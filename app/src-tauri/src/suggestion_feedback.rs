@@ -243,8 +243,8 @@ impl SuggestionFeedbackErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so suggestion feedback cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so suggestion feedback cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -279,18 +279,18 @@ impl SuggestionFeedbackErrorCode {
             ),
             Self::Timeout => (
                 "Suggestion feedback timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
                 "Unexpected suggestion feedback output",
-                "The pipeline returned suggestion feedback output that could not be read. No raw private data was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned suggestion feedback output that could not be read. No raw private data was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Suggestion feedback could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Suggestion feedback could not be saved",

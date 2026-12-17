@@ -160,9 +160,12 @@ describe("GetStarted screen", () => {
 
     expect(screen.getByRole("heading", { name: "Get started" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Run a test" })).toBeInTheDocument();
-    expect(screen.getByTestId("get-started-step-mail")).toHaveAttribute("data-state", "todo");
-    expect(screen.getByTestId("get-started-step-mail")).toHaveAttribute("data-next", "true");
-    expect(screen.getByTestId("get-started-step-hidden")).toHaveAttribute("data-state", "todo");
+    expect(
+      within(screen.getByTestId("get-started-step-mail")).getByText("Next step"),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("get-started-step-hidden")).getByText("Not done yet"),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Run a test" }));
     expect(onNavigate).toHaveBeenCalledWith("pilot");
@@ -210,7 +213,31 @@ describe("GetStarted screen", () => {
     const search = screen.getByTestId("get-started-step-search");
     expect(await within(search).findByText("We couldn't check this step right now.")).toBeInTheDocument();
     expect(within(search).getByRole("button", { name: "Set up search" })).toBeEnabled();
-    expect(screen.getByTestId("get-started-step-mail")).toHaveAttribute("data-state", "done");
+    expect(
+      within(screen.getByTestId("get-started-step-mail")).getByText("Done"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a plain note and a test-run action when the review check fails", async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    const api = makeApi({
+      getReview: vi.fn().mockResolvedValue({
+        status: "failure",
+        code: "workspace_missing",
+        title: "Folder not found",
+        message: "Your folder could not be read.",
+        hint: "Try again.",
+      } satisfies ReviewOutcome),
+    });
+    render(<GetStarted api={api} onNavigate={onNavigate} />);
+
+    const hidden = screen.getByTestId("get-started-step-hidden");
+    expect(
+      await within(hidden).findByText("We couldn't check this step right now."),
+    ).toBeInTheDocument();
+    await user.click(within(hidden).getByRole("button", { name: "Run a test" }));
+    expect(onNavigate).toHaveBeenCalledWith("pilot");
   });
 });
 

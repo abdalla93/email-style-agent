@@ -240,7 +240,7 @@ function DraftDetail({
         <div className="draft-section-head">
           <div>
             <p className="eyebrow">Saved Draft</p>
-            <h2 data-testid="draft-id">{draft.id}</h2>
+            <h2>Saved draft</h2>
           </div>
           <span className="draft-badge">Created {formatTimestamp(draft.createdAt)}</span>
         </div>
@@ -279,6 +279,11 @@ function DraftDetail({
             </dd>
           </div>
         </dl>
+        <DetailsDisclosure summary="Show details" testId="draft-summary-details">
+          <p>
+            Draft ID: <code data-testid="draft-id">{draft.id}</code>
+          </p>
+        </DetailsDisclosure>
         <div className="draft-field-block">
           <span className="draft-field-label">Email details shared with the AI</span>
           <pre className="draft-context-box" dir="auto" data-testid="draft-request-context">

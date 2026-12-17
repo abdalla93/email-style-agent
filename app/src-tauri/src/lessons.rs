@@ -326,7 +326,7 @@ impl LessonsErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
+                "Built-in helpers are missing",
                 "The bundled helpers are missing, so What I've learned cannot run.",
                 VENDOR_HINT,
             ),
@@ -357,18 +357,18 @@ impl LessonsErrorCode {
             ),
             Self::Timeout => (
                 "Learned preferences step timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
                 "Unexpected learned preferences output",
                 "The check returned output that could not be read. No private data was shown.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Learned preferences step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Learned preferences could not be saved",

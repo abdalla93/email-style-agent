@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import DetailsDisclosure from "./DetailsDisclosure";
+import { languageLabel } from "./plainLabels";
 import type { ReviewEmail, ReviewFields } from "./types";
 
 const FIELD_LABELS: Array<{ key: keyof ReviewFields; label: string }> = [
@@ -10,16 +11,6 @@ const FIELD_LABELS: Array<{ key: keyof ReviewFields; label: string }> = [
   { key: "signoff", label: "Sign-off" },
   { key: "incomingText", label: "Incoming text" },
 ];
-
-const LANGUAGE_LABELS: Record<string, string> = {
-  en: "English",
-  ar: "Arabic",
-  mixed: "Mixed",
-};
-
-function languageLabel(code: string): string {
-  return LANGUAGE_LABELS[code] ?? code;
-}
 
 function FieldColumn({
   title,

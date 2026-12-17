@@ -44,7 +44,7 @@ export default function ProviderSwitchButton({
   const label =
     target === "nvidia-nim"
       ? "Switch to NVIDIA NIM fallback"
-      : "Switch to free OpenCode profile";
+      : "Switch to free built-in AI service";
 
   return (
     <span className="provider-switch-action">

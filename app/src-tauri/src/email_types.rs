@@ -97,8 +97,8 @@ impl EmailTypesErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so email types cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so sorting email types cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -122,17 +122,17 @@ impl EmailTypesErrorCode {
                 "Fix or remove the state file, then run email types analysis again.",
             ),
             Self::InvalidLabels => (
-                "Composer labels were not valid",
-                "The Composer returned labels that did not match the deterministic types or variations.",
-                "Deterministic labels are kept; run the analysis again or leave Composer labeling off.",
+                "AI labels did not match",
+                "The AI returned labels that did not match your email types or patterns.",
+                "The built-in labels are kept; run email types again or leave AI labeling off.",
             ),
             Self::PromptInvalid => (
                 "Analysis prompt could not be built",
-                "The Analysis prompt template could not be rendered for Composer labeling.",
-                "Open the Prompt editor, check the Analysis template variables, and reset or fix the override.",
+                "The Writing style instruction could not be read for optional AI labeling.",
+                "Open AI instructions, check the Writing style template variables, and reset or fix the override.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
+                "AI service is unavailable",
                 "The writer-only Composer could not start the OpenCode CLI, so labels could not be refined.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then run email types analysis again.",
             ),
@@ -178,18 +178,18 @@ impl EmailTypesErrorCode {
             ),
             Self::Timeout => (
                 "Email types analysis timed out",
-                "The pipeline script did not finish in time.",
-                "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
+                "The built-in check did not finish in time.",
+                "Try again. For very large exports, open Troubleshooting to check the bundled helpers.",
             ),
             Self::MalformedOutput => (
                 "Unexpected email types output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Email types analysis could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Email types files could not be saved",

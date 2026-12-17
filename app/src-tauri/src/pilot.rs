@@ -153,7 +153,7 @@ impl PilotErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
+                "Built-in helpers are missing",
                 "The bundled helpers are missing, so Try a few emails cannot run.",
                 VENDOR_HINT,
             ),
@@ -164,8 +164,8 @@ impl PilotErrorCode {
             ),
             Self::NoEmails => (
                 "No imported mail found",
-                "There are no imported .eml files in this Workspace yet.",
-                "Open Mail sources, add your Outlook (classic desktop) source, and import the Sent Items folder first.",
+                "Your folder has no imported emails yet.",
+                "Open Your mail, add your Outlook (classic desktop) export, and import the Sent Items folder first.",
             ),
             Self::SetupMissing | Self::SetupInvalid => (
                 "Folder setup is incomplete",
@@ -173,7 +173,7 @@ impl PilotErrorCode {
                 "Finish setting up your folder with your display names and sending addresses, then try a few emails again.",
             ),
             Self::TestsFailed => (
-                "Pipeline tests failed",
+                "Built-in checks failed",
                 "The built-in checks did not pass, so Try a few emails did not run.",
                 "Open Troubleshooting to see the failed checks, fix the problem, then try a few emails again.",
             ),

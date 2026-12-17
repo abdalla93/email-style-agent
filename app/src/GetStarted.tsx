@@ -104,14 +104,17 @@ export default function GetStarted({ api = tauriGetStartedApi, onNavigate }: Get
       done: view.sources.length > 0,
     }));
     load("hidden", () => api.getReview(), (outcome) => {
-      if (outcome.status !== "ready") {
-        return { state: "ready", done: false };
+      if (outcome.status === "ready") {
+        return {
+          state: "ready",
+          done: outcome.snapshot.checkpoint !== null,
+          pilotDone: outcome.snapshot.pilot !== null,
+        };
       }
-      return {
-        state: "ready",
-        done: outcome.snapshot.checkpoint !== null,
-        pilotDone: outcome.snapshot.pilot !== null,
-      };
+      if (outcome.code === "pilot_required" || outcome.code === "no_emails") {
+        return { state: "ready", done: false, pilotDone: false };
+      }
+      return { state: "error" };
     });
     load("search", () => api.getIndex(), (snapshot) => ({
       state: "ready",

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import DetailsDisclosure from "./DetailsDisclosure";
+import { languageLabel } from "./plainLabels";
 import { tauriPilotApi } from "./pilotApi";
 import type { PilotApi } from "./pilotApi";
 import type {
@@ -30,16 +31,6 @@ function formatDateRange(range: PilotDateRange): string {
     return `${range.from} to ${range.to}`;
   }
   return range.from ?? range.to ?? "No dated emails";
-}
-
-const LANGUAGE_LABELS: Record<string, string> = {
-  en: "English",
-  ar: "Arabic",
-  mixed: "Mixed",
-};
-
-function languageLabel(code: string): string {
-  return LANGUAGE_LABELS[code] ?? code;
 }
 
 function LanguageCounts({ counts }: { counts: PilotLanguageCounts }) {

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 
 import DetailsDisclosure from "./DetailsDisclosure";
+import { privacyHandlingLabel } from "./plainLabels";
 import { tauriSuggestionFeedbackApi } from "./suggestionFeedbackApi";
 import type { SuggestionFeedbackApi } from "./suggestionFeedbackApi";
 import type {
@@ -27,19 +28,6 @@ interface ChangeDraft {
   toText: string;
 }
 
-function privacyHandlingLabel(sensitivity: string): string {
-  if (sensitivity === "LOW") {
-    return "Show normally";
-  }
-  if (sensitivity === "MASKED") {
-    return "Show as hidden detail";
-  }
-  if (sensitivity === "NEVER STORE") {
-    return "Never save";
-  }
-  return sensitivity;
-}
-
 export interface SuggestionFeedbackPanelProps {
   api?: SuggestionFeedbackApi;
   defaultLanguage?: string;
@@ -47,9 +35,9 @@ export interface SuggestionFeedbackPanelProps {
 }
 
 /**
- * Feedback on suggested answers: previews saved answers for a
+ * Feedback on Safe Zone Suggestions from the Answer Bank: previews entries for a
  * language/recipient/context and offers accept / reject-topic / change
- * affordances that update saved answers through the ticket 20 workflow.
+ * affordances that update Answer Bank entries through the ticket 20 workflow.
  */
 export default function SuggestionFeedbackPanel({
   api = tauriSuggestionFeedbackApi,

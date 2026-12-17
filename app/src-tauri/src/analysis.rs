@@ -127,8 +127,8 @@ impl AnalysisErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so analysis cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so writing style analysis cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -147,7 +147,7 @@ impl AnalysisErrorCode {
                 "Pick Full or Quick on the Analyze screen and run analysis again.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
+                "AI service is unavailable",
                 "The built-in AI service could not start OpenCode, so no writing style was saved.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then run analysis again.",
             ),
@@ -199,7 +199,7 @@ impl AnalysisErrorCode {
             Self::PromptInvalid => (
                 "Analysis prompt could not be built",
                 "The analysis instruction override could not be read for this run.",
-                "Open the Prompt editor, check the Analysis template variables, and reset or fix the override.",
+                "Open AI instructions, check the Writing style template variables, and reset or fix the override.",
             ),
             Self::InvalidProfile => (
                 "Writing style reply was incomplete",
@@ -219,7 +219,7 @@ impl AnalysisErrorCode {
             Self::InvocationFailed => (
                 "Analysis could not run",
                 "The analysis step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Analysis results could not be saved",

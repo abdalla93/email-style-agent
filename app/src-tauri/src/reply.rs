@@ -301,8 +301,8 @@ impl ReplyErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so reply intake cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so reply setup cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -316,8 +316,8 @@ impl ReplyErrorCode {
                 "Paste only the email body or import a smaller .txt or .eml file.",
             ),
             Self::RedactionFailed => (
-                "Local redaction could not run",
-                "The redaction script stopped before producing a redacted preview. No raw email was sent to the Composer.",
+                "Hiding personal details failed",
+                "Hiding personal details stopped before producing a preview. No raw email was sent to the AI service.",
                 "Open Diagnostics to verify the bundled pipeline, then try again.",
             ),
             Self::AuditHits => (
@@ -326,8 +326,8 @@ impl ReplyErrorCode {
                 "Review the incoming email with personal details hidden, then try again.",
             ),
             Self::ComposerFailed => (
-                "Composer analysis failed",
-                "The Composer could not analyze the redacted email.",
+                "AI analysis failed",
+                "The AI service could not analyze the email with personal details hidden.",
                 "Check the AI service in Settings, then try again.",
             ),
             Self::ComposerLimit => (
@@ -353,7 +353,7 @@ impl ReplyErrorCode {
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and try again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -367,23 +367,23 @@ impl ReplyErrorCode {
             ),
             Self::AnalysisUnreadable => (
                 "Analysis could not be read",
-                "The Composer returned text without the required analysis fields.",
+                "The AI service returned text without the required analysis fields.",
                 "Try again. If it keeps happening, check the Provider in Settings.",
             ),
             Self::Timeout => (
                 "Reply intake timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
-                "Unexpected pipeline output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Unexpected check output",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Reply intake could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Reply intake state could not be saved",

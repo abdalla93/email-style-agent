@@ -80,9 +80,9 @@ function hiddenCopy(probe: ProbeState): {
   }
   return {
     description:
-      "Run a test on a few emails, check what gets hidden, and approve processing all your mail.",
-    actionLabel: "Review hidden details",
-    target: "review",
+      "Run a test on a few emails first, then check what gets hidden and approve processing all your mail.",
+    actionLabel: "Run a test",
+    target: "pilot",
   };
 }
 

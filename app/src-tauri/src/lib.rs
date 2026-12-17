@@ -1993,7 +1993,7 @@ async fn get_lessons_snapshot(app: tauri::AppHandle) -> lessons::LessonsSnapshot
     }
 }
 
-/// Thin Tauri adapter: accept/decline a pending Learned preference confirmation question
+/// Thin Tauri adapter: accept/decline a pending Lesson confirmation question
 /// (rule or log-only), with snapshot + CHANGELOG.
 #[tauri::command]
 async fn confirm_lesson_question(

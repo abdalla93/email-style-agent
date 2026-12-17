@@ -118,8 +118,8 @@ impl LearningErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so learning actions cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so learning from your choices cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -159,23 +159,23 @@ impl LearningErrorCode {
             ),
             Self::IndexInvalid => (
                 "The search index could not be updated",
-                "The promoted Final could not be written into data/safe/index.sqlite.",
-                "Rebuild the index on the Index screen, then try Final again.",
+                "The chosen final text could not be added to the search index.",
+                "Rebuild search on the Search screen, then try Final text again.",
             ),
             Self::Timeout => (
                 "Learning action timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
                 "Unexpected learning output",
-                "The pipeline returned learning output that could not be read. No raw private data was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned learning output that could not be read. No raw private data was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Learning action could not run",
-                "The pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Learning state could not be saved",

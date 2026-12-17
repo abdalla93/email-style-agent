@@ -33,24 +33,6 @@ const DROP_REASON_LABELS: Record<string, string> = {
   message_unreadable: "Message could not be read",
 };
 
-const PLAIN_SOURCE_DESCRIPTIONS: Record<string, string> = {
-  outlook_pst:
-    "Export Sent Items to a .pst file, then import your Sent mail from an Outlook export. The original .pst file is not modified.",
-  outlook_new_pst:
-    "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
-  gmail_takeout:
-    "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
-  mbox_file:
-    "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
-  eml_files:
-    "A folder of .eml files (subfolders are included) or a .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
-  thunderbird:
-    "Import sent mail from a local Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
-  imap: "Read-only IMAP Sent folder using a mailbox password.",
-  microsoft_graph:
-    "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
-};
-
 function messageCount(count: number): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "message" : "messages"}`;
 }
@@ -320,8 +302,7 @@ export default function AddSource({
           {providers.map((provider) => {
             const flow = provider.available ? sourceTypeFlow(provider.id) : undefined;
             const available = provider.available && flow !== undefined;
-            const plainDescription =
-              PLAIN_SOURCE_DESCRIPTIONS[provider.id] ?? provider.description;
+            const plainDescription = provider.description;
             return (
               <li
                 key={provider.id}

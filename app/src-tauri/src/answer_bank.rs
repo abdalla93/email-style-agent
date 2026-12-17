@@ -77,7 +77,7 @@ impl AnswerBankErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
+                "Built-in helpers are missing",
                 "The bundled helpers are missing, so Saved answers cannot run.",
                 VENDOR_HINT,
             ),
@@ -133,18 +133,18 @@ impl AnswerBankErrorCode {
             ),
             Self::Timeout => (
                 "Saved answers step timed out",
-                "The pipeline script did not finish in time.",
-                "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
+                "The built-in check did not finish in time.",
+                "Try again. For very large exports, open Troubleshooting to check the bundled helpers.",
             ),
             Self::MalformedOutput => (
                 "Unexpected saved answers output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Saved answers step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Saved answers could not be saved",

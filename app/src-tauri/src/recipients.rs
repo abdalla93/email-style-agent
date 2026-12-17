@@ -81,8 +81,8 @@ impl RecipientsErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so recipient categories cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so finding people you email cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -132,18 +132,18 @@ impl RecipientsErrorCode {
             ),
             Self::Timeout => (
                 "Recipient categories step timed out",
-                "The pipeline script did not finish in time.",
-                "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
+                "The built-in check did not finish in time.",
+                "Try again. For very large exports, open Troubleshooting to check the bundled helpers.",
             ),
             Self::MalformedOutput => (
-                "Unexpected pipeline output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Unexpected check output",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Recipient categories step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Recipient category files could not be saved",

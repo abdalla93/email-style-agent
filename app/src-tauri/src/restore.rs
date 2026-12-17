@@ -238,7 +238,7 @@ impl RestoreErrorCode {
             ),
             Self::PrivateDataInvalid => (
                 "Hidden details could not be read",
-                "data/private/facts.json or data/private/maps/placeholder_map.json is not valid JSON. Nothing was changed.",
+                "The hidden details file is not valid. Nothing was changed.",
                 "Fix or restore those hidden-data files, then try Show real details again. The Draft itself is untouched.",
             ),
             Self::ClipboardFailed => (

@@ -84,8 +84,8 @@ impl DraftSuggestionErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so suggestions cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so finding suggested answers cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -99,13 +99,13 @@ impl DraftSuggestionErrorCode {
                 "Check the highlighted field and try again.",
             ),
             Self::RedactionFailed => (
-                "Local redaction could not run",
-                "The typed context or custom answer could not be redacted locally. Nothing raw was sent or stored.",
+                "Hiding personal details failed",
+                "Personal details could not be hidden from the typed context or custom answer. Nothing raw was sent or stored.",
                 "Open Diagnostics to verify the bundled pipeline, then try again.",
             ),
             Self::AuditHits => (
                 "Privacy check still found private details",
-                "Local redaction left private values in the suggestion text, so nothing raw was stored or shown.",
+                "Hiding personal details left private values in the suggestion text, so nothing raw was stored or shown.",
                 "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::AnswerBankMissing => (
@@ -115,18 +115,18 @@ impl DraftSuggestionErrorCode {
             ),
             Self::Timeout => (
                 "Suggestions timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
                 "Unexpected suggestion output",
-                "The pipeline returned output that could not be read. No raw private data was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned output that could not be read. No raw private data was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Suggestions could not run",
-                "A pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "A built-in step stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Suggestion answers could not be saved",

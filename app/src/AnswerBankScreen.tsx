@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriAnswerBankApi } from "./answerBankApi";
 import type { AnswerBankApi } from "./answerBankApi";
+import { privacyHandlingLabel } from "./plainLabels";
 import SuggestionFeedbackPanel from "./SuggestionFeedbackPanel";
 import type {
   AnswerBankEntryView,
@@ -40,19 +41,6 @@ function sensitivityClass(sensitivity: string): string {
   return sensitivity === "MASKED"
     ? "answer-bank-badge answer-bank-badge-masked"
     : "answer-bank-badge answer-bank-badge-low";
-}
-
-function privacyHandlingLabel(sensitivity: string): string {
-  if (sensitivity === "LOW") {
-    return "Show normally";
-  }
-  if (sensitivity === "MASKED") {
-    return "Show as hidden detail";
-  }
-  if (sensitivity === "NEVER STORE") {
-    return "Never save";
-  }
-  return sensitivity;
 }
 
 function formatDate(value: string): string {

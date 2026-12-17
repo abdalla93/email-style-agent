@@ -1137,9 +1137,9 @@ fn graceful_without_index_and_validation_error_states() {
         draft
             .notes
             .iter()
-            .any(|note| note.contains("No search index is built"))
+            .any(|note| note.contains("No Safe Zone index is built"))
     );
-    assert!(composer.prompts()[0].contains("No search index is built"));
+    assert!(composer.prompts()[0].contains("No Safe Zone index is built"));
     assert!(draft.checks.all_passed, "{:?}", draft.checks);
 
     // Validation failures: zero Composer calls and zero persisted Drafts.

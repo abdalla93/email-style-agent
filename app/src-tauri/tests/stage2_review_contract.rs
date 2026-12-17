@@ -812,7 +812,7 @@ fn approval_gate_blocks_audit_hits_and_missing_preconditions_without_leaking() {
         REVIEW_TIMEOUT,
     ));
     assert_eq!(code, ReviewErrorCode::TestsFailed);
-    assert!(title.to_lowercase().contains("tests failed"));
+    assert!(title.to_lowercase().contains("checks failed"));
     assert!(message.contains("did not pass"));
     assert!(!hint.is_empty());
     assert!(

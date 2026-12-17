@@ -33,8 +33,8 @@ export interface RememberPreferencePromptProps {
 
 /**
  * The "Should I remember this as a general preference?" confirmation flow.
- * Accept turns the proposed pattern into a learned preference in profile/lessons.md;
- * decline/Don't save as a preference is the explicit log-only path (lessons.md unchanged).
+ * Accept turns the proposed pattern into a lasting Lesson in profile/lessons.md;
+ * decline/Keep as log only is the explicit log-only path (lessons.md unchanged).
  */
 export default function RememberPreferencePrompt({
   question,

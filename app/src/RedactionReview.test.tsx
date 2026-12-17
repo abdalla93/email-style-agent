@@ -566,9 +566,7 @@ describe("Native redaction review screens", () => {
     await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1));
     const fullRun = await screen.findByTestId("full-run-result");
     expect(fullRun).toHaveTextContent("Privacy check clean");
-    expect(
-      fullRun.querySelector(".review-section-head p")?.textContent,
-    ).toBe("Review step 1 complete");
+    expect(within(fullRun).getByText("Review step 1 complete")).toBeInTheDocument();
     expect(screen.getByTestId("full-run-total-emails")).toHaveTextContent("5");
     expect(screen.getByTestId("full-run-learning-emails")).toHaveTextContent("4");
     expect(screen.getByTestId("full-run-holdout-emails")).toHaveTextContent("1");

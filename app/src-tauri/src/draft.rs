@@ -372,8 +372,8 @@ impl DraftErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so Draft cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so writing an email cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
@@ -389,31 +389,31 @@ impl DraftErrorCode {
             Self::PromptInvalid => (
                 "Draft prompt could not be built",
                 "The draft instruction override could not be read for this request.",
-                "Open the Prompt editor, check the Draft template variables, and reset or fix the override.",
+                "Open AI instructions, check the Write an email template variables, and reset or fix the override.",
             ),
             Self::RedactionFailed => (
-                "Local context redaction could not run",
-                "The typed context could not be redacted locally. Nothing raw was sent to the Composer.",
+                "Hiding personal details failed",
+                "Personal details could not be hidden from the typed context. Nothing raw was sent to the AI service.",
                 "Open Diagnostics to verify the bundled pipeline, then try again, or turn on send as typed for the context.",
             ),
             Self::AuditHits => (
                 "Privacy check still found private details",
-                "Context redaction left private values in the prompt text, so nothing was sent to the Composer.",
+                "Hiding personal details left private values in the prompt text, so nothing was sent to the AI service.",
                 "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
-                "The writer-only Composer could not start the OpenCode CLI, so no Options were written.",
+                "AI service is unavailable",
+                "The AI service could not start OpenCode, so no Options were written.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then try again.",
             ),
             Self::ComposerNotSignedIn => (
                 "Not signed in to OpenCode",
-                "OpenCode is installed, but it is not signed in, so the Composer could not write Options.",
+                "OpenCode is installed, but it is not signed in, so the AI service could not write Options.",
                 "Run `opencode auth login` in a terminal, then try again.",
             ),
             Self::ComposerLimit => (
                 "Free usage limit reached",
-                "OpenCode's free model usage limit was reached while drafting Options.",
+                "The free AI service limit was reached while writing Options.",
                 "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
@@ -434,7 +434,7 @@ impl DraftErrorCode {
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and try again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -447,38 +447,38 @@ impl DraftErrorCode {
                 "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::EmptyOutput => (
-                "Empty Composer reply",
-                "The Composer finished without returning any Options text.",
+                "Empty AI reply",
+                "The AI service finished without returning any Option text.",
                 "Try generating the Draft again.",
             ),
             Self::MalformedOutput => (
-                "Unexpected Composer output",
-                "The Composer reply or a pipeline check returned output that could not be read.",
-                "Try again. If it keeps happening, check the Provider in Settings and run Diagnostics.",
+                "Unexpected AI output",
+                "The AI reply or a built-in check returned output that could not be read.",
+                "Try again. If it keeps happening, check the AI service in Settings and open Troubleshooting.",
             ),
             Self::InvalidOptions => (
-                "Composer reply did not contain 3 Options",
-                "The Composer reply could not be parsed into exactly three Options.",
+                "AI reply did not contain 3 Options",
+                "The AI reply could not be split into exactly three Options.",
                 "Try generating the Draft again.",
             ),
             Self::Timeout => (
                 "Draft timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::InvocationFailed => (
                 "Draft could not run",
-                "A pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "A built-in step stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::ChecksFailed => (
-                "Voice Check or Fact Check could not run",
-                "The deterministic check script stopped before returning results, so no unchecked Option was shown.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Style match or Facts check could not run",
+                "A built-in check stopped before returning results, so no unchecked Option was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Draft could not be saved",
-                "The Draft could not be written to drafts/ or feedback/pending.json.",
+                "The Draft could not be saved in your folder.",
                 "Check that your folder is writable, then try again.",
             ),
         }
@@ -1257,7 +1257,7 @@ pub(crate) fn build_variation_plan(
                 index: index + 1,
                 variation_id: None,
                 label: "Extrapolation".to_string(),
-                description: "Based on your writing style; no past patterns exist yet for this type and language.".to_string(),
+                description: "Extrapolation from the Style Profile; no observed Variations exist for this type and language.".to_string(),
                 skeleton: None,
                 length_p10: None,
                 length_p90: None,
@@ -1454,8 +1454,8 @@ pub(crate) fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> St
     }
     let exemplars_text = if input.retrieval_context.trim().is_empty() {
         match input.retrieval_status {
-            "no_index" => "No search index is built yet; no past email examples were retrieved. Rely on your writing style and the email details.".to_string(),
-            "unavailable" => "Past email examples were unavailable; continue without them.".to_string(),
+            "no_index" => "No Safe Zone index is built yet; no exemplars were retrieved. Rely on the Style Profile and request.".to_string(),
+            "unavailable" => "Exemplar retrieval was unavailable; continue without retrieved exemplars.".to_string(),
             _ => "No same-language exemplars matched this type/recipient; continue with the Style Profile and request.".to_string(),
         }
     } else {
@@ -3252,10 +3252,10 @@ pub fn generate_draft(
     );
     match retrieval.status.as_str() {
         "no_index" => notes.push(
-            "No search index is built yet; continuing without past email examples.".to_string(),
+            "No Safe Zone index is built yet; continuing without retrieved exemplars.".to_string(),
         ),
         "unavailable" => notes.push(format!(
-            "Past email examples were unavailable ({}); continuing without them.",
+            "Exemplar retrieval was unavailable ({}); continuing without exemplars.",
             retrieval.reason.as_deref().unwrap_or("unknown")
         )),
         "empty" => notes.push(

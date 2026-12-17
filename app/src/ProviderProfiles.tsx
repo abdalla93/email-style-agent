@@ -128,10 +128,13 @@ function NimTestResult({
         </div>
       ) : null}
       {outcome.detail ? (
-        <details className="failure-detail">
-          <summary>Technical detail</summary>
+        <DetailsDisclosure
+          summary="Technical detail"
+          testId="nim-failure-detail"
+          className="failure-detail"
+        >
           <pre dir="ltr">{outcome.detail}</pre>
-        </details>
+        </DetailsDisclosure>
       ) : null}
     </section>
   );

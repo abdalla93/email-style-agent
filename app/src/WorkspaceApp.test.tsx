@@ -234,7 +234,7 @@ describe("App Workspace setup gate", () => {
       await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("workspace-unavailable")).toHaveTextContent(
-      /Workspace setup could not load/i,
+      /couldn't load your folder/i,
     );
     expect(screen.getByRole("button", { name: "Test free model" })).toBeEnabled();
   });

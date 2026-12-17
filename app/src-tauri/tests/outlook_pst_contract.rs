@@ -248,7 +248,7 @@ fn outlook_classic_catalog_entry_is_enabled_with_outlook_prefix() {
     let descriptor = support::assert_source_type_enabled_in_catalog(PROVIDER_OUTLOOK_PST);
     assert_eq!(descriptor.prefix, "outlook");
     let description = descriptor.description.to_lowercase();
-    for needle in ["sent items", ".pst", ".eml", "on this pc"] {
+    for needle in ["sent items", ".pst", "not modified"] {
         assert!(
             description.contains(needle),
             "classic Outlook description should mention {needle}: {description}"
