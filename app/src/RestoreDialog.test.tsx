@@ -409,8 +409,10 @@ describe("RestoreDialog", () => {
     await user.click(screen.getByTestId("restore-open-1"));
     const dialog = await screen.findByTestId("restore-dialog");
     expect(restoreApi.getSnapshot).toHaveBeenCalledWith(DRAFT_ID);
-    expect(within(dialog).getByRole("heading", { name: "Restore real values" })).toBeInTheDocument();
-    expect(dialog).toHaveTextContent("never calls the Composer");
+    expect(within(dialog).getByRole("heading", { name: "Show real details" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Stays on this PC");
+    expect(dialog).toHaveTextContent("Nothing here is sent to the AI");
+    expect(dialog).not.toHaveTextContent("Stage ");
     expect(within(dialog).getByTestId("restore-summary")).toHaveTextContent(DRAFT_ID);
     expect(within(dialog).getByTestId("restore-recipient")).toHaveTextContent("rcpt_alpha");
     expect(within(dialog).getByTestId("restore-recipient")).toHaveTextContent("client");
@@ -433,8 +435,9 @@ describe("RestoreDialog", () => {
     expect(personBeta).toHaveAttribute("data-manual-fill", "true");
     expect(within(personBeta).getByTestId("restore-manual-fill-1")).toHaveTextContent("Manual fill");
     expect(within(personBeta).getByTestId("restore-manual-hint-1")).toHaveTextContent(
-      "No previous value",
+      "No real detail was used",
     );
+    expect(within(dialog).getByText("Hidden details in this Option")).toBeInTheDocument();
     expect(within(personBeta).queryByRole("radio")).not.toBeInTheDocument();
     expect(within(dialog).getByTestId("restore-placeholder-2")).toHaveAttribute(
       "data-manual-fill",
@@ -450,7 +453,16 @@ describe("RestoreDialog", () => {
       expect(within(dialog).getByTestId("restore-preview-body")).toHaveTextContent("<PERSON_1>");
     });
     expect(within(dialog).getByTestId("restore-remaining")).toHaveTextContent("<PERSON_2>");
-    expect(within(dialog).getByTestId("restore-preview-manual")).toHaveTextContent("Manual fill needed");
+    expect(within(dialog).getByTestId("restore-preview-manual")).toHaveTextContent(
+      "Fill in yourself",
+    );
+    expect(within(dialog).getByTestId("restore-copy")).toHaveTextContent(
+      "Copy text with real details",
+    );
+    expect(within(dialog).getByTestId("restore-save")).toHaveTextContent("Save on this PC");
+    expect(within(dialog).getByText(/Copy puts the subject/)).not.toHaveTextContent(
+      "data/private",
+    );
 
     // Main Draft view still shows only placeholders while the dialog is open.
     expect(screen.getByTestId("draft-detail")).not.toHaveTextContent("Zayd Alpha");
@@ -550,7 +562,7 @@ describe("RestoreDialog", () => {
     await user.click(within(dialog).getByTestId("restore-copy"));
     await waitFor(() => {
       expect(within(dialog).getByTestId("restore-copy-status")).toHaveTextContent(
-        "Copied restored text to the Windows clipboard.",
+        "Copied text with real details to the Windows clipboard.",
       );
     });
     expect(restoreApi.copy).toHaveBeenLastCalledWith(DRAFT_ID, 1, []);
@@ -580,7 +592,7 @@ describe("RestoreDialog", () => {
     });
     await waitFor(() => {
       expect(within(dialog).getByTestId("restore-copy-status")).toHaveTextContent(
-        "Copied restored text to the Windows clipboard.",
+        "Copied text with real details to the Windows clipboard.",
       );
     });
     expect(within(dialog).getByTestId("restore-copy")).toBeEnabled();
@@ -613,7 +625,7 @@ describe("RestoreDialog", () => {
     );
   });
 
-  it("saves restored text to the Private Zone and shows busy failure and request-error states", async () => {
+  it("saves a copy on this PC and shows busy failure and request-error states", async () => {
     const snapshot = makeRestoreSnapshot();
     const restoreApi = makeRestoreApi(snapshot);
     const user = userEvent.setup();
@@ -648,9 +660,12 @@ describe("RestoreDialog", () => {
     });
     await waitFor(() => {
       expect(within(dialog).getByTestId("restore-save-status")).toHaveTextContent(
-        `Saved restored text to data/private/restored/${DRAFT_ID}_option_1.txt.`,
+        "Saved a copy on this PC.",
       );
     });
+    expect(within(dialog).getByTestId("restore-save-status")).not.toHaveTextContent(
+      "data/private/restored",
+    );
     expect(within(dialog).queryByTestId("restore-copy-status")).not.toBeInTheDocument();
 
     vi.mocked(restoreApi.save).mockResolvedValueOnce({
@@ -715,7 +730,7 @@ describe("RestoreDialog", () => {
     );
     expect(screen.getByTestId("restore-notes")).toHaveTextContent("no unresolved Placeholders");
     expect(await screen.findByTestId("restore-no-placeholders")).toHaveTextContent(
-      "no unresolved placeholders",
+      "no hidden details",
     );
     expect(getSnapshot).toHaveBeenCalledTimes(3);
     await waitFor(() => {

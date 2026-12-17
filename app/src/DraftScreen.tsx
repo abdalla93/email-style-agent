@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriDraftApi } from "./draftApi";
 import type { DraftApi } from "./draftApi";
 import LearningPanel from "./LearningPanel";
@@ -116,7 +117,7 @@ function FailureCard({
         className={`hint-box${canSwitch ? " hint-box-fallback" : ""}`}
         data-testid="draft-error-hint"
       >
-        <p className="field-label">{canSwitch ? "Switch profile" : "What to do next"}</p>
+        <p className="field-label">{canSwitch ? "Switch AI service" : "What to do next"}</p>
         <p>{failure.hint}</p>
         {failure.canSwitchToFallback ? (
           <ProviderSwitchButton target="nvidia-nim" onSwitched={onSwitched} />
@@ -162,13 +163,13 @@ function OptionCard({
           className={`draft-badge ${checks.voicePassed ? "draft-badge-ok" : "draft-badge-fail"}`}
           data-testid={`voice-badge-${option.index}`}
         >
-          Voice Check {checks.voicePassed ? "passed" : "failed"}
+          Style match {checks.voicePassed ? "passed" : "failed"}
         </span>
         <span
           className={`draft-badge ${checks.factPassed ? "draft-badge-ok" : "draft-badge-fail"}`}
           data-testid={`fact-badge-${option.index}`}
         >
-          Fact Check {checks.factPassed ? "passed" : "failed"}
+          Facts check {checks.factPassed ? "passed" : "failed"}
         </span>
       </div>
       {checks.voiceIssues.length > 0 ? (
@@ -198,10 +199,10 @@ function OptionCard({
         </div>
       </div>
       <div className="draft-field-block">
-        <span className="draft-field-label">Unresolved placeholders</span>
+        <span className="draft-field-label">Hidden details</span>
         <ul className="draft-placeholder-list" data-testid={`option-placeholders-${option.index}`}>
           {option.placeholders.length === 0 ? (
-            <li className="draft-muted">No unresolved placeholders.</li>
+            <li className="draft-muted">No hidden details.</li>
           ) : (
             option.placeholders.map((placeholder) => (
               <li key={placeholder} dir="auto">
@@ -218,7 +219,7 @@ function OptionCard({
           data-testid={`restore-open-${option.index}`}
           onClick={() => onRestore(option.index)}
         >
-          Restore real values…
+          Show real details
         </button>
       </div>
     </article>
@@ -238,7 +239,7 @@ function DraftDetail({
       <section className="card draft-card" data-testid="draft-summary">
         <div className="draft-section-head">
           <div>
-            <p className="eyebrow">Saved Draft · persisted to drafts/ and feedback/pending.json</p>
+            <p className="eyebrow">Saved Draft</p>
             <h2 data-testid="draft-id">{draft.id}</h2>
           </div>
           <span className="draft-badge">Created {formatTimestamp(draft.createdAt)}</span>
@@ -262,7 +263,7 @@ function DraftDetail({
             <dd data-testid="draft-meta-language">{languageName(request.language)}</dd>
           </div>
           <div>
-            <dt>Recipient / relationship</dt>
+            <dt>Relationship</dt>
             <dd data-testid="draft-meta-recipient">
               {request.recipient}
               {request.recipientCategory &&
@@ -272,21 +273,21 @@ function DraftDetail({
             </dd>
           </div>
           <div>
-            <dt>Context mode</dt>
+            <dt>Context handling</dt>
             <dd data-testid="draft-meta-context-mode">
-              {request.contextRedacted ? "Auto-redacted locally" : "Sent as typed"}
+              {request.contextRedacted ? "Personal details hidden on this PC" : "Sent exactly as typed"}
             </dd>
           </div>
         </dl>
         <div className="draft-field-block">
-          <span className="draft-field-label">Draft Request context (model-visible)</span>
+          <span className="draft-field-label">Email details shared with the AI</span>
           <pre className="draft-context-box" dir="auto" data-testid="draft-request-context">
             {request.context}
           </pre>
           <p className="draft-muted">
             {request.contextRedacted
-              ? `Context was redacted locally before any model call. Placeholder mapping lives only in the Private Zone (${request.privateRequestPath ?? "data/private/drafts/"}).`
-              : "Context was sent and saved as typed because the send-as-typed toggle was on."}
+              ? "Personal details were hidden on this PC before the AI saw this context. Real details stay on this PC."
+              : "This context was sent and saved exactly as typed because Send context as typed was on."}
           </p>
         </div>
         {draft.notes.length > 0 ? (
@@ -306,21 +307,21 @@ function DraftDetail({
       <section className="card draft-card" data-testid="draft-checks">
         <div className="draft-section-head">
           <div>
-            <p className="eyebrow">Deterministic checks before display</p>
-            <h2>Voice Check + Fact Check</h2>
+            <p className="eyebrow">Checks</p>
+            <h2>Style match and facts check</h2>
           </div>
           <div className="draft-badges">
             <span
               className={`draft-badge ${checks.voicePassed ? "draft-badge-ok" : "draft-badge-fail"}`}
               data-testid="draft-voice-summary-badge"
             >
-              Voice Check {checks.voicePassed ? "passed" : "failed"}
+              Style match {checks.voicePassed ? "passed" : "failed"}
             </span>
             <span
               className={`draft-badge ${checks.factPassed ? "draft-badge-ok" : "draft-badge-fail"}`}
               data-testid="draft-fact-summary-badge"
             >
-              Fact Check {checks.factPassed ? "passed" : "failed"}
+              Facts check {checks.factPassed ? "passed" : "failed"}
             </span>
             {checks.allPassed ? (
               <span className="draft-badge draft-badge-ok" data-testid="draft-all-checks">
@@ -329,10 +330,6 @@ function DraftDetail({
             ) : null}
           </div>
         </div>
-        <p className="draft-muted" data-testid="draft-check-summary">
-          {checks.voiceSummary} {checks.factSummary} Fix rounds: {checks.fixRounds} · Composer calls:{" "}
-          {checks.composerCalls}
-        </p>
         {checks.unresolvedLine ? (
           <p className="draft-unresolved" role="status" data-testid="draft-unresolved-line">
             {checks.unresolvedLine}
@@ -345,9 +342,15 @@ function DraftDetail({
             ))}
           </ul>
         ) : null}
-        <p className="draft-muted" data-testid="draft-exemplar-ids">
-          Exemplar ids: {draft.exemplarIds.join(", ") || "none retrieved"}
-        </p>
+        <DetailsDisclosure summary="Technical details" testId="draft-check-details">
+          <p className="draft-muted" data-testid="draft-check-summary">
+            {checks.voiceSummary} {checks.factSummary} Fix-and-recheck rounds: {checks.fixRounds} · AI
+            writing runs: {checks.composerCalls}
+          </p>
+          <p className="draft-muted" data-testid="draft-exemplar-ids">
+            Past email example ids: {draft.exemplarIds.join(", ") || "none used"}
+          </p>
+        </DetailsDisclosure>
       </section>
 
       <div className="draft-options-grid" data-testid="draft-options">
@@ -377,7 +380,7 @@ export interface DraftScreenProps {
   renderSuggestions?: (seam: DraftSuggestionSeam) => ReactNode;
   /** Restore dialog adapter (injectable for Vitest headless tests). */
   restoreApi?: RestoreApi;
-  /** Stage 8 learning adapter (Pick / Edit / Final; injectable for tests). */
+  /** Learning adapter (Pick / Edit / Final; injectable for tests). */
   learningApi?: LearningApi;
 }
 
@@ -505,12 +508,11 @@ export default function DraftScreen({
   return (
     <div className="draft-screen" data-testid="draft-screen">
       <header className="page-header">
-        <p className="eyebrow">Stage 6 · Draft</p>
-        <h1>Draft</h1>
+        <h1>Write an email</h1>
         <p className="page-lede">
-          Pick the email type, language, recipient relationship, and context. The App loads only
-          that language&apos;s Safe Zone profile files, retrieves same-language exemplars, redacts
-          typed context locally by default, and shows three checked Options.
+          Pick the email type, language, relationship, and what the email should say. Personal
+          details are hidden on this PC before the AI sees anything, and you get three Options
+          checked for style and facts.
         </p>
       </header>
 
@@ -544,14 +546,14 @@ export default function DraftScreen({
         <aside className="card draft-card" aria-labelledby="draft-list-title">
           <div className="draft-section-head">
             <div>
-              <p className="eyebrow">Persisted Drafts</p>
+              <p className="eyebrow">Drafts</p>
               <h2 id="draft-list-title">Saved drafts</h2>
             </div>
             <span className="draft-badge">{drafts.length}</span>
           </div>
           {drafts.length === 0 ? (
             <p className="draft-muted" data-testid="draft-list-empty">
-              No saved Drafts yet. Generate one to persist it in drafts/ and feedback/pending.json.
+              No saved Drafts yet. Generate one to save it here.
             </p>
           ) : (
             <ul className="draft-list" data-testid="draft-saved-list">
@@ -591,8 +593,8 @@ export default function DraftScreen({
           <section className="card draft-card" aria-labelledby="draft-form-title">
             <div className="draft-section-head">
               <div>
-                <p className="eyebrow">Draft Request</p>
-                <h2 id="draft-form-title">Write a new Draft</h2>
+                <p className="eyebrow">New Draft</p>
+                <h2 id="draft-form-title">Email details</h2>
               </div>
             </div>
             <form className="draft-form" onSubmit={(event) => void handleGenerate(event)}>
@@ -608,9 +610,9 @@ export default function DraftScreen({
                   >
                     {typeOptions.map((option) => (
                       <option key={option.id} value={option.id}>
-                        {option.label} ({option.id})
+                        {option.label}
                         {option.languages.length > 0 && !option.languages.includes(language)
-                          ? " — no data for this language"
+                          ? " — no past emails in this language"
                           : ""}
                       </option>
                     ))}
@@ -625,19 +627,19 @@ export default function DraftScreen({
                     onChange={(event) => setLanguage(event.target.value)}
                     disabled={generating}
                   >
-                    <option value="en">English (en)</option>
-                    <option value="ar">Arabic (ar)</option>
-                    <option value="mixed">Mixed (mixed)</option>
+                    <option value="en">English</option>
+                    <option value="ar">Arabic</option>
+                    <option value="mixed">Mixed</option>
                   </select>
                 </label>
                 <label className="draft-field" htmlFor="draft-recipient">
-                  <span>Recipient / relationship</span>
+                  <span>Relationship</span>
                   <input
                     id="draft-recipient"
                     type="text"
                     list="draft-recipient-list"
                     value={recipient}
-                    placeholder="client, manager, or rcpt_…"
+                    placeholder="client, manager, or vendor"
                     aria-invalid={invalid?.field === "recipient" ? true : undefined}
                     onChange={(event) => setRecipient(event.target.value)}
                     disabled={generating}
@@ -658,11 +660,11 @@ export default function DraftScreen({
               </div>
 
               <label className="draft-field" htmlFor="draft-context">
-                <span>Context</span>
+                <span>What should the email say?</span>
                 <textarea
                   id="draft-context"
                   value={context}
-                  placeholder="What should the email say? Include facts, dates, amounts, and commitments you want in it."
+                  placeholder="Include the facts, dates, amounts, and commitments you want in it."
                   dir="auto"
                   aria-invalid={invalid?.field === "context" ? true : undefined}
                   onChange={(event) => setContext(event.target.value)}
@@ -681,9 +683,9 @@ export default function DraftScreen({
                 <span className="draft-toggle-copy">
                   <strong>Send context as typed</strong>
                   <span className="draft-muted">
-                    Off by default: context is auto-redacted locally before any model call and the
-                    placeholder mapping stays in the Private Zone. Turn on only when you want the
-                    literal context text sent to the Composer and saved with the Draft.
+                    Off by default: personal details in what you type are hidden on this PC before
+                    the AI sees anything, and real details stay on this PC. Turn on only when you
+                    want the exact text you type sent to the AI and saved with the Draft.
                   </span>
                 </span>
               </label>
@@ -737,8 +739,8 @@ export default function DraftScreen({
             <section className="card draft-progress" role="status" data-testid="draft-generating">
               <span className="spinner" aria-hidden="true" />
               <p>
-                Preparing Safe Zone context, running the Composer, and checking every Option with
-                Voice Check and Fact Check…
+                Preparing your email details, writing 3 Options, and checking each one for style
+                match and facts…
               </p>
             </section>
           ) : null}
@@ -760,11 +762,11 @@ export default function DraftScreen({
 
           {!initializing && !generating && !activeDraft && !failure ? (
             <section className="card draft-empty" data-testid="draft-empty">
-              <p className="eyebrow">Empty</p>
+              <p className="eyebrow">Start here</p>
               <h2>No Drafts yet</h2>
               <p className="draft-muted">
-                Fill in the Draft Request above and generate three Options. Each Option is checked
-                by Voice Check and Fact Check before it appears here.
+                Fill in the Email details above and generate three Options. Each Option is checked
+                for style match and facts before it appears here.
               </p>
             </section>
           ) : null}

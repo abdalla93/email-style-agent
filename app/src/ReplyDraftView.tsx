@@ -1,3 +1,4 @@
+import DetailsDisclosure from "./DetailsDisclosure";
 import { highlightPlaceholders } from "./DraftScreen";
 import type {
   DraftOptionView,
@@ -12,6 +13,19 @@ function formatTimestamp(value: string): string {
     return "—";
   }
   return value.replace("T", " ").replace("Z", " UTC");
+}
+
+function privacyHandlingLabel(sensitivity: string): string {
+  switch (sensitivity) {
+    case "LOW":
+      return "Show normally";
+    case "MASKED":
+      return "Show as hidden detail";
+    case "NEVER STORE":
+      return "Never save";
+    default:
+      return sensitivity;
+  }
 }
 
 export function languageLabel(language: string): string {
@@ -96,7 +110,7 @@ function OptionCard({
           }`}
           data-testid={`reply-voice-badge-${option.index}`}
         >
-          Voice Check {checks.voicePassed ? "passed" : "failed"}
+          Style match {checks.voicePassed ? "passed" : "failed"}
         </span>
         <span
           className={`reply-draft-badge ${
@@ -104,7 +118,7 @@ function OptionCard({
           }`}
           data-testid={`reply-fact-badge-${option.index}`}
         >
-          Fact Check {checks.factPassed ? "passed" : "failed"}
+          Facts check {checks.factPassed ? "passed" : "failed"}
         </span>
         {optionCov ? (
           <span
@@ -114,7 +128,7 @@ function OptionCard({
             data-testid={`reply-coverage-badge-${option.index}`}
             data-passed={optionCov.passed ? "true" : "false"}
           >
-            Coverage {optionCov.answered}/{optionCov.total} questions
+            Answers {optionCov.answered}/{optionCov.total} questions
           </span>
         ) : null}
       </div>
@@ -124,7 +138,7 @@ function OptionCard({
           role="status"
           data-testid={`reply-option-unanswered-${option.index}`}
         >
-          <p className="reply-draft-field-label">Unanswered questions/requests</p>
+          <p className="reply-draft-field-label">Questions not answered</p>
           <ul>
             {optionCov.unanswered.map((questionIndex) => (
               <li key={`unanswered-${option.index}-${questionIndex}`} dir="auto">
@@ -169,13 +183,13 @@ function OptionCard({
         </div>
       </div>
       <div className="reply-draft-field-block">
-        <span className="reply-draft-field-label">Unresolved placeholders</span>
+        <span className="reply-draft-field-label">Hidden details</span>
         <ul
           className="reply-draft-placeholder-list"
           data-testid={`reply-option-placeholders-${option.index}`}
         >
           {option.placeholders.length === 0 ? (
-            <li className="reply-draft-muted">No unresolved placeholders.</li>
+            <li className="reply-draft-muted">No hidden details.</li>
           ) : (
             option.placeholders.map((placeholder) => (
               <li key={placeholder} dir="auto">
@@ -192,7 +206,7 @@ function OptionCard({
           data-testid={`reply-restore-open-${option.index}`}
           onClick={() => onRestore(option.index)}
         >
-          Restore real values…
+          Show real details
         </button>
       </div>
     </article>
@@ -224,9 +238,7 @@ export default function ReplyDraftView({
       <section className="card reply-draft-card" data-testid="reply-draft-summary">
         <div className="reply-draft-section-head">
           <div>
-            <p className="eyebrow">
-              Saved reply Draft · persisted to drafts/ and feedback/pending.json (mode=reply)
-            </p>
+            <p className="eyebrow">Saved reply Draft</p>
             <h2 data-testid="reply-draft-id">{draft.id}</h2>
           </div>
           <span className="reply-draft-badge">
@@ -243,31 +255,29 @@ export default function ReplyDraftView({
           <div>
             <dt>Reply language</dt>
             <dd data-testid="reply-draft-language">
-              {languageLabel(info?.effectiveLanguage ?? draft.request.language)} (
-              {info?.effectiveLanguage ?? draft.request.language})
+              {languageLabel(info?.effectiveLanguage ?? draft.request.language)}
               {info?.languageOverridden ? (
                 <span
                   className="reply-draft-badge reply-draft-badge-warn"
                   data-testid="reply-draft-language-override"
                 >
-                  Override · incoming {info.incomingLanguage}
+                  Language changed · incoming {languageLabel(info.incomingLanguage)}
                 </span>
               ) : (
-                <span className="reply-draft-muted"> · incoming language</span>
+                <span className="reply-draft-muted"> · same as incoming email</span>
               )}
             </dd>
           </div>
           <div>
             <dt>Reply type</dt>
             <dd data-testid="reply-draft-type">
-              {info ? `${info.replyType.label} · ${info.replyType.id}` : draft.type}
+              {info ? info.replyType.label : draft.type}
             </dd>
           </div>
           <div>
-            <dt>Pending summary only</dt>
+            <dt>What is saved</dt>
             <dd className="reply-draft-muted">
-              feedback/pending.json stores only the incoming summary, accepted Suggestions, Options,
-              checks, and exemplar ids — never raw or redacted incoming text.
+              A short summary only — the incoming email text is not saved with this Draft.
             </dd>
           </div>
         </dl>
@@ -288,7 +298,7 @@ export default function ReplyDraftView({
       <section className="card reply-draft-card" data-testid="reply-draft-coverage">
         <div className="reply-draft-section-head">
           <div>
-            <p className="eyebrow">Deterministic every-question verification</p>
+            <p className="eyebrow">Checks</p>
             <h2>Question coverage</h2>
           </div>
           <div className="reply-draft-badges">
@@ -302,15 +312,17 @@ export default function ReplyDraftView({
               {coverage
                 ? coverage.passed
                   ? `Every question answered (${coverage.answeredQuestions}/${coverage.totalQuestions})`
-                  : `Missed questions (${coverage.answeredQuestions}/${coverage.totalQuestions} answered)`
-                : "Coverage unavailable"}
+                  : `Some questions unanswered (${coverage.answeredQuestions}/${coverage.totalQuestions} answered)`
+                : "Question coverage unavailable"}
             </span>
           </div>
         </div>
         {coverage ? (
           <>
             <p className="reply-draft-muted" data-testid="reply-coverage-summary">
-              {coverage.summary}
+              {coverage.passed
+                ? `Every Option answers all ${coverage.totalQuestions} questions and requests.`
+                : `${coverage.answeredQuestions} of ${coverage.totalQuestions} questions and requests are answered across the Options.`}
             </p>
             <ul className="reply-draft-coverage-list" data-testid="reply-coverage-list">
               {coverage.options.map((item) => (
@@ -321,15 +333,13 @@ export default function ReplyDraftView({
                 >
                   <strong>Option {item.index}:</strong>{" "}
                   {item.passed
-                    ? `answers all ${item.total} question(s)/request(s)`
-                    : `misses question(s) ${item.unanswered
-                        .map((questionIndex) => `${questionIndex}`)
-                        .join(", ")}`}
+                    ? `answers every question and request (${item.total})`
+                    : `does not answer question${item.unanswered.length === 1 ? "" : "s"} ${item.unanswered.join(", ")}`}
                   {!item.passed
                     ? ` — ${item.unanswered
                         .map(
                           (questionIndex) =>
-                            `Q${questionIndex}: ${questionLabel(intake, questionIndex)}`,
+                            `Question ${questionIndex}: ${questionLabel(intake, questionIndex)}`,
                         )
                         .join(" · ")}`
                     : ""}
@@ -340,8 +350,8 @@ export default function ReplyDraftView({
         ) : null}
         {draft.notes.length > 0 ? null : (
           <p className="reply-draft-muted">
-            Every Option is checked against each redacted question/request; missing answers trigger
-            up to 2 fix/recheck rounds before display.
+            Every Option is checked against each question and request in the preview. If an answer
+            is missing, the App tries up to 2 fix-and-recheck rounds before showing it.
           </p>
         )}
       </section>
@@ -349,8 +359,8 @@ export default function ReplyDraftView({
       <section className="card reply-draft-card" data-testid="reply-draft-checks">
         <div className="reply-draft-section-head">
           <div>
-            <p className="eyebrow">Deterministic checks before display</p>
-            <h2>Voice Check + Fact Check + Coverage</h2>
+            <p className="eyebrow">Checks</p>
+            <h2>Style match, facts check, and question coverage</h2>
           </div>
           <div className="reply-draft-badges">
             <span
@@ -359,7 +369,7 @@ export default function ReplyDraftView({
               }`}
               data-testid="reply-draft-voice-summary-badge"
             >
-              Voice Check {draft.checks.voicePassed ? "passed" : "failed"}
+              Style match {draft.checks.voicePassed ? "passed" : "failed"}
             </span>
             <span
               className={`reply-draft-badge ${
@@ -367,7 +377,7 @@ export default function ReplyDraftView({
               }`}
               data-testid="reply-draft-fact-summary-badge"
             >
-              Fact Check {draft.checks.factPassed ? "passed" : "failed"}
+              Facts check {draft.checks.factPassed ? "passed" : "failed"}
             </span>
             {allPassed ? (
               <span className="reply-draft-badge reply-draft-badge-ok" data-testid="reply-draft-all-checks">
@@ -376,10 +386,6 @@ export default function ReplyDraftView({
             ) : null}
           </div>
         </div>
-        <p className="reply-draft-muted" data-testid="reply-draft-check-summary">
-          {draft.checks.voiceSummary} {draft.checks.factSummary} Fix rounds:{" "}
-          {draft.checks.fixRounds} · Composer calls: {processCalls}
-        </p>
         {draft.checks.unresolvedLine ? (
           <p
             className="reply-draft-unresolved"
@@ -396,17 +402,23 @@ export default function ReplyDraftView({
             ))}
           </ul>
         ) : null}
-        <p className="reply-draft-muted" data-testid="reply-draft-exemplar-ids">
-          Exemplar ids: {draft.exemplarIds.join(", ") || "none retrieved"}
-        </p>
+        <DetailsDisclosure summary="Technical details" testId="reply-draft-check-details">
+          <p className="reply-draft-muted" data-testid="reply-draft-check-summary">
+            {draft.checks.voiceSummary} {draft.checks.factSummary} Fix-and-recheck rounds:{" "}
+            {draft.checks.fixRounds} · AI writing runs: {processCalls}
+          </p>
+          <p className="reply-draft-muted" data-testid="reply-draft-exemplar-ids">
+            Past email example ids: {draft.exemplarIds.join(", ") || "none used"}
+          </p>
+        </DetailsDisclosure>
       </section>
 
       {draft.acceptedSuggestions.length > 0 ? (
         <section className="card reply-draft-card" data-testid="reply-accepted-suggestions">
           <div className="reply-draft-section-head">
             <div>
-              <p className="eyebrow">Accepted Suggestions feeding all 3 Options and Fact Check</p>
-              <h2>Accepted answers</h2>
+              <p className="eyebrow">Used in all 3 Options</p>
+              <h2>Accepted suggested answers</h2>
             </div>
             <span className="reply-draft-badge">{draft.acceptedSuggestions.length}</span>
           </div>
@@ -415,7 +427,7 @@ export default function ReplyDraftView({
               <li key={`accepted-${index}`} dir="auto">
                 <span className="reply-draft-muted">
                   {item.topic || "answer"}
-                  {item.sensitivity ? ` · ${item.sensitivity}` : ""}
+                  {item.sensitivity ? ` · ${privacyHandlingLabel(item.sensitivity)}` : ""}
                 </span>{" "}
                 <strong>{item.value}</strong>
               </li>
@@ -436,8 +448,7 @@ export default function ReplyDraftView({
         ))}
       </div>
       <p className="action-note" data-testid="reply-draft-paths">
-        Draft file: <code>{draft.paths.draftFile}</code> · Pending:{" "}
-        <code>{draft.paths.pending}</code>
+        Saved on this PC. Hidden details stay hidden until you choose Show real details.
       </p>
     </div>
   );

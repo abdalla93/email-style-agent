@@ -4,7 +4,7 @@ import LearningPanel from "./LearningPanel";
 import ProviderSwitchButton from "./ProviderSwitchButton";
 import { tauriLearningApi } from "./learningApi";
 import type { LearningApi } from "./learningApi";
-import ReplyDraftView from "./ReplyDraftView";
+import ReplyDraftView, { languageLabel } from "./ReplyDraftView";
 import ReplyQuestionSuggestions from "./ReplyQuestionSuggestions";
 import RestoreDialog from "./RestoreDialog";
 import type { ReplyApi } from "./replyApi";
@@ -172,7 +172,7 @@ export default function ReplyDraftPanel({
           role="alert"
           data-testid="reply-draft-load-error"
         >
-          <h2>Saved reply Drafts could not load</h2>
+          <h2>Saved reply drafts could not load</h2>
           <p className="failure-message">{loadError}</p>
           <div className="profile-actions">
             <button
@@ -196,19 +196,19 @@ export default function ReplyDraftPanel({
         <aside className="card reply-draft-card" aria-labelledby="reply-draft-list-title">
           <div className="reply-draft-section-head">
             <div>
-              <p className="eyebrow">Persisted reply Drafts</p>
+              <p className="eyebrow">Drafts</p>
               <h2 id="reply-draft-list-title">Saved reply drafts</h2>
             </div>
             <span className="reply-draft-badge">{replyDrafts.length}</span>
           </div>
           {initializing ? (
             <p className="reply-draft-muted" role="status" data-testid="reply-draft-list-loading">
-              Loading saved reply Drafts…
+              Loading saved reply drafts…
             </p>
           ) : replyDrafts.length === 0 ? (
             <p className="reply-draft-muted" data-testid="reply-draft-list-empty">
-              No saved reply Drafts yet. Analyze an incoming email and choose Draft reply to
-              persist one in drafts/ and feedback/pending.json.
+              No saved reply drafts yet. Analyze an incoming email and choose Draft reply to save
+              one here.
             </p>
           ) : (
             <ul className="reply-draft-list" data-testid="reply-draft-list">
@@ -234,7 +234,7 @@ export default function ReplyDraftPanel({
                       </span>
                       <span>{formatTimestamp(draft.createdAt)}</span>
                       <span className="reply-draft-badges">
-                        <span className="reply-draft-badge">reply mode</span>
+                        <span className="reply-draft-badge">Reply</span>
                         <span
                           className={`reply-draft-badge ${
                             draft.checks.allPassed
@@ -257,23 +257,22 @@ export default function ReplyDraftPanel({
           <section className="card reply-draft-card" data-testid="reply-draft-form">
             <div className="reply-draft-section-head">
               <div>
-                <p className="eyebrow">Stage 7 · Reply drafting</p>
-                <h2>Draft 3 reply Options</h2>
+                <p className="eyebrow">New Draft</p>
+                <h2>Draft a reply</h2>
               </div>
             </div>
             {!intake ? (
               <p className="reply-draft-muted" data-testid="reply-draft-empty">
-                Redact and analyze an incoming email first, then choose Draft reply. Three Options
-                are generated in the incoming language by default and checked by Voice Check, Fact
-                Check, and every-question Coverage Check before display.
+                Hide personal details and analyze an incoming email first, then choose Draft reply.
+                Three Options are written in the incoming language by default and checked for style
+                match, facts, and every question before they appear.
               </p>
             ) : (
               <>
                 <p className="reply-draft-muted">
-                  Default reply language is the incoming language (
-                  <code>{incomingLanguage}</code>). An explicit override is honored and only that
-                  language&apos;s Style Profile, type file, weights, signature, and exemplars are
-                  loaded — profiles never mix.
+                  Replies use the incoming email&apos;s language by default (
+                  {languageLabel(incomingLanguage)}). If you choose another language, only that
+                  language&apos;s writing style and past email examples are used.
                 </p>
                 <label className="reply-draft-field" htmlFor="reply-language">
                   <span>Reply language</span>
@@ -285,11 +284,11 @@ export default function ReplyDraftPanel({
                     disabled={generating}
                   >
                     <option value="">
-                      Incoming language (default — {incomingLanguage})
+                      Same as the incoming email ({languageLabel(incomingLanguage)})
                     </option>
-                    <option value="en">English (en)</option>
-                    <option value="ar">Arabic (ar)</option>
-                    <option value="mixed">Mixed (mixed)</option>
+                    <option value="en">English</option>
+                    <option value="ar">Arabic</option>
+                    <option value="mixed">Mixed</option>
                   </select>
                 </label>
                 {languageOverride && languageOverride !== incomingLanguage ? (
@@ -298,9 +297,9 @@ export default function ReplyDraftPanel({
                     role="status"
                     data-testid="reply-language-override-note"
                   >
-                    Language override active: reply in <code>{languageOverride}</code> instead of
-                    incoming <code>{incomingLanguage}</code>. Suggestions and Drafting use only the
-                    chosen language profile.
+                    Language override active: replying in {languageLabel(languageOverride)} instead
+                    of the incoming {languageLabel(incomingLanguage)}. Suggested answers and drafts
+                    use only the chosen language.
                   </p>
                 ) : null}
 
@@ -355,9 +354,8 @@ export default function ReplyDraftPanel({
             >
               <span className="spinner" aria-hidden="true" />
               <p>
-                Loading the chosen language Safe Zone profile, retrieving tone-matched exemplars,
-                running the Composer, and checking every Option with Voice Check, Fact Check, and
-                Coverage Check (up to 2 fix rounds)…
+                Loading your writing style and past email examples, writing 3 Options, and checking
+                each one for style match, facts, and every question (up to 2 fix rounds)…
               </p>
             </section>
           ) : null}
@@ -368,7 +366,7 @@ export default function ReplyDraftPanel({
               role="alert"
               data-testid="reply-draft-request-error"
             >
-              <h2>Reply drafting could not run</h2>
+              <h2>Draft reply could not run</h2>
               <p className="failure-message">{requestError}</p>
             </section>
           ) : null}
@@ -383,7 +381,7 @@ export default function ReplyDraftPanel({
               <div className="result-heading">
                 <span className="status-mark status-mark-failure" aria-hidden="true" />
                 <div>
-                  <p className="eyebrow">Reply drafting failed</p>
+                  <p className="eyebrow">Draft failed</p>
                   <h2>{failure.title}</h2>
                 </div>
               </div>
@@ -398,7 +396,7 @@ export default function ReplyDraftPanel({
               >
                 <p className="field-label">
                   {failure.canSwitchToFallback || failure.canSwitchToFree
-                    ? "Switch profile"
+                    ? "Switch AI service"
                     : "What to do next"}
                 </p>
                 <p>{failure.hint}</p>
@@ -420,11 +418,12 @@ export default function ReplyDraftPanel({
 
           {!initializing && !generating && !activeDraft && !failure ? (
             <section className="card reply-draft-empty" data-testid="reply-draft-idle">
-              <p className="eyebrow">Empty</p>
+              <p className="eyebrow">Start here</p>
               <h2>No reply Draft yet</h2>
               <p className="reply-draft-muted">
                 Choose Draft reply after analyzing the incoming email. Each Option answers every
-                question/request; Voice Check, Fact Check, and Coverage Check run before display.
+                question and request; style match, facts, and question coverage are checked before
+                it appears.
               </p>
             </section>
           ) : null}

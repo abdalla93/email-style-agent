@@ -358,6 +358,13 @@ describe("SuggestionPicker", () => {
     });
     const user = userEvent.setup();
     render(<PickerHost api={api} />);
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Suggested answers for missing details" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("suggestion-picker")).not.toHaveTextContent("Safe Zone");
+    expect(screen.getByTestId("suggestion-picker")).not.toHaveTextContent("Answer Bank");
+    expect(screen.getByTestId("suggestion-picker")).not.toHaveTextContent("Draft Request");
+    expect(screen.getByRole("button", { name: "Find suggested answers" })).toBeInTheDocument();
 
     await user.click(screen.getByTestId("suggestion-find"));
     expect(await screen.findByTestId("suggestion-result")).toBeInTheDocument();
@@ -382,7 +389,11 @@ describe("SuggestionPicker", () => {
     expect(radios[0]).toHaveAccessibleName(/within 3 weeks/);
     expect(radios[0]).toHaveAccessibleName(/Used 2×/);
     expect(radios[0]).toHaveAccessibleName(/Last used 2026-11-20/);
-    expect(radios[0]).toHaveAccessibleName(/same recipient/);
+    expect(radios[0]).toHaveAccessibleName(/Used for this relationship/);
+    expect(within(durationGroup).getAllByText("Show normally").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("suggestion-option-description-durations-0")).not.toHaveTextContent(
+      "same recipient",
+    );
     expect(screen.getByTestId("suggestion-change-durations-0")).toHaveTextContent(
       "Value changed from 'within 5 weeks' to 'within 3 weeks'",
     );
@@ -390,12 +401,13 @@ describe("SuggestionPicker", () => {
     const policyGroup = screen.getByTestId("suggestion-group-policies");
     expect(policyGroup).toHaveAttribute("data-multiselect", "true");
     expect(within(policyGroup).getAllByRole("checkbox")).toHaveLength(2);
-    expect(within(policyGroup).getAllByText("from other recipients").length).toBeGreaterThan(0);
+    expect(within(policyGroup).getAllByText("Other relationships").length).toBeGreaterThan(0);
     expect(within(policyGroup).getAllByText("may be outdated").length).toBeGreaterThan(0);
-    // MASKED shows a placeholder only, never a real value.
+    // A hidden answer shows only its hidden detail, never a real value.
     const quoteGroup = screen.getByTestId("suggestion-group-quotes_prices");
     const maskedRadio = within(quoteGroup).getByRole("radio", { name: /<AMOUNT_1>/ });
-    expect(maskedRadio).toHaveAccessibleName(/MASKED placeholder only/);
+    expect(maskedRadio).toHaveAccessibleName(/Hidden detail only/);
+    expect(within(quoteGroup).getByText("Show as hidden detail")).toBeInTheDocument();
     expect(within(quoteGroup).getByText("<AMOUNT_1>")).toBeInTheDocument();
     // Every question group always offers a custom answer.
     for (const group of groups) {
@@ -560,11 +572,13 @@ describe("SuggestionPicker", () => {
       custom: [{ topic: "policies", text: "Returns accepted within 14 days" }],
     });
     expect(await screen.findByTestId("suggestion-applied")).toHaveTextContent(
+      "Applied 3 answer(s)",
+    );
+    expect(screen.getByTestId("suggestion-applied")).not.toHaveTextContent(
       "feedback/pending.json",
     );
-    expect(screen.getByTestId("suggestion-applied")).toHaveTextContent("3 answer(s)");
-    expect(screen.getByTestId("suggestion-rejected")).toHaveTextContent("never_store");
-    expect(screen.getByTestId("suggestion-rejected")).toHaveTextContent("NEVER STORE");
+    expect(screen.getByTestId("suggestion-rejected")).toHaveTextContent("never save");
+    expect(screen.getByTestId("suggestion-rejected")).toHaveTextContent("Never save");
     expect(screen.getByTestId("accepted-state")).toHaveTextContent(
       "Returns accepted within 14 days",
     );
@@ -644,9 +658,9 @@ describe("SuggestionPicker", () => {
     );
     await screen.findByTestId("draft-empty");
     expect(screen.getByTestId("suggestion-find")).toBeDisabled();
-    await user.type(screen.getByLabelText("Recipient / relationship"), "rcpt_client_a");
+    await user.type(screen.getByLabelText("Relationship"), "rcpt_client_a");
     await user.type(
-      screen.getByLabelText("Context"),
+      screen.getByLabelText("What should the email say?"),
       "Tell the client the delivery schedule for next week.",
     );
     expect(screen.getByTestId("suggestion-find")).toBeEnabled();
@@ -704,7 +718,7 @@ describe("SuggestionPicker", () => {
     const { unmount } = render(<PickerHost api={emptyApi} />);
     await user.click(screen.getByTestId("suggestion-find"));
     expect(await screen.findByTestId("suggestion-empty")).toHaveTextContent(
-      "No suggestions for the undetermined facts",
+      "No suggested answers for the missing details",
     );
     expect(screen.getByTestId("suggestion-history-line")).toHaveTextContent(
       "Previous with this recipient:",
@@ -836,9 +850,9 @@ describe("App Draft suggestions wiring", () => {
     await user.click(await screen.findByRole("button", { name: "Write an email" }));
     expect(await screen.findByTestId("draft-screen")).toBeInTheDocument();
     expect(screen.getByTestId("suggestion-picker")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Recipient / relationship"), "rcpt_client_a");
+    await user.type(screen.getByLabelText("Relationship"), "rcpt_client_a");
     await user.type(
-      screen.getByLabelText("Context"),
+      screen.getByLabelText("What should the email say?"),
       "Reply about the delivery report timeline",
     );
     await user.click(screen.getByTestId("suggestion-find"));

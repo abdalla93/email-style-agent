@@ -25,6 +25,42 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
+function privacyHandlingLabel(sensitivity: string): string {
+  switch (sensitivity) {
+    case "LOW":
+      return "Show normally";
+    case "MASKED":
+      return "Show as hidden detail";
+    case "NEVER STORE":
+      return "Never save";
+    default:
+      return sensitivity;
+  }
+}
+
+function plainProvenance(description: string): string {
+  return description
+    .split(" · ")
+    .filter((part) => part !== "LOW")
+    .map((part) => {
+      switch (part) {
+        case "MASKED placeholder only":
+          return "Hidden detail only";
+        case "same recipient":
+          return "Used for this relationship";
+        case "from other recipients":
+          return "Used with other relationships";
+        default:
+          return part;
+      }
+    })
+    .join(" · ");
+}
+
+function rejectionReasonLabel(reason: string): string {
+  return reason === "never_store" ? "never save" : reason;
+}
+
 export interface SuggestionPickerProps {
   seam: DraftSuggestionSeam;
   api?: SuggestionApi;
@@ -148,14 +184,14 @@ export default function SuggestionPicker({
     >
       <div className="suggestion-picker-head">
         <div>
-          <p className="eyebrow">Before generation · Safe Zone Answer Bank</p>
-          <h3 id="suggestion-picker-title">Suggestions for undetermined facts</h3>
+          <p className="eyebrow">Suggested answers</p>
+          <h3 id="suggestion-picker-title">Suggested answers for missing details</h3>
           <p className="suggestion-muted">
-            Up to {MAX_PICKER_SUGGESTIONS} suggestions for facts the Draft Request
-            leaves undetermined, shown in at most {MAX_QUESTION_GROUPS} question
-            groups. LOW values show counts; MASKED values stay as placeholders only
-            and never cross Recipient Aliases. Every question always accepts a custom
-            answer.
+            Up to {MAX_PICKER_SUGGESTIONS} suggested answers for details the email
+            does not include yet, shown in at most {MAX_QUESTION_GROUPS} questions.
+            Visible answers show how often they were used; hidden answers stay as
+            hidden details and are never reused for another relationship. Every
+            question also accepts your own answer.
           </p>
         </div>
         <button
@@ -166,13 +202,14 @@ export default function SuggestionPicker({
           disabled={!canFind}
           aria-busy={loading}
         >
-          {loading ? "Finding suggestions…" : "Find suggestions"}
+          {loading ? "Finding suggested answers…" : "Find suggested answers"}
         </button>
       </div>
 
       {!recipient.trim() || !context.trim() ? (
         <p className="suggestion-muted" data-testid="suggestion-find-hint">
-          Enter a recipient/relationship and context to look up suggestions.
+          Enter a relationship and what the email should say to look up suggested
+          answers.
         </p>
       ) : null}
 
@@ -182,7 +219,7 @@ export default function SuggestionPicker({
           role="alert"
           data-testid="suggestion-request-error"
         >
-          <h4>Suggestions could not load</h4>
+          <h4>Suggested answers could not load</h4>
           <p className="failure-message">{requestError}</p>
         </section>
       ) : null}
@@ -224,7 +261,7 @@ export default function SuggestionPicker({
           ) : null}
           {groups.length === 0 ? (
             <p className="suggestion-muted" data-testid="suggestion-empty">
-              No suggestions for the undetermined facts in this request.
+              No suggested answers for the missing details in this email.
             </p>
           ) : (
             <>
@@ -284,7 +321,7 @@ export default function SuggestionPicker({
                                   className="suggestion-option-description"
                                   data-testid={`suggestion-option-description-${group.topic}-${optionIndex}`}
                                 >
-                                  {option.description}
+                                  {plainProvenance(option.description)}
                                 </span>
                                 <span className="suggestion-badges">
                                   <span
@@ -294,14 +331,14 @@ export default function SuggestionPicker({
                                         : "suggestion-badge-low"
                                     }`}
                                   >
-                                    {option.sensitivity}
+                                    {privacyHandlingLabel(option.sensitivity)}
                                   </span>
                                   {option.fromOtherRecipients ? (
                                     <span
                                       className="suggestion-badge suggestion-badge-other"
                                       data-testid={`suggestion-other-${group.topic}-${optionIndex}`}
                                     >
-                                      from other recipients
+                                      Other relationships
                                     </span>
                                   ) : null}
                                   {option.outdated ? (
@@ -351,10 +388,9 @@ export default function SuggestionPicker({
                   {applying ? "Saving answers…" : "Apply answers"}
                 </button>
                 <span className="suggestion-muted">
-                  Accepted and custom answers are saved to feedback/pending.json and
-                  passed to the Draft Request for all 3 Options. Custom answers are
-                  redacted and classified locally before storage; MASKED real values
-                  stay in the Private Zone.
+                  Accepted and custom answers are sent with the email details for all 3
+                  Options. Custom answers are hidden and checked on this PC before
+                  saving; hidden real details stay on this PC.
                 </span>
               </div>
             </>
@@ -403,23 +439,22 @@ export default function SuggestionPicker({
           data-testid="suggestion-applied"
         >
           <p>
-            Applied {applyOutcome.acceptedSuggestions.length} answer(s) and saved to{" "}
-            <code>{applyOutcome.pendingPath}</code>. They will be used in all 3
-            Options.
+            Applied {applyOutcome.acceptedSuggestions.length} answer(s). They will be
+            used in all 3 Options.
           </p>
           {applyOutcome.rejected.length > 0 ? (
             <p data-testid="suggestion-rejected" className="suggestion-rejected">
-              {applyOutcome.rejected.length} custom answer(s) were not stored:{" "}
+              {applyOutcome.rejected.length} custom answer(s) were not saved:{" "}
               {applyOutcome.rejected
-                .map((item) => `${item.topic} (${item.reason})`)
+                .map((item) => `${item.topic} (${rejectionReasonLabel(item.reason)})`)
                 .join(", ")}
-              . NEVER STORE values (IBAN, card numbers, IDs, passwords) are never
-              persisted.
+              . Answers marked Never save (such as IBANs, card numbers, IDs, and
+              passwords) are never saved.
             </p>
           ) : null}
           {acceptedSuggestions.length > 0 ? (
             <p className="suggestion-muted" data-testid="suggestion-accepted-count">
-              {acceptedSuggestions.length} answer(s) attached to the Draft Request.
+              {acceptedSuggestions.length} answer(s) attached to the email details.
             </p>
           ) : null}
         </div>

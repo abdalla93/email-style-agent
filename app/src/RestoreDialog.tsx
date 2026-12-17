@@ -50,7 +50,7 @@ function FailurePanel({
       <div className="result-heading">
         <span className="status-mark status-mark-failure" aria-hidden="true" />
         <div>
-          <p className="eyebrow">Restore failed</p>
+          <p className="eyebrow">Could not show real details</p>
           <h2>{failure.title}</h2>
         </div>
       </div>
@@ -102,18 +102,18 @@ function PlaceholderCard({
           </span>
         ) : (
           <span className="restore-badge" data-testid={`restore-candidate-count-${index}`}>
-            {item.candidates.length} candidate{item.candidates.length === 1 ? "" : "s"}
+            {item.candidates.length} real detail{item.candidates.length === 1 ? "" : "s"}
           </span>
         )}
       </div>
 
       {item.manualFill ? (
         <p className="restore-muted" data-testid={`restore-manual-hint-${index}`}>
-          No previous value was used for this placeholder with this Recipient Alias. Leave it as a
-          placeholder, copy the restored text, and fill it in manually.
+          No real detail was used for this hidden detail with this relationship before. Leave it as
+          a hidden detail, copy the text, and fill it in yourself.
         </p>
       ) : (
-        <div className="restore-candidates" role="radiogroup" aria-label={`Values for ${item.placeholder}`}>
+        <div className="restore-candidates" role="radiogroup" aria-label={`Real details for ${item.placeholder}`}>
           {item.candidates.map((candidate, candidateIndex) => {
             const inputId = `${groupName}-candidate-${candidateIndex}`;
             const checked = selectedValue === candidate.value;
@@ -153,9 +153,11 @@ function PlaceholderCard({
               onChange={() => onSelect(item.placeholder, "")}
             />
             <span className="restore-candidate-copy">
-              <span className="restore-candidate-value">Keep {item.placeholder} intact</span>
+              <span className="restore-candidate-value">
+                Keep {item.placeholder} as a hidden detail
+              </span>
               <span className="restore-candidate-provenance">
-                Leave the placeholder in the preview and fill it in later.
+                Leave the hidden detail in the preview and fill it in later.
               </span>
             </span>
           </label>
@@ -347,7 +349,7 @@ export default function RestoreDialog({
       const outcome = await api.copy(draftId, option.index, selectionList);
       if (outcome.status === "copied") {
         setPreview(outcome.preview);
-        setCopyStatus(`Copied restored text to the ${outcome.clipboard}.`);
+        setCopyStatus(`Copied text with real details to the ${outcome.clipboard}.`);
       } else {
         setActionFailure(failureFromOutcome(outcome));
       }
@@ -371,7 +373,7 @@ export default function RestoreDialog({
       const outcome = await api.save(draftId, option.index, selectionList);
       if (outcome.status === "saved") {
         setPreview(outcome.preview);
-        setSaveStatus(`Saved restored text to ${outcome.path}.`);
+        setSaveStatus("Saved a copy on this PC.");
       } else {
         setActionFailure(failureFromOutcome(outcome));
       }
@@ -393,12 +395,11 @@ export default function RestoreDialog({
       >
         <header className="restore-header">
           <div>
-            <p className="eyebrow">Restore · App-only · Private Zone</p>
-            <h2 id="restore-title">Restore real values</h2>
+            <p className="eyebrow">Stays on this PC</p>
+            <h2 id="restore-title">Show real details</h2>
             <p className="restore-muted">
-              Restore runs locally in the App only. It never calls the Composer, builds a prompt, or
-              writes to the Safe Zone. Real values appear only on this screen and in the Private
-              Zone restored file.
+              Real details are shown only in this window, on this PC. Nothing here is sent to the
+              AI or added to the Draft.
             </p>
           </div>
           <button
@@ -414,7 +415,7 @@ export default function RestoreDialog({
         {loading ? (
           <div className="setup-loading" role="status" data-testid="restore-loading">
             <span className="spinner" aria-hidden="true" />
-            <p>Loading Restore candidates for this Draft…</p>
+            <p>Loading real details for this Draft…</p>
           </div>
         ) : null}
 
@@ -424,7 +425,7 @@ export default function RestoreDialog({
             role="alert"
             data-testid="restore-load-error"
           >
-            <h2>Restore could not load</h2>
+            <h2>Real details could not load</h2>
             <p className="failure-message">{loadError}</p>
             <div className="profile-actions">
               <button
@@ -453,13 +454,13 @@ export default function RestoreDialog({
                 Draft <code>{snapshot.draftId}</code>
               </span>
               <span data-testid="restore-recipient">
-                Recipient <code>{snapshot.recipientLabel}</code>
+                Relationship <code>{snapshot.recipientLabel}</code>
                 {snapshot.recipientCategory &&
                 snapshot.recipientCategory !== snapshot.recipientLabel
                   ? ` (${snapshot.recipientCategory})`
                   : ""}
               </span>
-              <span className="restore-badge restore-badge-private">Private Zone values</span>
+              <span className="restore-badge restore-badge-private">Stays on this PC</span>
             </div>
 
             {snapshot.problem ? (
@@ -478,7 +479,7 @@ export default function RestoreDialog({
 
             {snapshot.options.length === 0 ? (
               <p className="restore-muted" data-testid="restore-empty">
-                This Draft has no Options to restore.
+                This Draft has no Options to show real details for.
               </p>
             ) : (
               <>
@@ -508,15 +509,15 @@ export default function RestoreDialog({
                       <div className="restore-section-head">
                         <div>
                           <p className="eyebrow">Option {option.index}</p>
-                          <h3 id="restore-placeholders-title">Unresolved placeholders</h3>
+                          <h3 id="restore-placeholders-title">Hidden details in this Option</h3>
                         </div>
                         <span className="restore-muted">
-                          Values previously used with this Recipient Alias only
+                          Only real details used before with this relationship
                         </span>
                       </div>
                       {option.placeholders.length === 0 ? (
                         <p className="restore-muted" data-testid="restore-no-placeholders">
-                          This Option has no unresolved placeholders, so it is ready to copy as-is.
+                          This Option has no hidden details, so it is ready to copy as-is.
                         </p>
                       ) : (
                         <ul className="restore-placeholder-list" data-testid="restore-placeholders">
@@ -541,8 +542,8 @@ export default function RestoreDialog({
                     >
                       <div className="restore-section-head">
                         <div>
-                          <p className="eyebrow">App-only screen</p>
-                          <h3 id="restore-preview-title">Restored preview</h3>
+                          <p className="eyebrow">Stays on this PC</p>
+                          <h3 id="restore-preview-title">Preview with real details</h3>
                         </div>
                         {previewLoading ? (
                           <span className="restore-preview-loading" role="status" data-testid="restore-preview-loading">
@@ -551,8 +552,8 @@ export default function RestoreDialog({
                         ) : null}
                       </div>
                       <p className="restore-muted">
-                        Real values are shown here only. The main Draft view, feedback/, logs, and
-                        prompts never receive them.
+                        Real details are shown here only. They never appear in the main Draft view,
+                        are not saved with your Draft, and are not sent to the AI.
                       </p>
 
                       {previewFailure ? (
@@ -592,12 +593,12 @@ export default function RestoreDialog({
                               role="status"
                               data-testid="restore-remaining"
                             >
-                              Still contains placeholders:{" "}
+                              Still contains hidden details:{" "}
                               {preview.remainingPlaceholders.join(", ")}.
                             </p>
                           ) : (
                             <p className="restore-ready" role="status" data-testid="restore-all-restored">
-                              All placeholders in this Option are restored.
+                              All hidden details in this Option are replaced with real details.
                             </p>
                           )}
                           {preview.manualFill.length > 0 ? (
@@ -606,8 +607,8 @@ export default function RestoreDialog({
                               role="status"
                               data-testid="restore-preview-manual"
                             >
-                              Manual fill needed for: {preview.manualFill.join(", ")}. You can still
-                              copy or save the text with these placeholders intact.
+                              Fill in yourself: {preview.manualFill.join(", ")}. You can still copy
+                              or save the text with these hidden details left in.
                             </p>
                           ) : null}
                         </div>
@@ -623,8 +624,8 @@ export default function RestoreDialog({
                     <section className="restore-section restore-actions" aria-labelledby="restore-actions-title">
                       <h3 id="restore-actions-title">Copy and save</h3>
                       <p className="restore-muted">
-                        Copy puts Subject + blank line + Body on the Windows clipboard. Save writes
-                        the same text only under <code>data/private/restored/</code>.
+                        Copy puts the subject, a blank line, and the body on the Windows clipboard.
+                        Save keeps a copy on this PC only.
                       </p>
                       <div className="profile-actions">
                         <button
@@ -635,7 +636,7 @@ export default function RestoreDialog({
                           disabled={busyAction !== null || previewLoading || !preview}
                           aria-busy={busyAction === "copy"}
                         >
-                          {busyAction === "copy" ? "Copying…" : "Copy restored text"}
+                          {busyAction === "copy" ? "Copying…" : "Copy text with real details"}
                         </button>
                         <button
                           type="button"
@@ -645,7 +646,7 @@ export default function RestoreDialog({
                           disabled={busyAction !== null || previewLoading || !preview}
                           aria-busy={busyAction === "save"}
                         >
-                          {busyAction === "save" ? "Saving…" : "Save to Private Zone"}
+                          {busyAction === "save" ? "Saving…" : "Save on this PC"}
                         </button>
                       </div>
 
@@ -664,7 +665,7 @@ export default function RestoreDialog({
                       ) : null}
                       {actionRequestError ? (
                         <p className="draft-invalid" role="alert" data-testid="restore-action-error">
-                          Restore action could not run: {actionRequestError}
+                          Could not show real details: {actionRequestError}
                         </p>
                       ) : null}
                     </section>
