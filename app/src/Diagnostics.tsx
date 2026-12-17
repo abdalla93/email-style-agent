@@ -190,12 +190,12 @@ export default function Diagnostics() {
   return (
     <div className="diagnostics" data-testid="diagnostics-screen">
       <header className="page-header">
-        <p className="eyebrow">Diagnostics</p>
-        <h1>Pipeline health</h1>
+        <p className="eyebrow">Advanced</p>
+        <h1>Troubleshooting</h1>
         <p className="page-lede">
-          Runs the bundled Python test suite and a smoke roundtrip through the embedded
-          interpreter against your Workspace. No system Python, runtime pip, or network access
-          is used.
+          Checks that the app's bundled helpers are complete and working: it runs the bundled
+          Python test suite and a smoke roundtrip through the embedded interpreter against your
+          folder. No system Python, runtime pip, or network access is used.
         </p>
       </header>
 

@@ -97,10 +97,16 @@ describe("App shell navigation", () => {
     await screen.findByTestId("get-started-screen");
 
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    expect(await screen.findByText("Model provider")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "AI service" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Model provider")).toBeNull();
     expect(screen.queryByTestId("prompt-editor")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "AI instructions" }));
     expect(await screen.findByTestId("prompt-editor")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "AI instructions" }),
+    ).toBeInTheDocument();
   });
 });

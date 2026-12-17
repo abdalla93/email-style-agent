@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import AnalysisScreen from "./AnalysisScreen";
 import AnswerBankScreen from "./AnswerBankScreen";
 import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./api";
+import DetailsDisclosure from "./DetailsDisclosure";
 import Diagnostics from "./Diagnostics";
 import DraftScreen from "./DraftScreen";
 import EmailTypesScreen from "./EmailTypesScreen";
@@ -88,40 +89,46 @@ function TestResult({
           </p>
         </div>
 
-        <dl className="metrics-grid">
-          <div className="metric metric-cost">
-            <dt>Cost</dt>
-            <dd data-testid="cost">{formatCost(outcome.costUsd)}</dd>
-          </div>
-          <div className="metric">
-            <dt>Input tokens</dt>
-            <dd data-testid="tokens-input">{formatCount(tokens.input)}</dd>
-          </div>
-          <div className="metric">
-            <dt>Output tokens</dt>
-            <dd data-testid="tokens-output">{formatCount(tokens.output)}</dd>
-          </div>
-          <div className="metric">
-            <dt>Reasoning tokens</dt>
-            <dd data-testid="tokens-reasoning">{formatCount(tokens.reasoning)}</dd>
-          </div>
-          <div className="metric">
-            <dt>Cache read</dt>
-            <dd data-testid="tokens-cache-read">{formatCount(tokens.cacheRead)}</dd>
-          </div>
-          <div className="metric">
-            <dt>Cache write</dt>
-            <dd data-testid="tokens-cache-write">{formatCount(tokens.cacheWrite)}</dd>
-          </div>
-        </dl>
+        <DetailsDisclosure
+          summary="Technical details"
+          testId="free-test-details"
+          className="result-details"
+        >
+          <dl className="metrics-grid">
+            <div className="metric metric-cost">
+              <dt>Cost</dt>
+              <dd data-testid="cost">{formatCost(outcome.costUsd)}</dd>
+            </div>
+            <div className="metric">
+              <dt>Input tokens</dt>
+              <dd data-testid="tokens-input">{formatCount(tokens.input)}</dd>
+            </div>
+            <div className="metric">
+              <dt>Output tokens</dt>
+              <dd data-testid="tokens-output">{formatCount(tokens.output)}</dd>
+            </div>
+            <div className="metric">
+              <dt>Reasoning tokens</dt>
+              <dd data-testid="tokens-reasoning">{formatCount(tokens.reasoning)}</dd>
+            </div>
+            <div className="metric">
+              <dt>Cache read</dt>
+              <dd data-testid="tokens-cache-read">{formatCount(tokens.cacheRead)}</dd>
+            </div>
+            <div className="metric">
+              <dt>Cache write</dt>
+              <dd data-testid="tokens-cache-write">{formatCount(tokens.cacheWrite)}</dd>
+            </div>
+          </dl>
 
-        <p className="result-meta">
-          Model <code>{outcome.model}</code>
-          <span aria-hidden="true"> · </span>
-          Agent <code>{outcome.agent}</code>
-          <span aria-hidden="true"> · </span>
-          Writer-only
-        </p>
+          <p className="result-meta">
+            Model <code>{outcome.model}</code>
+            <span aria-hidden="true"> · </span>
+            Agent <code>{outcome.agent}</code>
+            <span aria-hidden="true"> · </span>
+            Writer-only
+          </p>
+        </DetailsDisclosure>
       </section>
     );
   }
@@ -439,16 +446,16 @@ function App() {
         ) : null}
         <header className="page-header">
           <p className="eyebrow">Settings</p>
-          <h1>Model provider</h1>
+          <h1>AI service</h1>
           <p className="page-lede">
-            The free model writes plain text only. Email Style Agent builds every prompt, runs the
-            deterministic pipeline, and never hands the model a tool.
+            Choose the AI service that writes your emails. The free built-in service works out of
+            the box, and NVIDIA NIM is available as a fallback if the free service is unavailable.
           </p>
         </header>
 
         {profileError ? (
           <section className="card result-card result-failure" role="alert">
-            <h2>Could not load the provider profile</h2>
+            <h2>Could not load the AI service</h2>
             <p className="failure-message">{profileError}</p>
           </section>
         ) : null}
@@ -458,7 +465,7 @@ function App() {
             <div>
               <div className="title-row">
                 <h2 id="provider-profile-title">
-                  {profile ? profile.displayName : "Loading provider profile…"}
+                  {profile ? profile.displayName : "Loading AI service…"}
                 </h2>
                 {profile?.isDefault ? <span className="badge badge-default">Default</span> : null}
                 <span className="badge badge-free">Free</span>
@@ -469,37 +476,6 @@ function App() {
 
           {profile ? (
             <>
-              <dl className="profile-facts">
-                <div>
-                  <dt>Provider</dt>
-                  <dd>{profile.provider}</dd>
-                </div>
-                <div>
-                  <dt>Model</dt>
-                  <dd>
-                    <code>{profile.model}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Runtime</dt>
-                  <dd>{profile.runtime}</dd>
-                </div>
-                <div>
-                  <dt>Agent</dt>
-                  <dd>
-                    <code>{profile.agent}</code> · deny-all tools
-                  </dd>
-                </div>
-                <div>
-                  <dt>Price</dt>
-                  <dd>{profile.priceNote}</dd>
-                </div>
-                <div>
-                  <dt>Context</dt>
-                  <dd>{profile.contextNote}</dd>
-                </div>
-              </dl>
-
               <div className="profile-actions">
                 <button
                   type="button"
@@ -518,10 +494,51 @@ function App() {
                   )}
                 </button>
                 <p className="action-note">
+                  Checks that the free AI service can write a short reply.
+                </p>
+              </div>
+
+              <DetailsDisclosure
+                summary="Show details"
+                testId="free-model-details"
+                className="profile-details"
+              >
+                <dl className="profile-facts">
+                  <div>
+                    <dt>Provider</dt>
+                    <dd>{profile.provider}</dd>
+                  </div>
+                  <div>
+                    <dt>Model</dt>
+                    <dd>
+                      <code>{profile.model}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Runtime</dt>
+                    <dd>{profile.runtime}</dd>
+                  </div>
+                  <div>
+                    <dt>Agent</dt>
+                    <dd>
+                      <code>{profile.agent}</code> · deny-all tools
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Price</dt>
+                    <dd>{profile.priceNote}</dd>
+                  </div>
+                  <div>
+                    <dt>Context</dt>
+                    <dd>{profile.contextNote}</dd>
+                  </div>
+                </dl>
+
+                <p className="action-note">
                   Runs the OpenCode CLI with the writer-only agent and sends one prompt:{" "}
                   <code>{FREE_MODEL_TEST_PROMPT}</code>
                 </p>
-              </div>
+              </DetailsDisclosure>
             </>
           ) : null}
         </section>
@@ -543,7 +560,7 @@ function App() {
             data-testid="test-result"
             data-error-code="invocation_failed"
           >
-            <h2>Free model test could not run</h2>
+            <h2>Could not run the free model test</h2>
             <p className="failure-message">{requestError}</p>
           </section>
         ) : null}

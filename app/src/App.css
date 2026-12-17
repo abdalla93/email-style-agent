@@ -358,6 +358,14 @@ code {
   font-weight: 600;
 }
 
+.profile-card .details-disclosure {
+  margin-block-start: 16px;
+}
+
+.profile-details .profile-facts {
+  margin-block-start: 0;
+}
+
 .profile-actions {
   display: flex;
   flex-wrap: wrap;
@@ -602,6 +610,14 @@ code {
   color: var(--muted);
 }
 
+.result-details {
+  margin-block-start: 16px;
+}
+
+.result-details .metrics-grid {
+  margin-block-start: 0;
+}
+
 .failure-message {
   margin-block-start: 12px;
   color: var(--muted);
@@ -807,6 +823,14 @@ code {
   background: transparent;
   color: var(--muted-soft);
   border: 1px solid var(--line-strong);
+}
+
+.provider-profile-option .details-disclosure {
+  margin-block-start: 14px;
+}
+
+.provider-profile-option .profile-facts-compact {
+  margin-block-start: 0;
 }
 
 .profile-facts-compact {

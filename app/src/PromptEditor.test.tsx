@@ -123,6 +123,12 @@ describe("PromptEditor", () => {
     const api = makeApi(updated(makeView()));
     render(<PromptEditor api={api} />);
 
+    expect(
+      screen.getByRole("heading", { level: 1, name: "AI instructions" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Advanced")).toBeInTheDocument();
+    expect(screen.queryByText("Prompt templates")).toBeNull();
+
     expect(await screen.findByTestId("prompt-card-setup")).toBeInTheDocument();
     expect(api.getWorkspace).toHaveBeenCalledTimes(1);
 
@@ -240,7 +246,7 @@ describe("PromptEditor", () => {
     const failedApi = makeApi({ kind: "failed", message: "Complete Workspace setup first." });
     const { unmount } = render(<PromptEditor api={failedApi} />);
     const failed = await screen.findByTestId("prompt-load-error");
-    expect(failed).toHaveTextContent("Could not load prompts");
+    expect(failed).toHaveTextContent("Could not load AI instructions");
     expect(failed).toHaveTextContent("Complete Workspace setup first.");
     expect(screen.queryByTestId("prompt-card-setup")).toBeNull();
     unmount();
@@ -248,7 +254,7 @@ describe("PromptEditor", () => {
     const rejectingApi = makeApi(Promise.reject(new Error("prompt backend unavailable")));
     render(<PromptEditor api={rejectingApi} />);
     const rejected = await screen.findByTestId("prompt-load-error");
-    expect(rejected).toHaveTextContent("Could not load prompts");
+    expect(rejected).toHaveTextContent("Could not load AI instructions");
     expect(rejected).toHaveTextContent("prompt backend unavailable");
     expect(screen.queryByTestId("prompt-editor-loading")).toBeNull();
   });

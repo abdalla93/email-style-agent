@@ -1,21 +1,10 @@
 .prompt-editor {
   display: grid;
   gap: 16px;
-  margin-block-start: 28px;
-}
-
-.prompt-editor-head h2 {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
 }
 
 .prompt-editor-lede {
-  color: var(--muted);
-  font-size: 14px;
   max-inline-size: 72ch;
-  margin-block-start: 6px;
 }
 
 .prompt-loading {

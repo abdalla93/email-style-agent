@@ -117,6 +117,12 @@ describe("Diagnostics pipeline screen", () => {
 
     render(<Diagnostics />);
 
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Troubleshooting" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Advanced")).toBeInTheDocument();
+    expect(screen.getByText(/checks that the app's bundled helpers/i)).toBeInTheDocument();
+
     const ready = await screen.findByTestId("bundle-ready");
     expect(ready).toHaveTextContent("Bundled Python 3.13.17");
     expect(screen.getByTestId("bundle-python-path")).toHaveTextContent(
@@ -276,7 +282,7 @@ describe("Diagnostics pipeline screen", () => {
     expect(screen.getByTestId("smoke-exit-code")).toHaveTextContent("1");
   });
 
-  it("opens Diagnostics from the sidebar and returns to Settings", async () => {
+  it("opens Troubleshooting from the sidebar and returns to Settings", async () => {
     const profile: FreeModelProfile = {
       id: "opencode-free",
       displayName: "OpenCode Free - DeepSeek V4.1 Flash",
@@ -325,13 +331,18 @@ describe("Diagnostics pipeline screen", () => {
     await user.click(await screen.findByRole("button", { name: "Troubleshooting" }));
 
     expect(await screen.findByTestId("diagnostics-screen")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Troubleshooting" }),
+    ).toBeInTheDocument();
     expect(await screen.findByTestId("bundle-ready")).toHaveTextContent(
       "Bundled Python 3.13.17",
     );
-    expect(screen.queryByText("Model provider")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "AI service" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    expect(await screen.findByText("Model provider")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "AI service" }),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("diagnostics-screen")).toBeNull();
   });
 });
