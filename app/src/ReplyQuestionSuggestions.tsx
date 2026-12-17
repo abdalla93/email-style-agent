@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { plainProvenance, privacyHandlingLabel, rejectionReasonLabel } from "./plainLabels";
 import type { ReplyApi } from "./replyApi";
 import type { SuggestionApi } from "./suggestionApi";
 import {
@@ -198,13 +199,14 @@ export default function ReplyQuestionSuggestions({
     >
       <div className="reply-draft-section-head">
         <div>
-          <p className="eyebrow">Per-question Suggestion flow · Safe Zone Answer Bank</p>
-          <h3 id="reply-question-suggestions-title">Suggestions for each question/request</h3>
+          <p className="eyebrow">Suggested answers</p>
+          <h3 id="reply-question-suggestions-title">Suggested answers for each question or request</h3>
           <p className="reply-draft-muted">
-            Questions that need a fact from you reuse the Suggestion flow (LOW values with
-            provenance, MASKED values as placeholders only and same Recipient Alias, outdated and
-            change notes). Every question always accepts a custom answer; accepted answers feed all
-            3 reply Options and Fact Check.
+            Some questions need a real detail from you. Suggested answers come from your saved
+            answers: visible answers show how often they were used before, and hidden answers stay
+            as hidden details and are only reused for the same relationship. You can always type
+            your own answer. Accepted answers are used in all 3 reply Options and checked for
+            facts.
           </p>
         </div>
         <button
@@ -215,13 +217,13 @@ export default function ReplyQuestionSuggestions({
           disabled={loading}
           aria-busy={loading}
         >
-          {loading ? "Finding suggestions…" : "Find suggestions for questions"}
+          {loading ? "Finding suggested answers…" : "Find suggested answers"}
         </button>
       </div>
 
       {loading ? (
         <p className="reply-draft-muted" role="status" data-testid="reply-suggestions-loading">
-          Looking up Answer Bank suggestions for each question…
+          Looking up saved answers for each question…
         </p>
       ) : null}
 
@@ -231,7 +233,7 @@ export default function ReplyQuestionSuggestions({
           role="alert"
           data-testid="reply-suggestions-request-error"
         >
-          <h4>Question suggestions could not load</h4>
+          <h4>Suggested answers could not load</h4>
           <p className="failure-message">{requestError}</p>
         </section>
       ) : null}
@@ -262,7 +264,7 @@ export default function ReplyQuestionSuggestions({
           ) : null}
           {view.questions.length === 0 ? (
             <p className="reply-draft-muted" data-testid="reply-suggestions-empty">
-              The incoming analysis listed no questions/requests.
+              No questions or requests were found in the incoming email.
             </p>
           ) : (
             <div className="reply-question-list">
@@ -292,7 +294,9 @@ export default function ReplyQuestionSuggestions({
                       }`}
                       data-testid={`reply-question-needs-fact-${question.index}`}
                     >
-                      {question.needsFact ? "Needs a fact from you" : "No fact needed"}
+                      {question.needsFact
+                        ? "Needs a real detail from you"
+                        : "No real detail needed"}
                     </span>
                     {question.historyLine ? (
                       <p
@@ -362,7 +366,7 @@ export default function ReplyQuestionSuggestions({
                                         className="reply-question-option-description"
                                         data-testid={`reply-suggestion-description-${question.index}-${group.topic}-${optionIndex}`}
                                       >
-                                        {option.description}
+                                        {plainProvenance(option.description)}
                                       </span>
                                       <span className="reply-draft-badges">
                                         <span
@@ -372,11 +376,11 @@ export default function ReplyQuestionSuggestions({
                                               : "reply-draft-badge-ok"
                                           }`}
                                         >
-                                          {option.sensitivity}
+                                          {privacyHandlingLabel(option.sensitivity)}
                                         </span>
                                         {option.fromOtherRecipients ? (
                                           <span className="reply-draft-badge">
-                                            from other recipients
+                                            Other relationships
                                           </span>
                                         ) : null}
                                         {option.outdated ? (
@@ -423,7 +427,7 @@ export default function ReplyQuestionSuggestions({
                           data-testid={`reply-custom-question-${question.index}`}
                           type="text"
                           value={customAnswers[`${question.index}:custom`] ?? ""}
-                          placeholder="Type the fact or value for this question"
+                          placeholder="Type the real detail for this question"
                           onChange={(event) =>
                             setCustom(`${question.index}:custom`, event.target.value)
                           }
@@ -449,9 +453,9 @@ export default function ReplyQuestionSuggestions({
               {applying ? "Saving answers…" : "Apply answers"}
             </button>
             <span className="reply-draft-muted">
-              {acceptedSuggestions.length} accepted answer(s) will feed all 3 reply Options and Fact
-              Check. Custom answers are redacted and classified locally; NEVER STORE values
-              (IBAN, card numbers, IDs, passwords) are rejected.
+              {acceptedSuggestions.length} accepted answer(s) will be used in all 3 reply Options
+              and checked for facts. Custom answers are hidden and checked on this PC; answers
+              marked Never save (such as IBANs, card numbers, IDs, and passwords) are not saved.
             </span>
           </div>
 
@@ -493,25 +497,24 @@ export default function ReplyQuestionSuggestions({
               data-testid="reply-suggestions-applied"
             >
               <p>
-                Applied {applyOutcome.acceptedSuggestions.length} answer(s) and saved to{" "}
-                <code>{applyOutcome.pendingPath}</code>. They will be used in all 3 reply Options
-                and Fact Check.
+                Applied {applyOutcome.acceptedSuggestions.length} answer(s). They will be used in all
+                3 reply Options and checked for facts.
               </p>
               {applyOutcome.rejected.length > 0 ? (
                 <p
                   className="reply-draft-invalid"
                   data-testid="reply-suggestions-rejected"
                 >
-                  {applyOutcome.rejected.length} custom answer(s) were not stored:{" "}
+                  {applyOutcome.rejected.length} custom answer(s) were not saved:{" "}
                   {applyOutcome.rejected
-                    .map((item) => `${item.topic} (${item.reason})`)
+                    .map((item) => `${item.topic} (${rejectionReasonLabel(item.reason)})`)
                     .join(", ")}
-                  . NEVER STORE values are never persisted.
+                  . Answers marked Never save are never saved.
                 </p>
               ) : null}
               {acceptedSuggestions.length > 0 ? (
                 <p className="reply-draft-muted" data-testid="reply-suggestions-accepted-count">
-                  {acceptedSuggestions.length} answer(s) attached to the reply Draft Request.
+                  {acceptedSuggestions.length} answer(s) attached to this reply.
                 </p>
               ) : null}
             </div>

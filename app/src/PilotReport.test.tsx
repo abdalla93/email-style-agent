@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -100,15 +100,18 @@ beforeEach(() => {
 });
 
 describe("Pilot report UI", () => {
-  it("shows the Run pilot action and renders the report aggregates and 10 redacted samples", async () => {
+  it("shows the plain Try a few emails screen and renders the report aggregates and 10 hidden emails", async () => {
     const api = makeApi();
     const user = userEvent.setup();
     render(<PilotReport api={api} />);
 
     expect(
-      screen.getByRole("heading", { name: "Pilot redaction" }),
+      screen.getByRole("heading", { name: "Try a few emails" }),
     ).toBeInTheDocument();
-    const button = screen.getByRole("button", { name: "Run pilot" });
+    expect(
+      screen.queryByText(/Stage 2|Pilot redaction|Safe Zone only|Private Zone|Redaction audit/i),
+    ).toBeNull();
+    const button = screen.getByRole("button", { name: "Run on a few emails" });
     expect(button).toBeEnabled();
     expect(api.runPilot).not.toHaveBeenCalled();
     expect(screen.queryByTestId("pilot-report")).toBeNull();
@@ -118,6 +121,9 @@ describe("Pilot report UI", () => {
     const reportView = await screen.findByTestId("pilot-report");
     expect(reportView).toBeInTheDocument();
     expect(api.runPilot).toHaveBeenCalledTimes(1);
+    expect(
+      within(reportView).queryByText(/Stage 2|Safe Zone|Private Zone|Pilot report|Redaction audit/i),
+    ).toBeNull();
 
     expect(screen.getByTestId("pilot-kept")).toHaveTextContent("5");
     expect(screen.getByTestId("pilot-selected")).toHaveTextContent("12");
@@ -130,6 +136,11 @@ describe("Pilot report UI", () => {
     );
 
     const drops = screen.getByTestId("pilot-drop-reasons");
+    const dropDetails = screen.getByTestId("pilot-drop-details");
+    expect(dropDetails).not.toHaveAttribute("open");
+    expect(drops).toHaveTextContent(/7 emails were left out/);
+    await user.click(within(dropDetails).getByText("Technical details"));
+    expect(dropDetails).toHaveAttribute("open");
     expect(drops).toHaveTextContent("too_short");
     expect(drops).toHaveTextContent("auto_reply");
     expect(drops).toHaveTextContent("out_of_office");
@@ -142,21 +153,35 @@ describe("Pilot report UI", () => {
     expect(screen.getByTestId("pilot-tests-total")).toHaveTextContent("54");
 
     const audit = screen.getByTestId("pilot-audit");
-    expect(audit).toHaveTextContent("0 hits");
+    expect(audit).toHaveTextContent("0 matches");
     expect(screen.getByTestId("pilot-audit-hits")).toHaveTextContent("0");
-    expect(screen.getByTestId("pilot-audit-status")).toHaveTextContent("0 hits");
+    expect(screen.getByTestId("pilot-audit-status")).toHaveTextContent("Clean");
+    const auditDetails = screen.getByTestId("pilot-audit-details");
+    expect(auditDetails).not.toHaveAttribute("open");
+    await user.click(within(auditDetails).getByText("Technical details"));
     expect(screen.getByTestId("pilot-audit-categories")).toHaveTextContent("names: 0");
 
     const samples = screen.getAllByTestId("pilot-sample");
     expect(samples).toHaveLength(10);
-    expect(screen.getByTestId("pilot-sample-count")).toHaveTextContent("10 samples");
+    expect(screen.getByTestId("pilot-sample-count")).toHaveTextContent("10 emails");
     expect(samples[0]).toHaveTextContent("تحية طيبة <PERSON_1>،");
     expect(samples[0]).toHaveTextContent("Incoming <ME> text");
     expect(samples[1]).toHaveTextContent("<EMAIL_1>");
-    expect(reportView).toHaveTextContent("data/private/review/side_by_side.html");
-    expect(reportView).toHaveTextContent(
+
+    const summaryDetails = screen.getByTestId("pilot-summary-details");
+    expect(summaryDetails).not.toHaveAttribute("open");
+    await user.click(within(summaryDetails).getByText("Technical details"));
+    expect(screen.getByTestId("pilot-seed")).toHaveTextContent("42");
+
+    const sampleDetails = screen.getByTestId("pilot-samples-details");
+    expect(sampleDetails).not.toHaveAttribute("open");
+    await user.click(within(sampleDetails).getByText("Technical details"));
+    expect(sampleDetails).toHaveAttribute("open");
+    expect(sampleDetails).toHaveTextContent("data/private/review/side_by_side.html");
+    expect(sampleDetails).toHaveTextContent(
       "data/private/review/unredacted_candidates.txt",
     );
+    expect(sampleDetails).toHaveTextContent("em_sample01");
 
     // Never raw mail: no addresses, passwords, or hidden sentinels in the view.
     const text = document.body.textContent ?? "";
@@ -175,13 +200,13 @@ describe("Pilot report UI", () => {
     const user = userEvent.setup();
     render(<PilotReport api={api} />);
 
-    await user.click(screen.getByRole("button", { name: "Run pilot" }));
+    await user.click(screen.getByRole("button", { name: "Run on a few emails" }));
 
-    expect(screen.getByRole("button", { name: /Running pilot/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Running/ })).toBeDisabled();
     resolvePilot(ranOutcome);
     expect(await screen.findByTestId("pilot-report")).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Run pilot" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Run on a few emails" })).toBeEnabled(),
     );
   });
 
@@ -228,7 +253,7 @@ describe("Pilot report UI", () => {
       });
       const user = userEvent.setup();
       const { unmount } = render(<PilotReport api={api} />);
-      await user.click(screen.getByRole("button", { name: "Run pilot" }));
+      await user.click(screen.getByRole("button", { name: "Run on a few emails" }));
       const failure = await screen.findByTestId("pilot-failure");
       expect(failure).toHaveAttribute("role", "alert");
       expect(failure).toHaveAttribute("data-error-code", item.code);
@@ -246,7 +271,7 @@ describe("Pilot report UI", () => {
     };
     const user = userEvent.setup();
     render(<PilotReport api={api} />);
-    await user.click(screen.getByRole("button", { name: "Run pilot" }));
+    await user.click(screen.getByRole("button", { name: "Run on a few emails" }));
     const error = await screen.findByTestId("pilot-request-error");
     expect(error).toHaveAttribute("role", "alert");
     expect(error).toHaveTextContent("command failed");
@@ -297,12 +322,11 @@ describe("Pilot report UI", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Pilot" }));
+    await user.click(await screen.findByRole("button", { name: "Try a few emails" }));
     expect(await screen.findByTestId("pilot-screen")).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalledWith("run_pilot");
 
-    await user.click(screen.getByRole("button", { name: "Run pilot" }));
+    await user.click(screen.getByRole("button", { name: "Run on a few emails" }));
     expect(await screen.findByTestId("pilot-report")).toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("run_pilot");
     const commands = invokeMock.mock.calls.map((call) => call[0]);
@@ -314,6 +338,11 @@ describe("Pilot report UI", () => {
           "get_setup_snapshot",
           "get_provider_profiles",
           "get_prompt_workspace",
+          "get_sources",
+          "get_redaction_review",
+          "get_index_snapshot",
+          "get_analysis_snapshot",
+          "get_draft_snapshot",
           "run_pilot",
         ].includes(command),
       ),

@@ -222,29 +222,29 @@ impl IndexErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so the hybrid index cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so search setup cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before using the hybrid index.",
-                "Complete the Workspace setup steps, then open Index again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before setting up search.",
+                "Finish setting up your folder, then open Search again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted emails in data/safe yet, so there is nothing to index.",
-                "Run the pilot and approve Checkpoint 1 to create the Safe Zone redacted datasets first.",
+                "Try a few emails and approve Review step 1 to prepare your emails first.",
             ),
             Self::InvalidModel => (
                 "Unknown embedding model",
                 "The selected embedding model is not in the model catalog.",
-                "Approve the embedding model download on the Index screen again.",
+                "Approve the search add-on download on the Search screen again.",
             ),
             Self::ModelNotDownloaded => (
                 "Embedding model is not downloaded",
                 "The selected embedding model is missing from the model cache. Building the index never downloads models.",
-                "Approve the embedding model download on the Index screen, wait for it to finish, then build the index again. Refusing embeddings still allows a keyword-only index.",
+                "Approve the search add-on download on the Search screen, wait for it to finish, then build search again. You can also decline the add-on and use keyword search.",
             ),
             Self::ModelPrepareFailed => (
                 "Embedding model download failed",
@@ -259,12 +259,12 @@ impl IndexErrorCode {
             Self::IndexMissing => (
                 "No index built yet",
                 "Build the hybrid index before running a retrieval test.",
-                "Choose Build index on the Index screen, then run the retrieval test again.",
+                "Choose Build search on the Search screen, then try a search again.",
             ),
             Self::IndexCorrupt => (
                 "Index could not be read",
                 "The SQLite index could not be read. No raw mail was displayed.",
-                "Build the index again from the Index screen.",
+                "Build search again from the Search screen.",
             ),
             Self::InvalidLanguage => (
                 "Unsupported language filter",
@@ -278,28 +278,28 @@ impl IndexErrorCode {
             ),
             Self::CacheDirInvalid => (
                 "Model cache folder is not allowed",
-                "The model cache must be a folder outside the Workspace and the repository.",
+                "The search add-on cache must be a folder outside your folder and this app.",
                 "Set EMAIL_STYLE_AGENT_MODEL_CACHE to a cache folder outside the repo, for example H:\\work\\email-target\\model-cache.",
             ),
             Self::Timeout => (
-                "Index step timed out",
-                "The pipeline script did not finish in time.",
-                "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
+                "Search setup timed out",
+                "The built-in check did not finish in time.",
+                "Try again. For very large exports, open Troubleshooting to check the bundled helpers.",
             ),
             Self::MalformedOutput => (
-                "Unexpected pipeline output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Unexpected check output",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
-                "Index step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Search setup could not run",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
-                "Embedding choice could not be saved",
-                "The embedding approval record could not be written to profile/embeddings.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Search add-on choice could not be saved",
+                "The search add-on choice could not be saved in your folder.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }

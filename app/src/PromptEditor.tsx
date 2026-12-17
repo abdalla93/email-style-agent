@@ -123,20 +123,20 @@ export default function PromptEditor({ api = tauriPromptApi }: PromptEditorProps
       aria-labelledby="prompt-editor-title"
       data-testid="prompt-editor"
     >
-      <header className="prompt-editor-head">
-        <p className="eyebrow">Prompts</p>
-        <h2 id="prompt-editor-title">Prompt templates</h2>
-        <p className="prompt-editor-lede">
-          App defaults are built into Email Style Agent. Save a Workspace override to customize a
-          template for this Workspace; reset returns to the App default. The same resolved sources
-          generate <code>AGENTS.md</code>, <code>opencode.json</code>, and{" "}
-          <code>.opencode/commands/</code>.
+      <header className="page-header prompt-editor-head">
+        <p className="eyebrow">Advanced</p>
+        <h1 id="prompt-editor-title">AI instructions</h1>
+        <p className="page-lede prompt-editor-lede">
+          These templates tell the AI how to help at each step. App defaults are built into Email
+          Style Agent. Save an override to customize a template for this folder; Reset returns to
+          the App default. The same resolved sources generate <code>AGENTS.md</code>,{" "}
+          <code>opencode.json</code>, and <code>.opencode/commands/</code>.
         </p>
       </header>
 
       {loading ? (
         <p className="prompt-loading" role="status" data-testid="prompt-editor-loading">
-          Loading prompts…
+          Loading AI instructions…
         </p>
       ) : null}
 
@@ -149,8 +149,8 @@ export default function PromptEditor({ api = tauriPromptApi }: PromptEditorProps
           <div className="result-heading">
             <span className="status-mark status-mark-failure" aria-hidden="true" />
             <div>
-              <p className="eyebrow">Prompts unavailable</p>
-              <h3>Could not load prompts</h3>
+              <p className="eyebrow">AI instructions unavailable</p>
+              <h3>Could not load AI instructions</h3>
             </div>
           </div>
           <p className="failure-message">{loadError}</p>
@@ -267,14 +267,14 @@ export default function PromptEditor({ api = tauriPromptApi }: PromptEditorProps
           >
             <div className="prompt-artifacts-head">
               <div>
-                <p className="eyebrow">Workspace files</p>
+                <p className="eyebrow">Your folder files</p>
                 <h3 id="prompt-artifacts-title">Compatibility files</h3>
               </div>
             </div>
             <p className="prompt-artifacts-lede">
-              Generated from the same prompt sources whenever prompts change or the Workspace
-              opens. The TUI entry is a compatibility escape hatch, not a supported parity path;
-              the App is the supported path.
+              Generated from the same prompt sources whenever prompts change or your folder opens.
+              The TUI entry is a compatibility escape hatch, not a supported parity path; the App
+              is the supported path.
             </p>
             {view.artifacts.conflicts.length > 0 ? (
               <div className="prompt-conflicts" role="alert" data-testid="prompt-conflicts">

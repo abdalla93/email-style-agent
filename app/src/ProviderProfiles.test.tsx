@@ -80,7 +80,7 @@ const freeLimitFailure: FreeModelFailure = {
   code: "free_limit",
   title: "Free usage limit reached",
   message: "OpenCode's free model usage limit was reached (HTTP 429).",
-  hint: "Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.",
+  hint: "Switch to the NVIDIA NIM fallback in Settings, or wait for the free limit to reset and try again.",
   canSwitchToFallback: true,
   detail: "Free usage limit reached.",
 };
@@ -99,7 +99,7 @@ const nimFailures: Omit<NimFailure, "status">[] = [
     code: "auth_failed",
     title: "NVIDIA NIM rejected the API key (401)",
     message: "The saved NVIDIA NIM key was not accepted (HTTP 401 unauthorized).",
-    hint: "Replace the key in the NVIDIA NIM profile settings with a valid nvapi- key, save it, and test again.",
+    hint: "Replace the key in the NVIDIA NIM fallback settings with a valid nvapi- key, save it, and test again.",
     canSwitchToFree: false,
     detail: null,
   },
@@ -108,7 +108,7 @@ const nimFailures: Omit<NimFailure, "status">[] = [
     title: "NVIDIA NIM credits exhausted (402)",
     message:
       "NVIDIA NIM reported that the account has no credits left (HTTP 402 payment required).",
-    hint: "Switch to the free OpenCode profile in Settings to keep drafting, or check your NVIDIA NIM trial credits.",
+    hint: "Switch to the free built-in service in Settings to keep drafting, or check your NVIDIA NIM trial credits.",
     canSwitchToFree: true,
     detail: null,
   },
@@ -116,7 +116,7 @@ const nimFailures: Omit<NimFailure, "status">[] = [
     code: "rate_limited",
     title: "NVIDIA NIM rate limit reached (429)",
     message: "NVIDIA NIM is rate limiting requests right now (HTTP 429 too many requests).",
-    hint: "Switch to the free OpenCode profile in Settings, or wait a moment and test again.",
+    hint: "Switch to the free built-in service in Settings, or wait a moment and test again.",
     canSwitchToFree: true,
     detail: null,
   },
@@ -193,7 +193,9 @@ function installMock(options: MockOptions = {}) {
 }
 
 async function renderPanel() {
+  const user = userEvent.setup();
   render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Settings" }));
   return screen.findByTestId("provider-profiles");
 }
 
@@ -201,15 +203,16 @@ beforeEach(() => {
   invokeMock.mockReset();
 });
 
-describe("Settings Provider profiles", () => {
-  it("lists the free OpenCode profile and the NVIDIA NIM fallback profile with active state", async () => {
+describe("Settings AI service options", () => {
+  it("lists the free built-in service and the NVIDIA NIM fallback with plain status labels", async () => {
     const { calls } = installMock();
 
     const panel = await renderPanel();
 
+    expect(within(panel).getByRole("heading", { name: "Choose your AI service" })).toBeInTheDocument();
     expect(within(panel).getByText("OpenCode Free")).toBeInTheDocument();
     expect(within(panel).getByText("NVIDIA NIM fallback")).toBeInTheDocument();
-    expect(within(panel).getByText("Default profile")).toBeInTheDocument();
+    expect(within(panel).getByText("Free built-in")).toBeInTheDocument();
     expect(within(panel).getByText("Fallback")).toBeInTheDocument();
     expect(within(panel).getByTestId("profile-opencode-free")).toHaveAttribute(
       "data-active",
@@ -219,16 +222,39 @@ describe("Settings Provider profiles", () => {
       "data-active",
       "false",
     );
-    expect(within(panel).getByTestId("active-badge-opencode-free")).toHaveTextContent(
-      "Active profile",
-    );
+    expect(within(panel).getByTestId("active-badge-opencode-free")).toHaveTextContent("In use");
+    expect(within(panel).getByText("Not in use")).toBeInTheDocument();
     expect(within(panel).getByTestId("nim-key-status")).toHaveTextContent(
       /no api key saved/i,
     );
     expect(within(panel).getByRole("button", { name: "Use NVIDIA NIM fallback" })).toBeEnabled();
     // Key entry stays hidden until the user asks for it.
     expect(within(panel).queryByLabelText(/NVIDIA NIM API key/i)).toBeNull();
+    expect(screen.queryByText("Provider profiles")).toBeNull();
     expect(calls.some((call) => call.command === "get_provider_profiles")).toBe(true);
+  });
+
+  it("keeps technical profile facts behind Show details and reveals them on toggle", async () => {
+    installMock();
+    const user = userEvent.setup();
+
+    const panel = await renderPanel();
+    const details = within(panel).getByTestId("profile-details-opencode-free");
+    expect(details).not.toHaveAttribute("open");
+    await user.click(within(details).getByText("Show details"));
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByText("OpenCode")).toBeInTheDocument();
+    expect(within(details).getByText("opencode/deepseek-v4.1-flash-free")).toBeInTheDocument();
+    expect(within(details).getByText("OpenCode CLI")).toBeInTheDocument();
+    expect(within(details).getByText("$0 while free")).toBeInTheDocument();
+
+    const nimDetails = within(panel).getByTestId("profile-details-nvidia-nim");
+    expect(nimDetails).not.toHaveAttribute("open");
+    await user.click(within(nimDetails).getByText("Show details"));
+    expect(nimDetails).toHaveAttribute("open");
+    expect(within(nimDetails).getByText("NVIDIA NIM")).toBeInTheDocument();
+    expect(within(nimDetails).getByText("deepseek-ai/deepseek-v4.1-flash")).toBeInTheDocument();
+    expect(within(nimDetails).getByText("Direct HTTPS")).toBeInTheDocument();
   });
 
   it("accepts a pasted nvapi- key in a password field, saves it, and never shows it again", async () => {
@@ -286,7 +312,7 @@ describe("Settings Provider profiles", () => {
     );
   });
 
-  it("runs a NIM test call and displays reply text, usage, cost note, model, and endpoint", async () => {
+  it("runs a NIM test call and reveals reply text, usage, cost note, model, and endpoint", async () => {
     const { calls } = installMock();
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -297,11 +323,18 @@ describe("Settings Provider profiles", () => {
     const result = await within(panel).findByTestId("nim-test-result");
     expect(result).toHaveTextContent("NIM fallback is working");
     expect(within(result).getByTestId("nim-reply-text")).toHaveTextContent("OK");
-    expect(within(result).getByTestId("nim-tokens-input")).toHaveTextContent("14");
-    expect(within(result).getByTestId("nim-tokens-output")).toHaveTextContent("2");
-    expect(within(result).getByTestId("nim-cost-note")).toHaveTextContent(/credits/i);
-    expect(result).toHaveTextContent("deepseek-ai/deepseek-v4.1-flash");
-    expect(result).toHaveTextContent("https://integrate.api.nvidia.com/v1/chat/completions");
+
+    const details = within(result).getByTestId("nim-test-details");
+    expect(details).not.toHaveAttribute("open");
+    await user.click(within(details).getByText("Technical details"));
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByTestId("nim-tokens-input")).toHaveTextContent("14");
+    expect(within(details).getByTestId("nim-tokens-output")).toHaveTextContent("2");
+    expect(within(details).getByTestId("nim-cost-note")).toHaveTextContent(/credits/i);
+    expect(within(details).getByText("deepseek-ai/deepseek-v4.1-flash")).toBeInTheDocument();
+    expect(
+      within(details).getByText("https://integrate.api.nvidia.com/v1/chat/completions"),
+    ).toBeInTheDocument();
     expect(calls.some((call) => call.command === "test_nim_model")).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(within(panel).getByRole("button", { name: "Test NIM fallback" })).toBeEnabled();
@@ -358,13 +391,13 @@ describe("Settings Provider profiles", () => {
       expect(hint).toHaveTextContent(failure.hint ?? "");
       if (failure.canSwitchToFree) {
         expect(hint).toHaveTextContent(/switch/i);
-        expect(hint).toHaveTextContent(/free OpenCode profile/i);
+        expect(hint).toHaveTextContent(/free built-in service/i);
         expect(
-          within(alert).getByRole("button", { name: "Switch to free OpenCode profile" }),
+          within(alert).getByRole("button", { name: "Switch to built-in free service" }),
         ).toBeEnabled();
       } else {
         expect(
-          within(alert).queryByRole("button", { name: "Switch to free OpenCode profile" }),
+          within(alert).queryByRole("button", { name: "Switch to built-in free service" }),
         ).toBeNull();
       }
     },
@@ -386,7 +419,7 @@ describe("Settings Provider profiles", () => {
 
     const alert = await within(panel).findByRole("alert");
     await user.click(
-      within(alert).getByRole("button", { name: "Switch to free OpenCode profile" }),
+      within(alert).getByRole("button", { name: "Switch to built-in free service" }),
     );
 
     await waitFor(() =>
@@ -420,7 +453,7 @@ describe("Settings Provider profiles", () => {
       { command: "set_active_profile", args: { profileId: "nvidia-nim" } },
     ]);
 
-    await user.click(within(panel).getByRole("button", { name: "Use free OpenCode profile" }));
+    await user.click(within(panel).getByRole("button", { name: "Use built-in free service" }));
 
     await waitFor(() =>
       expect(within(panel).getByTestId("active-badge-opencode-free")).toBeInTheDocument(),
@@ -436,6 +469,7 @@ describe("Settings Provider profiles", () => {
     const user = userEvent.setup();
 
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
     const testFreeButton = await screen.findByRole("button", { name: "Test free model" });
     await user.click(testFreeButton);
 

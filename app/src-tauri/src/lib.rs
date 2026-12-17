@@ -167,16 +167,16 @@ fn prompt_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBu
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot
-            .problem
-            .unwrap_or_else(|| "Complete Workspace setup before editing prompts.".to_string()));
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Finish setting up your folder before editing AI instructions.".to_string()
+        }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before editing prompts.".to_string());
+        return Err("Choose your folder before editing AI instructions.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
-        return Err(format!("Workspace folder not found: {path}"));
+        return Err(format!("Your folder couldn't be found: {path}"));
     }
     Ok(workspace)
 }
@@ -308,9 +308,10 @@ async fn run_pipeline_diagnostics(app: tauri::AppHandle) -> pipeline::PipelineDi
     let Some(workspace_path) = workspace_path else {
         return pipeline::PipelineDiagnosticsOutcome::Failure {
             code: pipeline::PipelineFailureCode::WorkspaceMissing,
-            title: "Workspace not ready".to_string(),
-            message: "Finish Workspace setup before running pipeline diagnostics.".to_string(),
-            hint: "Complete the Workspace setup steps, then run diagnostics again.".to_string(),
+            title: "Your folder isn't ready yet".to_string(),
+            message: "Finish setting up your folder before running pipeline diagnostics."
+                .to_string(),
+            hint: "Finish setting up your folder, then run diagnostics again.".to_string(),
             missing: Vec::new(),
         };
     };
@@ -336,17 +337,17 @@ fn pilot_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot
-            .problem
-            .unwrap_or_else(|| "Complete Workspace setup before running the pilot.".to_string()));
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Finish setting up your folder before trying a few emails.".to_string()
+        }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before running the pilot.".to_string());
+        return Err("Choose your folder before trying a few emails.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -379,16 +380,16 @@ fn review_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBu
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
         return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before reviewing redaction.".to_string()
+            "Finish setting up your folder before checking what's hidden.".to_string()
         }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before reviewing redaction.".to_string());
+        return Err("Choose your folder before checking what's hidden.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -490,16 +491,16 @@ fn source_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBu
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before adding a mail source.".to_string()
-        }));
+        return Err(snapshot
+            .problem
+            .unwrap_or_else(|| "Finish setting up your folder before adding mail.".to_string()));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before adding a mail source.".to_string());
+        return Err("Choose your folder before adding mail.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
-        return Err(format!("Workspace folder not found: {path}"));
+        return Err(format!("Your folder couldn't be found: {path}"));
     }
     Ok(workspace)
 }
@@ -894,16 +895,16 @@ fn index_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
         return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before using the hybrid index.".to_string()
+            "Finish setting up your folder before setting up search.".to_string()
         }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before using the hybrid index.".to_string());
+        return Err("Choose your folder before setting up search.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1046,17 +1047,17 @@ fn analysis_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::Path
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot
-            .problem
-            .unwrap_or_else(|| "Complete Workspace setup before running analysis.".to_string()));
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Finish setting up your folder before learning your writing style.".to_string()
+        }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before running analysis.".to_string());
+        return Err("Choose your folder before learning your writing style.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1066,17 +1067,17 @@ fn reply_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot
-            .problem
-            .unwrap_or_else(|| "Complete Workspace setup before using Reply.".to_string()));
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Finish setting up your folder before replying to an email.".to_string()
+        }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before using Reply.".to_string());
+        return Err("Choose your folder before replying to an email.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1128,16 +1129,16 @@ fn recipients_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::Pa
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
         return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before working with recipient categories.".to_string()
+            "Finish setting up your folder before adding people you email.".to_string()
         }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before working with recipient categories.".to_string());
+        return Err("Choose your folder before adding people you email.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1267,16 +1268,16 @@ fn email_types_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::P
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
         return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before analyzing email types.".to_string()
+            "Finish setting up your folder before sorting your email types.".to_string()
         }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before analyzing email types.".to_string());
+        return Err("Choose your folder before sorting your email types.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1333,16 +1334,16 @@ fn answer_bank_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::P
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
         return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before working with the Answer Bank.".to_string()
+            "Finish setting up your folder before reviewing saved answers.".to_string()
         }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before working with the Answer Bank.".to_string());
+        return Err("Choose your folder before reviewing saved answers.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1454,17 +1455,17 @@ fn draft_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathBuf
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot
-            .problem
-            .unwrap_or_else(|| "Complete Workspace setup before using Draft.".to_string()));
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Finish setting up your folder before writing an email.".to_string()
+        }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before using Draft.".to_string());
+        return Err("Choose your folder before writing an email.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1523,17 +1524,17 @@ fn restore_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::PathB
     let env = setup_environment(app)?;
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
-        return Err(snapshot
-            .problem
-            .unwrap_or_else(|| "Complete Workspace setup before using Restore.".to_string()));
+        return Err(snapshot.problem.unwrap_or_else(|| {
+            "Finish setting up your folder before showing real details.".to_string()
+        }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before using Restore.".to_string());
+        return Err("Choose your folder before showing real details.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1836,16 +1837,16 @@ fn learning_workspace_from_app(app: &tauri::AppHandle) -> Result<std::path::Path
     let snapshot = workspace::load_setup_snapshot(&env);
     if !snapshot.setup_complete {
         return Err(snapshot.problem.unwrap_or_else(|| {
-            "Complete Workspace setup before using learning actions.".to_string()
+            "Finish setting up your folder before learning from your choices.".to_string()
         }));
     }
     let Some(path) = snapshot.workspace_path else {
-        return Err("Choose a Workspace before using learning actions.".to_string());
+        return Err("Choose your folder before learning from your choices.".to_string());
     };
     let workspace = std::path::PathBuf::from(&path);
     if !workspace.is_dir() {
         return Err(
-            "Workspace folder not found. Reopen a valid Workspace and try again.".to_string(),
+            "Your folder couldn't be found. Choose a valid folder and try again.".to_string(),
         );
     }
     Ok(workspace)
@@ -1949,9 +1950,9 @@ async fn record_suggestion_feedback(
         Err(message) => {
             return suggestion_feedback::SuggestionFeedbackOutcome::Failure {
                 code: suggestion_feedback::SuggestionFeedbackErrorCode::WorkspaceMissing,
-                title: "Workspace not ready".to_string(),
+                title: "Your folder isn't ready yet".to_string(),
                 message,
-                hint: "Complete the Workspace setup steps, then open the feedback panel again."
+                hint: "Finish setting up your folder, then open the feedback panel again."
                     .to_string(),
             };
         }

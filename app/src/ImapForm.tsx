@@ -5,6 +5,7 @@ import {
   getImapPreset,
   isImapCustomPreset,
 } from "./imapPresets";
+import DetailsDisclosure from "./DetailsDisclosure";
 import MaskedSecretInput from "./MaskedSecretInput";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
@@ -41,29 +42,34 @@ export default function ImapSourceForm({
       data-testid={reimporting ? "imap-reimport-form" : "imap-add-form"}
     >
       <header className="add-source-head">
-        <p className="eyebrow">IMAP (read-only)</p>
-        <h2>{reimporting ? "Import again" : "Add IMAP (read-only) source"}</h2>
+        <p className="eyebrow">Connected mailbox (read-only)</p>
+        <h2>{reimporting ? "Import again" : "Add IMAP (read-only)"}</h2>
         {reimporting ? (
           <>
             <p>
-              Import again reuses the saved connection profile in the Private
-              Zone and the app password in Windows Credential Manager, then
-              checks your Sent folders read-only. Enter a new app password only
-              if the saved one is missing or was rejected.
+              Import again reuses the saved connection settings on this PC and the
+              mailbox password in Windows Credential Manager, then checks your
+              Sent folders read-only. Enter a new mailbox password only if the
+              saved one is missing or was rejected.
             </p>
             {existingSource ? (
-              <p className="setup-hint">
-                Existing source id <code>{existingSource.sourceId}</code> ·{" "}
-                {existingSource.typeLabel}
-              </p>
+              <>
+                <p className="setup-hint">
+                  Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+                </p>
+                <DetailsDisclosure summary="Show details" testId="existing-source-details">
+                  <p>
+                    Mail import ID: <code>{existingSource.sourceId}</code>
+                  </p>
+                </DetailsDisclosure>
+              </>
             ) : null}
           </>
         ) : (
           <p>
-            Connect read-only to the Sent folders your mail server reports with
-            the <code>\Sent</code> special-use flag. Your app password is stored
-            only in Windows Credential Manager; your non-secret connection
-            profile stays in the Private Zone. No message flags, folders, or
+            Connect read-only to the Sent folders your mail server reports. Your
+            mailbox password is stored only in Windows Credential Manager; your
+            connection settings stay on this PC. No message flags, folders, or
             mail are changed.
           </p>
         )}
@@ -75,15 +81,14 @@ export default function ImapSourceForm({
           aria-labelledby={headingId}
           data-testid="imap-reimport-instructions"
         >
-          <h3 id={headingId}>Stored connection profile</h3>
+          <h3 id={headingId}>Saved connection</h3>
           <p data-testid="imap-reimport-saved-status">
             {existingSource?.credentialsSaved === false
-              ? "No saved app password was found for this source. Enter a new app password below to reconnect."
-              : "The saved connection profile (server, port, TLS mode, and username) and app password are reused. A new app password is saved before the import runs."}
+              ? "No saved mailbox password was found for this mail import. Enter a new mailbox password below to reconnect."
+              : "The saved connection settings (server, port, TLS mode, and username) and mailbox password are reused. A new mailbox password is saved before the import runs."}
           </p>
           <p className="setup-hint">
-            The mailbox is read with <code>EXAMINE</code> and{" "}
-            <code>BODY.PEEK[]</code> only; messages, flags, folders, and labels
+            The mailbox is read read-only; messages, flags, folders, and labels
             are never changed.
           </p>
         </section>
@@ -93,7 +98,7 @@ export default function ImapSourceForm({
           aria-labelledby={headingId}
           data-testid="imap-instructions"
         >
-          <h3 id={headingId}>Choose a preset and app password</h3>
+          <h3 id={headingId}>Choose a mail service and mailbox password</h3>
           <p data-testid="imap-preset-server-line">
             {preset.id === "custom"
               ? "Custom server: enter the host, port, and TLS mode below."
@@ -105,9 +110,8 @@ export default function ImapSourceForm({
             ))}
           </ul>
           <p className="setup-hint">
-            Read-only connection: Sent folders are selected with EXAMINE and
-            messages are fetched with BODY.PEEK; flags, folders, and messages
-            are never changed.
+            Read-only connection: messages, flags, folders, and labels are never
+            changed.
           </p>
         </section>
       )}
@@ -119,7 +123,7 @@ export default function ImapSourceForm({
         autoComplete="off"
       >
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"
@@ -224,7 +228,7 @@ export default function ImapSourceForm({
             </div>
 
             <div className="setup-field">
-              <label htmlFor="imap-password">App password</label>
+              <label htmlFor="imap-password">Mailbox password</label>
               <MaskedSecretInput
                 id="imap-password"
                 className="text-input"
@@ -232,14 +236,15 @@ export default function ImapSourceForm({
                 onChange={(event) =>
                   onValueChange("password", event.target.value)
                 }
-                placeholder="App password"
+                placeholder="Mailbox password"
                 autoComplete="new-password"
                 spellCheck={false}
                 disabled={busy !== null}
               />
               <p className="setup-hint">
-                Masked and stored only in Windows Credential Manager. It is
-                never shown again or written to the Workspace.
+                Usually an app password from your mail service. Masked and
+                stored only in Windows Credential Manager. It is never shown
+                again or written to your folder.
               </p>
             </div>
           </>
@@ -248,7 +253,7 @@ export default function ImapSourceForm({
         {reimporting ? (
           <div className="setup-field">
             <label htmlFor="imap-new-password">
-              New app password (optional)
+              New mailbox password (optional)
             </label>
             <MaskedSecretInput
               id="imap-new-password"
@@ -257,14 +262,14 @@ export default function ImapSourceForm({
               onChange={(event) =>
                 onValueChange("password", event.target.value)
               }
-              placeholder="Leave blank to reuse saved credentials"
+              placeholder="Leave blank to reuse saved mailbox password"
               autoComplete="new-password"
               spellCheck={false}
               disabled={busy !== null}
             />
             <p className="setup-hint">
-              Leave blank to reuse the saved app password. A new password is
-              saved to Windows Credential Manager before the import runs.
+              Leave blank to reuse the saved mailbox password. A new password
+              is saved to Windows Credential Manager before the import runs.
             </p>
           </div>
         ) : null}

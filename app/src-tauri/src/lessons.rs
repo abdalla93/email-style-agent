@@ -326,54 +326,54 @@ impl LessonsErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so Lessons cannot run.",
+                "Built-in helpers are missing",
+                "The bundled helpers are missing, so What I've learned cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before viewing Lessons.",
-                "Complete the Workspace setup steps, then open Lessons again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before viewing what you've learned.",
+                "Finish setting up your folder, then open What I've learned again.",
             ),
             Self::InvalidRequest => (
-                "Lessons request is incomplete",
-                "A valid Lessons confirmation request is required.",
-                "Reload the Lessons screen and try again.",
+                "Learned preference request is incomplete",
+                "A valid learned preference confirmation is required.",
+                "Reload What I've learned and try again.",
             ),
             Self::StateInvalid => (
-                "Lessons state could not be read",
-                "profile/lessons_state.json is not valid. Nothing was overwritten.",
-                "Fix or remove profile/lessons_state.json, then reload Lessons.",
+                "Learned preferences could not be read",
+                "The learned preferences file is not valid. Nothing was overwritten.",
+                "Fix or remove the learned preferences file, then reload What I've learned.",
             ),
             Self::UnknownQuestion => (
-                "Lesson question not found",
+                "Learned preference question not found",
                 "That confirmation question is no longer pending.",
-                "Reload the Lessons screen to see the current questions.",
+                "Reload What I've learned to see the current questions.",
             ),
             Self::InvalidDecision => (
-                "Invalid Lesson decision",
-                "Only accept or decline can be chosen for a pending Lesson question.",
+                "Invalid learned preference decision",
+                "Only accept or decline can be chosen for a pending learned preference question.",
                 "Choose Remember as a general preference or Keep as log only.",
             ),
             Self::Timeout => (
-                "Lessons step timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "Learned preferences step timed out",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
-                "Unexpected Lessons output",
-                "The pipeline returned Lessons output that could not be read. No raw private data was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Unexpected learned preferences output",
+                "The check returned output that could not be read. No private data was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
-                "Lessons step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Learned preferences step could not run",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
-                "Lessons state could not be saved",
-                "The Lesson state, snapshot, lessons.md, or CHANGELOG could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Learned preferences could not be saved",
+                "The learned preferences, restore point, or history could not be saved.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -641,7 +641,7 @@ fn validate_confirm(input: &LessonConfirmInput) -> Result<(String, String), (Str
     {
         return Err((
             "questionId".to_string(),
-            "A valid pending Lesson question id is required.".to_string(),
+            "A valid pending learned preference question id is required.".to_string(),
         ));
     }
     let decision = input.decision.trim().to_lowercase();
@@ -693,7 +693,8 @@ pub fn confirm_lesson_question(
     {
         return failure_confirm_with_message(
             LessonsErrorCode::StoreFailed,
-            "The Lesson confirmation input could not be prepared in the Private Zone.".to_string(),
+            "The learned preference confirmation input could not be prepared on this PC."
+                .to_string(),
         );
     }
     let args: Vec<OsString> = vec![
@@ -711,7 +712,7 @@ pub fn confirm_lesson_question(
         workspace,
         &args,
         LESSONS_TIMEOUT,
-        "Lesson confirmation",
+        "Learned preference confirmation",
     );
     let _ = fs::remove_file(&input_path);
     let payload = match result {

@@ -84,54 +84,54 @@ impl DraftSuggestionErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so suggestions cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so finding suggested answers cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before loading suggestions.",
-                "Complete the Workspace setup steps, then open Draft again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before loading suggestions.",
+                "Finish setting up your folder, then open Write an email again.",
             ),
             Self::InvalidRequest => (
-                "Draft Request is incomplete",
+                "Email details are incomplete",
                 "Fill in language, recipient/relationship, and context before loading suggestions or applying answers.",
                 "Check the highlighted field and try again.",
             ),
             Self::RedactionFailed => (
-                "Local redaction could not run",
-                "The typed context or custom answer could not be redacted locally. Nothing raw was sent or stored.",
+                "Hiding personal details failed",
+                "Personal details could not be hidden from the typed context or custom answer. Nothing raw was sent or stored.",
                 "Open Diagnostics to verify the bundled pipeline, then try again.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
-                "Local redaction left private values in the suggestion text, so nothing raw was stored or shown.",
-                "Review your private name map and placeholder settings, then try again.",
+                "Privacy check still found private details",
+                "Hiding personal details left private values in the suggestion text, so nothing raw was stored or shown.",
+                "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::AnswerBankMissing => (
-                "No Answer Bank entries yet",
-                "Extract the Answer Bank on the Answer bank screen to see suggestions.",
-                "Open Answer bank, choose Extract Answer Bank, then return to Draft.",
+                "No saved answers yet",
+                "Extract saved answers on the Saved answers screen to see suggestions.",
+                "Open Saved answers, choose Extract answers, then return to Write an email.",
             ),
             Self::Timeout => (
                 "Suggestions timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
                 "Unexpected suggestion output",
-                "The pipeline returned output that could not be read. No raw private data was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned output that could not be read. No raw private data was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Suggestions could not run",
-                "A pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "A built-in step stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Suggestion answers could not be saved",
                 "The answers could not be written to feedback/pending.json or private facts.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -647,7 +647,7 @@ fn redact_context_for_suggestions(
     fs::create_dir_all(&private_dir).map_err(|_| {
         failure_with_message(
             DraftSuggestionErrorCode::StoreFailed,
-            "The Private Zone drafts folder could not be created.".to_string(),
+            "Your hidden drafts folder could not be created.".to_string(),
         )
     })?;
     let input_path = private_dir.join(format!("{}.input.json", unique_run_id("suggest")));
@@ -858,7 +858,7 @@ pub fn get_draft_suggestions(
         Err((DraftSuggestionErrorCode::AnswerBankMissing, _)) => {
             // Answer Bank not extracted yet: suggestions are graceful empty.
             note = Some(
-                "No Answer Bank entries are available yet; extract the Answer Bank on the Answer bank screen to see suggestions."
+                "No saved answers are available yet; extract saved answers on the Saved answers screen to see suggestions."
                     .to_string(),
             );
             Vec::new()
@@ -1049,7 +1049,7 @@ fn run_custom_answers(
     fs::create_dir_all(&private_dir).map_err(|_| {
         answers_failure_with_message(
             DraftSuggestionErrorCode::StoreFailed,
-            "The Private Zone drafts folder could not be created.".to_string(),
+            "Your hidden drafts folder could not be created.".to_string(),
         )
     })?;
     let input_path = private_dir.join(format!("{}.json", unique_run_id("suggestion-answers")));

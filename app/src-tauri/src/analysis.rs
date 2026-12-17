@@ -127,19 +127,19 @@ impl AnalysisErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so analysis cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so writing style analysis cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before running analysis.",
-                "Complete the Workspace setup steps, then open Analyze again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before learning your writing style.",
+                "Finish setting up your folder, then open Writing style again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted learning emails in data/safe/emails_redacted.jsonl yet.",
-                "Run the pilot, approve Checkpoint 1, and finish the full redaction run before analyzing.",
+                "Try a few emails, approve Review step 1, and process all your mail before learning your writing style.",
             ),
             Self::InvalidRequest => (
                 "Invalid analysis request",
@@ -147,39 +147,39 @@ impl AnalysisErrorCode {
                 "Pick Full or Quick on the Analyze screen and run analysis again.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
-                "The writer-only Composer could not start the OpenCode CLI, so no Style Profile was written.",
+                "AI service is unavailable",
+                "The built-in AI service could not start OpenCode, so no writing style was saved.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then run analysis again.",
             ),
             Self::ComposerNotSignedIn => (
                 "Not signed in to OpenCode",
-                "OpenCode is installed, but it is not signed in, so the Composer could not write the Style Profile.",
+                "OpenCode is installed, but it is not signed in, so the writing style could not be written.",
                 "Run `opencode auth login` in a terminal, then run analysis again.",
             ),
             Self::ComposerLimit => (
                 "Free usage limit reached",
-                "OpenCode's free model usage limit was reached while writing the Style Profile.",
-                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+                "The free AI service limit was reached while learning your writing style.",
+                "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
                 "NVIDIA NIM key not saved",
                 "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
-                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and run analysis again.",
+                "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerAuthFailed => (
                 "NVIDIA NIM rejected the API key (401)",
                 "The saved NVIDIA NIM key was not accepted.",
-                "Replace the key in the NVIDIA NIM profile settings, save it, and run analysis again.",
+                "Replace the key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerCreditsExhausted => (
                 "NVIDIA NIM credits exhausted (402)",
                 "NVIDIA NIM reported that the account has no credits left.",
-                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+                "Switch to the free built-in AI service, or check your NVIDIA NIM trial credits.",
             ),
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and run analysis again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -192,39 +192,39 @@ impl AnalysisErrorCode {
                 "Check your internet connection and run analysis again, or switch back to the free OpenCode profile.",
             ),
             Self::EmptyOutput => (
-                "Empty Style Profile reply",
-                "The Composer finished without returning any Style Profile text.",
+                "Empty writing style reply",
+                "The AI service finished without returning any writing style text.",
                 "Try running analysis again.",
             ),
             Self::PromptInvalid => (
                 "Analysis prompt could not be built",
-                "The Workspace Analysis prompt override could not be rendered for this run.",
-                "Open the Prompt editor, check the Analysis template variables, and reset or fix the override.",
+                "The analysis instruction override could not be read for this run.",
+                "Open AI instructions, check the Writing style template variables, and reset or fix the override.",
             ),
             Self::InvalidProfile => (
-                "Style Profile reply was incomplete",
-                "The Composer reply did not contain the required Style Profile sections, examples, or Arabic register confidence labels.",
-                "Try running analysis again. The Style Profile was not saved.",
+                "Writing style reply was incomplete",
+                "The AI reply did not contain the required writing style sections, examples, or Arabic tone details.",
+                "Try learning your writing style again. The writing style was not saved.",
             ),
             Self::Timeout => (
                 "Analysis timed out",
-                "The stats or Style Profile step did not finish in time.",
+                "Learning your writing style did not finish in time.",
                 "Try again. For very large exports, check the pipeline in Diagnostics.",
             ),
             Self::MalformedOutput => (
                 "Unexpected analysis output",
-                "The stats script or Style Profile reply returned output that could not be read. No raw mail was displayed.",
+                "The writing style step returned output that could not be read. No raw mail was shown.",
                 "Run Diagnostics to verify the bundled pipeline, then try analysis again.",
             ),
             Self::InvocationFailed => (
                 "Analysis could not run",
                 "The analysis step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Analysis results could not be saved",
-                "The Style Profile or analysis state could not be written to the Workspace.",
-                "Check that the Workspace folder is writable, then try analysis again.",
+                "The writing style or analysis state could not be saved in your folder.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -671,12 +671,12 @@ pub fn get_analysis_snapshot(workspace: &Path) -> AnalysisSnapshot {
                     Ok(text) => profile_markdown = Some(text),
                     Err(_) => {
                         view_problem =
-                            Some("The Style Profile file could not be read.".to_string());
+                            Some("The writing style file could not be read.".to_string());
                     }
                 }
             } else {
                 view_problem = Some(
-                    "The Style Profile file is missing. Run analysis again to rebuild it."
+                    "The writing style file is missing. Run learning your writing style again to rebuild it."
                         .to_string(),
                 );
             }
@@ -706,7 +706,7 @@ pub fn get_analysis_snapshot(workspace: &Path) -> AnalysisSnapshot {
         let (thin_message, defaults_note, feedback_path, needs_more_samples) = if too_thin {
             (
                 Some(format!(
-                    "Too thin for a full Style Profile: fewer than {TOO_THIN_BELOW_EMAILS} emails in {} ({email_count} found). Drafting uses sensible defaults and learns mainly from your feedback; add more samples (other accounts, older exports).",
+                    "Too thin for a full writing style: fewer than {TOO_THIN_BELOW_EMAILS} emails in {} ({email_count} found). Drafting uses sensible defaults and learns mainly from your feedback; add more samples (other accounts, older exports).",
                     language_label(language)
                 )),
                 Some(
@@ -719,7 +719,7 @@ pub fn get_analysis_snapshot(workspace: &Path) -> AnalysisSnapshot {
         } else if thin {
             (
                 Some(format!(
-                    "Thin data: fewer than {THIN_BELOW_EMAILS} emails in {} ({email_count} found). The Style Profile is weaker; rely on retrieval plus explicit rules, and consider adding more samples (other accounts, older exports).",
+                    "Thin data: fewer than {THIN_BELOW_EMAILS} emails in {} ({email_count} found). The writing style is weaker; rely on past email examples plus explicit rules, and consider adding more samples (other accounts, older exports).",
                     language_label(language)
                 )),
                 None,

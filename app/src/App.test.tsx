@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,7 +68,7 @@ const failures: FreeModelFailure[] = [
     code: "free_limit",
     title: "Free usage limit reached",
     message: "OpenCode's free model usage limit was reached (HTTP 429).",
-    hint: "Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.",
+    hint: "Switch to the NVIDIA NIM fallback in Settings, or wait for the free limit to reset and try again.",
     canSwitchToFallback: true,
     detail: "Free usage limit reached.",
   },
@@ -104,12 +104,18 @@ function queueInvoke(testResponse: FreeModelTestOutcome | Promise<FreeModelTestO
   }) as typeof invoke);
 }
 
-async function renderAndTest(): Promise<void> {
+async function openSettings(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(await screen.findByRole("button", { name: "Settings" }));
+}
+
+async function renderAndTest() {
   const user = userEvent.setup();
   render(<App />);
+  await openSettings(user);
   const button = await screen.findByRole("button", { name: "Test free model" });
   expect(button).toBeEnabled();
   await user.click(button);
+  return user;
 }
 
 beforeEach(() => {
@@ -117,20 +123,38 @@ beforeEach(() => {
 });
 
 describe("Settings free OpenCode profile", () => {
-  it("shows the default free OpenCode profile and test action, with no credential entry", async () => {
+  it("uses plain AI service copy and keeps technical profile facts behind Show details", async () => {
     queueInvoke(success);
+    const user = userEvent.setup();
 
     render(<App />);
+    await openSettings(user);
+
+    const heading = screen.getByRole("heading", { level: 1, name: "AI service" });
+    expect(heading).toBeInTheDocument();
+    const header = heading.closest("header");
+    expect(header).toHaveTextContent("Settings");
+    expect(header).toHaveTextContent(/Choose the AI service that writes your emails/i);
+    expect(screen.queryByText("Model provider")).toBeNull();
+    expect(screen.queryByText("Provider profiles")).toBeNull();
 
     expect(
       await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
     ).toBeInTheDocument();
     expect(screen.getByText("Default")).toBeInTheDocument();
-    expect(screen.getAllByText("opencode/deepseek-v4.1-flash-free").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("OpenCode CLI").length).toBeGreaterThan(0);
-    expect(screen.getByText("$0 while free (limited time)")).toBeInTheDocument();
-    expect(screen.getByText("email-writer")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test free model" })).toBeEnabled();
+
+    // Technical facts are collapsed behind Show details by default.
+    const details = screen.getByTestId("free-model-details");
+    expect(details).not.toHaveAttribute("open");
+    await user.click(within(details).getByText("Show details"));
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByText("Provider")).toBeInTheDocument();
+    expect(within(details).getByText("opencode/deepseek-v4.1-flash-free")).toBeInTheDocument();
+    expect(within(details).getByText("OpenCode CLI")).toBeInTheDocument();
+    expect(within(details).getByText("$0 while free (limited time)")).toBeInTheDocument();
+    expect(within(details).getByText("email-writer")).toBeInTheDocument();
+    expect(within(details).getByText(/200K context/)).toBeInTheDocument();
 
     // Free path requirement: no API key, no credential entry.
     expect(document.querySelector("input, textarea, select")).toBeNull();
@@ -138,21 +162,28 @@ describe("Settings free OpenCode profile", () => {
     expect(invokeMock).not.toHaveBeenCalledWith("test_free_model");
   });
 
-  it("runs the test action and displays reply text, tokens, and zero cost", async () => {
+  it("runs the test action and reveals reply text, tokens, and zero cost", async () => {
     queueInvoke(success);
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
-    await renderAndTest();
+    const user = await renderAndTest();
 
     const result = await screen.findByTestId("test-result");
     expect(result).toHaveTextContent("Free model is working");
     expect(screen.getByTestId("reply-text")).toHaveTextContent("OK");
-    expect(screen.getByTestId("cost")).toHaveTextContent("$0.00");
-    expect(screen.getByTestId("tokens-input")).toHaveTextContent("10,106");
-    expect(screen.getByTestId("tokens-output")).toHaveTextContent("3");
-    expect(screen.getByTestId("tokens-reasoning")).toHaveTextContent("0");
-    expect(screen.getByTestId("tokens-cache-read")).toHaveTextContent("768");
-    expect(screen.getByTestId("tokens-cache-write")).toHaveTextContent("0");
+
+    const details = within(result).getByTestId("free-test-details");
+    expect(details).not.toHaveAttribute("open");
+    await user.click(within(details).getByText("Technical details"));
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByTestId("cost")).toHaveTextContent("$0.00");
+    expect(within(details).getByTestId("tokens-input")).toHaveTextContent("10,106");
+    expect(within(details).getByTestId("tokens-output")).toHaveTextContent("3");
+    expect(within(details).getByTestId("tokens-reasoning")).toHaveTextContent("0");
+    expect(within(details).getByTestId("tokens-cache-read")).toHaveTextContent("768");
+    expect(within(details).getByTestId("tokens-cache-write")).toHaveTextContent("0");
+    expect(within(details).getByText("opencode/deepseek-v4.1-flash-free")).toBeInTheDocument();
+    expect(within(details).getByText("email-writer")).toBeInTheDocument();
 
     expect(invokeMock).toHaveBeenCalledWith("test_free_model");
     expect(fetchSpy).not.toHaveBeenCalled();

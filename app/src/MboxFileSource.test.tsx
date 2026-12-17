@@ -159,9 +159,9 @@ async function openMboxForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
-  await user.click(await screen.findByRole("button", { name: "Add MBOX file source" }));
-  await screen.findByRole("heading", { name: "Add MBOX file source" });
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
+  await user.click(await screen.findByRole("button", { name: "Add MBOX file" }));
+  await screen.findByRole("heading", { name: "Add MBOX file" });
 }
 
 async function fillMboxForm(
@@ -169,7 +169,7 @@ async function fillMboxForm(
   label = "Apple Mail",
   paths = "C:\\Mail\\Sent.mbox\nC:\\Mail\\Sent-2.mbox",
 ) {
-  const labelInput = screen.getByLabelText("Source name");
+  const labelInput = screen.getByLabelText("Mail import name");
   const pathInput = screen.getByLabelText("MBOX files or folder");
   await user.clear(labelInput);
   await user.type(labelInput, label);
@@ -195,8 +195,8 @@ describe("MBOX file Source Type", () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
-    expect(await screen.findByRole("heading", { name: "Add a source" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
+    expect(await screen.findByRole("heading", { name: "Add mail" })).toBeInTheDocument();
 
     const cardIds = screen
       .getAllByRole("listitem")
@@ -218,12 +218,12 @@ describe("MBOX file Source Type", () => {
     expect(card).toHaveTextContent(/\.mbox files or a folder/i);
     expect(card).not.toHaveTextContent(/coming later/i);
     expect(screen.queryByTestId("provider-coming-mbox_file")).toBeNull();
-    const addButton = screen.getByRole("button", { name: "Add MBOX file source" });
+    const addButton = screen.getByRole("button", { name: "Add MBOX file" });
     expect(addButton).toBeEnabled();
 
     await user.click(addButton);
     expect(
-      await screen.findByRole("heading", { name: "Add MBOX file source" }),
+      await screen.findByRole("heading", { name: "Add MBOX file" }),
     ).toBeInTheDocument();
     const instructions = screen
       .getByRole("heading", { name: "Export Sent mail as .mbox files" })
@@ -237,9 +237,9 @@ describe("MBOX file Source Type", () => {
     expect(instructions).toHaveTextContent(/Sent-named \.mbox files/i);
     expect(instructions).toHaveTextContent(/original files are not modified/i);
     expect(
-      screen.getByRole("heading", { name: "Add MBOX file source" }).closest("header"),
+      screen.getByRole("heading", { name: "Add MBOX file" }).closest("header"),
     ).toHaveTextContent(/original \.mbox files are not modified/i);
-    expect(screen.getByLabelText("Source name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mail import name")).toBeInTheDocument();
     expect(screen.getByLabelText("MBOX files or folder")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose file" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Choose files" })).toBeEnabled();
@@ -259,7 +259,7 @@ describe("MBOX file Source Type", () => {
     });
     await openMboxForm(user, api, picker);
 
-    await user.type(screen.getByLabelText("Source name"), "Apple Mail");
+    await user.type(screen.getByLabelText("Mail import name"), "Apple Mail");
     const pathsInput = screen.getByLabelText("MBOX files or folder");
     expect(pathsInput).toHaveValue("");
 
@@ -319,7 +319,7 @@ describe("MBOX file Source Type", () => {
     });
     await openMboxForm(user, api, picker);
 
-    await user.type(screen.getByLabelText("Source name"), "Apple Mail");
+    await user.type(screen.getByLabelText("Mail import name"), "Apple Mail");
     await user.click(screen.getByRole("button", { name: "Inspect MBOX files" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
       "Enter or choose one or more .mbox files or a folder.",
@@ -358,7 +358,7 @@ describe("MBOX file Source Type", () => {
 
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("MailExport");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("8 total messages");
     expect(summary).toHaveTextContent("5 from your addresses");
     expect(summary).toHaveTextContent("2 Sent-named files");
@@ -426,10 +426,13 @@ describe("MBOX file Source Type", () => {
     );
     expect(result).toHaveTextContent("Message could not be read: 1");
     expect(result).toHaveTextContent("No plain, HTML, or attachment content: 1");
-    expect(result).toHaveTextContent("src_mbox_0001");
-    expect(result).toHaveTextContent("data/private/eml/src_mbox_0001/import_manifest.jsonl");
     expect(result).toHaveTextContent("The original .mbox files were not modified.");
     expect(result).toHaveTextContent("Files");
+    const resultDetails = screen.getByTestId("import-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
+    expect(resultDetails).toHaveTextContent("src_mbox_0001");
+    expect(resultDetails).toHaveTextContent("data/private/eml/src_mbox_0001/import_manifest.jsonl");
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -445,8 +448,8 @@ describe("MBOX file Source Type", () => {
     {
       code: "no_sent_candidates" as const,
       title: "No Sent mail candidates found",
-      message: "No Sent-named .mbox files contained messages from your configured sending addresses.",
-      hint: "Choose Sent-named .mbox files exported from your mail app, or check your configured sending addresses and try again.",
+      message: "No Sent-named .mbox files contained messages from your sending addresses.",
+      hint: "Choose Sent-named .mbox files exported from your mail app, or check your sending addresses and try again.",
     },
     {
       code: "invalid_export" as const,
@@ -474,7 +477,7 @@ describe("MBOX file Source Type", () => {
       expect(alert).toHaveTextContent(previewError.message);
       expect(alert).toHaveTextContent(previewError.hint);
       expect(
-        screen.getByRole("heading", { name: "Add MBOX file source" }),
+        screen.getByRole("heading", { name: "Add MBOX file" }),
       ).toBeInTheDocument();
       expect(screen.getByLabelText("MBOX files or folder")).toHaveValue(
         "C:\\Broken\\Inbox.mbox",
@@ -565,13 +568,17 @@ describe("MBOX file Source Type", () => {
     await user.click(within(card).getByRole("button", { name: "Import again" }));
     await screen.findByRole("heading", { name: "Import again" });
     expect(screen.getByText("MBOX file")).toBeInTheDocument();
-    expect(screen.getByText(/Existing source id/i)).toHaveTextContent("src_mbox_0001");
-    expect(screen.getByLabelText("Source name")).toHaveValue("Apple Mail");
+    const existingDetails = screen.getByTestId("existing-source-details");
+    expect(existingDetails).not.toHaveAttribute("open");
+    expect(existingDetails).toHaveTextContent("src_mbox_0001");
+    await user.click(within(existingDetails).getByText("Show details"));
+    expect(existingDetails).toHaveAttribute("open");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Apple Mail");
     const pathsInput = screen.getByLabelText("MBOX files or folder");
     expect(pathsInput).toHaveValue("");
     expect(
       screen.getByRole("heading", { name: "Import again" }).closest("header"),
-    ).toHaveTextContent(/previous \.eml files stay in place until the new import succeeds/i);
+    ).toHaveTextContent(/previous imported mail stays in place until the new import succeeds/i);
 
     await user.click(screen.getByRole("button", { name: "Inspect MBOX files" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
@@ -583,7 +590,7 @@ describe("MBOX file Source Type", () => {
 
     await user.click(screen.getByRole("button", { name: "Choose file" }));
     await waitFor(() => expect(pathsInput).toHaveValue(freshPath));
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "Apple Mail Refreshed");
     await user.click(screen.getByRole("button", { name: "Inspect MBOX files" }));
@@ -623,11 +630,11 @@ describe("MBOX file Source Type", () => {
     const result = await screen.findByTestId("import-result");
     expect(result).toHaveTextContent("src_mbox_0001");
     expect(screen.getByTestId("add-source")).toHaveTextContent(
-      /Import again replaced the converted \.eml files/i,
+      /Import again replaced the imported sent mail for this mail import/i,
     );
     expect(screen.getByTestId("result-imported")).toHaveTextContent("1");
     expect(result).toHaveTextContent("From address did not match your configured addresses: 1");
-    expect(result).toHaveTextContent(/previous converted mail was replaced only after/i);
+    expect(result).toHaveTextContent(/previous imported mail was replaced only after/i);
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -651,8 +658,8 @@ describe("MBOX file Source Type", () => {
         code: "no_sent_candidates",
         title: "No Sent mail candidates found",
         message:
-          "No Sent-named .mbox files contained messages from your configured sending addresses.",
-        hint: "Choose Sent-named .mbox files exported from your mail app, or check your configured sending addresses and try again.",
+          "No Sent-named .mbox files contained messages from your sending addresses.",
+        hint: "Choose Sent-named .mbox files exported from your mail app, or check your sending addresses and try again.",
       }),
     });
     render(<MailSources api={api} picker={makePicker()} />);

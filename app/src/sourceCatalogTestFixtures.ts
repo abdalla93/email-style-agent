@@ -10,7 +10,7 @@ export const SOURCE_TYPE_CATALOG_FIXTURE: readonly SourceProviderOption[] = [
     id: "outlook_pst",
     label: "Outlook (classic desktop)",
     description:
-      "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
+      "Export Sent Items to a .pst file from classic Outlook, then import your Sent mail. The original .pst file is not modified.",
     available: true,
     availabilityNote: null,
     network: false,
@@ -46,7 +46,7 @@ export const SOURCE_TYPE_CATALOG_FIXTURE: readonly SourceProviderOption[] = [
     id: "eml_files",
     label: "EML files",
     description:
-      "Folder (scanned recursively for .eml files) or .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+      "A folder of .eml files (subfolders are included) or a .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
     available: true,
     availabilityNote: null,
     network: false,
@@ -55,7 +55,7 @@ export const SOURCE_TYPE_CATALOG_FIXTURE: readonly SourceProviderOption[] = [
     id: "thunderbird",
     label: "Thunderbird",
     description:
-      "Import local Sent mail from a Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
+      "Import sent mail from a local Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
     available: true,
     availabilityNote: null,
     network: false,
@@ -63,7 +63,7 @@ export const SOURCE_TYPE_CATALOG_FIXTURE: readonly SourceProviderOption[] = [
   {
     id: "imap",
     label: "IMAP (read-only)",
-    description: "Read-only IMAP Sent folder with an app password.",
+    description: "Read-only IMAP Sent folder using a mailbox password.",
     available: true,
     availabilityNote: null,
     network: true,

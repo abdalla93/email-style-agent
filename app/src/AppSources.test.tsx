@@ -59,8 +59,8 @@ beforeEach(() => {
   invokeMock.mockReset();
 });
 
-describe("App Mail sources navigation", () => {
-  it("opens Mail sources from the sidebar and loads the provider list", async () => {
+describe("App Your mail navigation", () => {
+  it("opens Your mail from the sidebar and loads the mail import list", async () => {
     invokeMock.mockImplementation(((command: string) => {
       if (command === "get_free_model_profile") {
         return Promise.resolve(profile);
@@ -76,20 +76,21 @@ describe("App Mail sources navigation", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
 
-    await user.click(screen.getByRole("button", { name: "Mail sources" }));
+    await user.click(await screen.findByRole("button", { name: "Your mail" }));
 
+    expect(await screen.findByRole("heading", { name: "Your mail" })).toBeInTheDocument();
+    expect(screen.queryByText(/Mail sources|Private Zone|Safe Zone/i)).toBeNull();
     expect(await screen.findByTestId("sources-empty")).toHaveTextContent(
-      /No mail sources yet/i,
+      /No mail imports yet/i,
     );
     expect(invokeMock).toHaveBeenCalledWith("get_sources");
-    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await user.click(screen.getByRole("button", { name: "Add mail" }));
     expect(
-      await screen.findByRole("button", { name: "Add Outlook source" }),
+      await screen.findByRole("button", { name: "Add Outlook (classic desktop)" }),
     ).toBeEnabled();
     expect(
-      screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+      screen.getByRole("button", { name: "Add Gmail / Google Workspace" }),
     ).toBeEnabled();
     expect(screen.getByTestId("provider-gmail_takeout")).toHaveTextContent(/Google Takeout/i);
   });

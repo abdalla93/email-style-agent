@@ -32,22 +32,22 @@ export default function CandidateReview({
     <section className="card review-section" aria-labelledby="review-candidates-title" data-testid="candidate-review">
       <div className="review-section-head">
         <div>
-          <p className="eyebrow">Private Zone · unknown names</p>
-          <h2 id="review-candidates-title">Unknown-name candidates</h2>
+          <p className="eyebrow">Stays on this PC</p>
+          <h2 id="review-candidates-title">Names to check</h2>
         </div>
         <span className="review-meta" data-testid="candidate-count">
-          {candidates.length} {candidates.length === 1 ? "candidate" : "candidates"}
+          {candidates.length} {candidates.length === 1 ? "name" : "names"} to check
         </span>
       </div>
       <p className="review-private-note">
-        Unknown capitalized names are masked by default and listed here for your eyes only. Add a
-        name or alias to the private names map and re-run redaction; it clears from this list and
-        keeps the same placeholder.
+        Names that look like people but are not in your list yet are hidden by default and shown
+        here for your eyes only. Add a name or alias and re-run hiding; it clears from this list
+        and keeps the same hidden detail.
       </p>
 
       {candidates.length === 0 ? (
         <p className="action-note" data-testid="candidates-empty">
-          No unknown-name candidates. Every detected name is in the private map.
+          No names to check. Every name found is already hidden.
         </p>
       ) : (
         <ul className="candidate-list" data-testid="candidate-list">
@@ -63,7 +63,7 @@ export default function CandidateReview({
                 disabled={busy}
                 data-testid={`candidate-add-${index}`}
               >
-                Add to names map
+                Add to names list
               </button>
             </li>
           ))}
@@ -105,12 +105,16 @@ export default function CandidateReview({
             disabled={busy}
             data-testid="rerun-redaction-button"
           >
-            Re-run redaction
+            Re-run hiding
           </button>
           <p className="action-note">
-            {names.length} {names.length === 1 ? "name" : "names"} in the private map · audit{" "}
+            {names.length} {names.length === 1 ? "name" : "names"} hidden · privacy check{" "}
             <strong data-testid="candidate-audit-hits">
-              {auditHits === null ? "not run" : `${auditHits} hits`}
+              {auditHits === null
+                ? "not run"
+                : auditHits === 0
+                  ? "clean"
+                  : `${auditHits} ${auditHits === 1 ? "match" : "matches"}`}
             </strong>
           </p>
         </div>

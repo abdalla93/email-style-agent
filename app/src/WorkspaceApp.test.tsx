@@ -138,10 +138,10 @@ describe("App Workspace setup gate", () => {
     render(<App />);
 
     expect(await screen.findByTestId("detected-os")).toHaveTextContent("Windows");
-    expect(screen.getByRole("heading", { name: "Choose a Workspace folder" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Choose your folder" })).toBeInTheDocument();
     expect(screen.queryByText("OpenCode Free — DeepSeek V4.1 Flash")).toBeNull();
 
-    await user.type(screen.getByLabelText("Workspace folder"), WORKSPACE);
+    await user.type(screen.getByLabelText("Your folder"), WORKSPACE);
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(captured.location).toEqual({ path: WORKSPACE, overridePhrase: null });
 
@@ -157,20 +157,19 @@ describe("App Workspace setup gate", () => {
     expect(captured.addresses).toEqual({ addresses: ["mira@example.com"] });
 
     expect(
-      await screen.findByRole("heading", { name: "Review and create your Workspace" }),
+      await screen.findByRole("heading", { name: "Review and create your folder" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Create Workspace" }));
+    await user.click(screen.getByRole("button", { name: "Create folder" }));
 
-    expect(await screen.findByTestId("setup-complete")).toHaveTextContent("Workspace ready");
+    expect(await screen.findByTestId("setup-complete")).toHaveTextContent("Your folder is ready");
     expect(captured.complete).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: "Open Workspace" }));
+    await user.click(screen.getByRole("button", { name: "Open your folder" }));
 
-    expect(
-      await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("get-started-screen")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-setup")).toBeNull();
     const status = screen.getByTestId("workspace-status");
+    expect(status).toHaveTextContent("Your folder");
     expect(status).toHaveTextContent(WORKSPACE);
     expect(status).toHaveTextContent("EmailWorkspace");
   });
@@ -191,12 +190,12 @@ describe("App Workspace setup gate", () => {
     render(<App />);
 
     expect(await screen.findByTestId("resume-banner")).toHaveTextContent(/Resume setup/i);
-    expect(screen.getByRole("heading", { name: "Sending addresses" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your addresses" })).toBeInTheDocument();
     expect(screen.getByLabelText("Sending address 1")).toHaveValue("mira@example.com");
     expect(screen.queryByText("OpenCode Free — DeepSeek V4.1 Flash")).toBeNull();
   });
 
-  it("reopens directly into Settings for a completed Workspace and shows it in the sidebar", async () => {
+  it("reopens directly into Get started for a completed Workspace and shows the folder in the sidebar", async () => {
     const completed = snapshot({
       state: state({
         stage: "complete",
@@ -213,14 +212,14 @@ describe("App Workspace setup gate", () => {
 
     render(<App />);
 
-    expect(
-      await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("get-started-screen")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-setup")).toBeNull();
+    expect(screen.getByTestId("workspace-status")).toHaveTextContent("Your folder");
     expect(screen.getByTestId("workspace-status")).toHaveTextContent(WORKSPACE);
   });
 
   it("keeps Settings available with a non-blocking note when the snapshot cannot load", async () => {
+    const user = userEvent.setup();
     mockCommands({
       get_free_model_profile: () => profile,
       get_setup_snapshot: () => {
@@ -229,12 +228,13 @@ describe("App Workspace setup gate", () => {
     });
 
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
 
     expect(
       await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("workspace-unavailable")).toHaveTextContent(
-      /Workspace setup could not load/i,
+      /couldn't load your folder/i,
     );
     expect(screen.getByRole("button", { name: "Test free model" })).toBeEnabled();
   });

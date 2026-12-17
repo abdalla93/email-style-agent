@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::composer::{FREE_MODEL_ID, WRITER_AGENT_ID};
+use crate::composer::FREE_MODEL_ID;
 use crate::credential_store::CredentialStore;
-use crate::nim::{NIM_ENDPOINT_URL, NIM_MODEL_ID, nim_key_saved};
+use crate::nim::{NIM_MODEL_ID, nim_key_saved};
 
 /// App settings file name inside the app config directory.
 pub const FILE_SETTINGS_NAME: &str = "settings.json";
@@ -219,9 +219,7 @@ pub fn free_provider_profile() -> ProviderProfile {
         runtime: "OpenCode CLI".to_string(),
         price_note: "$0 while free".to_string(),
         context_note: "200K context · zero-retention provider".to_string(),
-        summary: format!(
-            "Free DeepSeek V4.1 Flash through the OpenCode CLI using your stored OpenCode sign-in. Writer-only ({WRITER_AGENT_ID}) with all tools denied; no API key needed."
-        ),
+        summary: "Free built-in AI service. Writes text only and needs no API key.".to_string(),
         is_default: true,
         is_fallback: false,
         requires_api_key: false,
@@ -237,9 +235,9 @@ pub fn nim_provider_profile() -> ProviderProfile {
         runtime: "Direct HTTPS".to_string(),
         price_note: "Free trial credits (~1,000 credits · 40 RPM)".to_string(),
         context_note: "DeepSeek V4.1 Flash · OpenAI-compatible API".to_string(),
-        summary: format!(
-            "Fallback DeepSeek V4.1 Flash called directly at {NIM_ENDPOINT_URL} with a nvapi- key stored in Windows Credential Manager."
-        ),
+        summary:
+            "Optional fallback AI service with your own NVIDIA NIM API key saved in Windows Credential Manager."
+                .to_string(),
         is_default: false,
         is_fallback: true,
         requires_api_key: true,

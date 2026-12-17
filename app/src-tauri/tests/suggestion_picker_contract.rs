@@ -705,7 +705,7 @@ fn suggestions_preview_rules_history_and_no_private_leak() {
             .note
             .as_deref()
             .unwrap_or("")
-            .contains("No Answer Bank")
+            .contains("No saved answers")
     );
 
     // 6. Validation and failure states do not echo private context.

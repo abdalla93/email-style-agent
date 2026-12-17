@@ -135,9 +135,9 @@ async function openImapForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
-  await user.click(await screen.findByRole("button", { name: "Add IMAP source" }));
-  await screen.findByRole("heading", { name: "Add IMAP (read-only) source" });
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
+  await user.click(await screen.findByRole("button", { name: "Add IMAP (read-only)" }));
+  await screen.findByRole("heading", { name: "Add IMAP (read-only)" });
 }
 
 async function fillImapForm(
@@ -151,9 +151,9 @@ async function fillImapForm(
   const label = options.label ?? "Mira Gmail";
   const username = options.username ?? USERNAME;
   const password = options.password ?? SECRET;
-  await user.type(screen.getByLabelText("Source name"), label);
+  await user.type(screen.getByLabelText("Mail import name"), label);
   await user.type(screen.getByLabelText("IMAP username"), username);
-  await user.type(screen.getByLabelText("App password"), password);
+  await user.type(screen.getByLabelText("Mailbox password"), password);
 }
 
 beforeEach(() => {
@@ -165,8 +165,8 @@ describe("IMAP Source Type catalog and form", () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
-    await screen.findByRole("heading", { name: "Add a source" });
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
+    await screen.findByRole("heading", { name: "Add mail" });
     const cardIds = screen
       .getAllByRole("listitem")
       .map((item) => item.getAttribute("data-testid"));
@@ -184,14 +184,14 @@ describe("IMAP Source Type catalog and form", () => {
     expect(imapCard).toHaveTextContent("IMAP (read-only)");
     expect(imapCard).not.toHaveTextContent(/coming later/i);
     expect(
-      within(imapCard).getByRole("button", { name: "Add IMAP source" }),
+      within(imapCard).getByRole("button", { name: "Add IMAP (read-only)" }),
     ).toBeEnabled();
     expect(screen.getByTestId("provider-microsoft_graph")).not.toHaveTextContent(
       /coming later/i,
     );
 
-    await user.click(within(imapCard).getByRole("button", { name: "Add IMAP source" }));
-    await screen.findByRole("heading", { name: "Add IMAP (read-only) source" });
+    await user.click(within(imapCard).getByRole("button", { name: "Add IMAP (read-only)" }));
+    await screen.findByRole("heading", { name: "Add IMAP (read-only)" });
 
     // Default preset is Gmail with correct host/port and caveats.
     expect(screen.getByLabelText("IMAP preset")).toHaveValue("gmail");
@@ -216,7 +216,7 @@ describe("IMAP Source Type catalog and form", () => {
     );
 
     // App password input is masked.
-    expect(screen.getByLabelText("App password")).toHaveAttribute(
+    expect(screen.getByLabelText("Mailbox password")).toHaveAttribute(
       "type",
       "password",
     );
@@ -277,7 +277,7 @@ describe("IMAP Source Type catalog and form", () => {
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("IMAP (read-only)");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("1 Sent folder candidate");
     expect(summary).toHaveTextContent("3 messages");
     const row = screen.getByTestId("folder-row-Sent Items");
@@ -322,11 +322,14 @@ describe("IMAP Source Type catalog and form", () => {
       "From address did not match your configured addresses",
     );
     expect(result).toHaveTextContent("No plain, HTML, or attachment content");
-    expect(result).toHaveTextContent("src_imap_0001");
-    expect(result).toHaveTextContent(
+    expect(result).toHaveTextContent(/read-only/i);
+    const resultDetails = screen.getByTestId("import-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
+    expect(resultDetails).toHaveTextContent("src_imap_0001");
+    expect(resultDetails).toHaveTextContent(
       "data/private/eml/src_imap_0001/import_manifest.jsonl",
     );
-    expect(result).toHaveTextContent(/read-only/i);
     expectNoSecretInDom(SECRET);
 
 
@@ -334,8 +337,12 @@ describe("IMAP Source Type catalog and form", () => {
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Mira Gmail");
     expect(list).toHaveTextContent("IMAP (read-only)");
-    expect(list).toHaveTextContent("src_imap_0001");
-    expect(list).toHaveTextContent("Credentials saved");
+    expect(list).toHaveTextContent("Saved");
+    expect(list).toHaveTextContent("Mailbox password");
+    const sourceDetails = screen.getByTestId("source-details-src_imap_0001");
+    expect(sourceDetails).not.toHaveAttribute("open");
+    await user.click(within(sourceDetails).getByText("Show details"));
+    expect(sourceDetails).toHaveTextContent("src_imap_0001");
     expect(
       screen.getByTestId("forget-credentials-src_imap_0001"),
     ).toBeEnabled();
@@ -358,19 +365,19 @@ describe("IMAP Source Type catalog and form", () => {
 
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
-      /Enter a name for this source/,
+      /Enter a name for this mail import/,
     );
     expect(api.previewSource).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText("Source name"), "Mira Gmail");
+    await user.type(screen.getByLabelText("Mail import name"), "Mira Gmail");
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
-      /mail server settings, username, and app password/i,
+      /mail server settings, username, and mailbox password/i,
     );
     expect(api.previewSource).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText("IMAP username"), USERNAME);
-    await user.type(screen.getByLabelText("App password"), SECRET);
+    await user.type(screen.getByLabelText("Mailbox password"), SECRET);
     const submit = screen.getByRole("button", { name: "Check Sent folders" });
     await user.click(submit);
     await waitFor(() => expect(api.previewSource).toHaveBeenCalledTimes(1));
@@ -390,7 +397,7 @@ describe("IMAP Source Type catalog and form", () => {
       previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
     });
     await openImapForm(user, api);
-    await user.type(screen.getByLabelText("Source name"), "Private IMAP");
+    await user.type(screen.getByLabelText("Mail import name"), "Private IMAP");
     await user.selectOptions(screen.getByLabelText("IMAP preset"), "custom");
     await user.type(
       screen.getByLabelText("IMAP server"),
@@ -404,7 +411,7 @@ describe("IMAP Source Type catalog and form", () => {
       "starttls",
     );
     await user.type(screen.getByLabelText("IMAP username"), USERNAME);
-    await user.type(screen.getByLabelText("App password"), SECRET);
+    await user.type(screen.getByLabelText("Mailbox password"), SECRET);
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
 
     await waitFor(() =>
@@ -460,12 +467,12 @@ describe("IMAP Source Type catalog and form", () => {
     );
     expect(previewAlert).not.toHaveTextContent(SECRET);
     expect(
-      screen.getByRole("heading", { name: "Add IMAP (read-only) source" }),
+      screen.getByRole("heading", { name: "Add IMAP (read-only)" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("Mira Gmail");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Mira Gmail");
     expect(screen.getByLabelText("IMAP username")).toHaveValue(USERNAME);
-    expect(screen.getByLabelText("App password")).toHaveValue(SECRET);
-    expect(screen.getByLabelText("App password")).toHaveAttribute(
+    expect(screen.getByLabelText("Mailbox password")).toHaveValue(SECRET);
+    expect(screen.getByLabelText("Mailbox password")).toHaveAttribute(
       "type",
       "password",
     );
@@ -528,15 +535,15 @@ describe("IMAP Import again and Forget credentials", () => {
       within(localCard).queryByTestId("credentials-status-src_outlook_0001"),
     ).toBeNull();
     expect(
-      within(localCard).queryByRole("button", { name: "Forget credentials" }),
+      within(localCard).queryByRole("button", { name: "Forget mailbox password" }),
     ).toBeNull();
 
     const savedCard = screen.getByTestId("source-src_imap_0001");
     expect(
       within(savedCard).getByTestId("credentials-status-src_imap_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
     expect(
-      within(savedCard).getByRole("button", { name: "Forget credentials" }),
+      within(savedCard).getByRole("button", { name: "Forget mailbox password" }),
     ).toBeEnabled();
     expect(
       within(savedCard).getByRole("button", { name: "Import again" }),
@@ -546,9 +553,9 @@ describe("IMAP Import again and Forget credentials", () => {
     const unsavedCard = screen.getByTestId("source-src_imap_0002");
     expect(
       within(unsavedCard).getByTestId("credentials-status-src_imap_0002"),
-    ).toHaveTextContent("Credentials not saved");
+    ).toHaveTextContent("Not saved");
     expect(
-      within(unsavedCard).queryByRole("button", { name: "Forget credentials" }),
+      within(unsavedCard).queryByRole("button", { name: "Forget mailbox password" }),
     ).toBeNull();
   });
 
@@ -577,10 +584,10 @@ describe("IMAP Import again and Forget credentials", () => {
     const card = await screen.findByTestId("source-src_imap_0001");
     expect(
       within(card).getByTestId("credentials-status-src_imap_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
 
     await user.click(
-      within(card).getByRole("button", { name: "Forget credentials" }),
+      within(card).getByRole("button", { name: "Forget mailbox password" }),
     );
     await waitFor(() =>
       expect(api.forgetSourceCredentials).toHaveBeenCalledWith("src_imap_0001"),
@@ -588,15 +595,18 @@ describe("IMAP Import again and Forget credentials", () => {
     await waitFor(() =>
       expect(
         screen.getByTestId("credentials-status-src_imap_0001"),
-      ).toHaveTextContent("Credentials not saved"),
+      ).toHaveTextContent("Not saved"),
     );
     const updated = screen.getByTestId("source-src_imap_0001");
-    expect(updated).toHaveTextContent("src_imap_0001");
     expect(updated).toHaveTextContent("2 imported");
     expect(updated).toHaveTextContent("1 skipped");
-    expect(updated).toHaveTextContent("data/private/eml/src_imap_0001");
+    const updatedDetails = within(updated).getByTestId("source-details-src_imap_0001");
+    expect(updatedDetails).not.toHaveAttribute("open");
+    await user.click(within(updatedDetails).getByText("Show details"));
+    expect(updatedDetails).toHaveTextContent("src_imap_0001");
+    expect(updatedDetails).toHaveTextContent("data/private/eml/src_imap_0001");
     expect(
-      within(updated).queryByRole("button", { name: "Forget credentials" }),
+      within(updated).queryByRole("button", { name: "Forget mailbox password" }),
     ).toBeNull();
     expect(
       within(updated).getByRole("button", { name: "Import again" }),
@@ -621,7 +631,7 @@ describe("IMAP Import again and Forget credentials", () => {
     render(<MailSources api={api} picker={makePicker()} />);
     const card = await screen.findByTestId("source-src_imap_0001");
     await user.click(
-      within(card).getByRole("button", { name: "Forget credentials" }),
+      within(card).getByRole("button", { name: "Forget mailbox password" }),
     );
     const alert = await within(card).findByTestId("source-error");
     expect(alert).toHaveAttribute("data-error-code", "credential_store_failed");
@@ -629,9 +639,9 @@ describe("IMAP Import again and Forget credentials", () => {
     expect(alert).not.toHaveTextContent(SECRET);
     expect(
       within(card).getByTestId("credentials-status-src_imap_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
     expect(
-      within(card).getByRole("button", { name: "Forget credentials" }),
+      within(card).getByRole("button", { name: "Forget mailbox password" }),
     ).toBeEnabled();
     expect(
       within(card).getByRole("button", { name: "Import again" }),
@@ -660,7 +670,7 @@ describe("IMAP Import again and Forget credentials", () => {
     const card = await screen.findByTestId("source-src_imap_0001");
     expect(
       within(card).getByTestId("credentials-status-src_imap_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
     await user.click(
       within(card).getByRole("button", { name: "Import again" }),
     );
@@ -668,16 +678,20 @@ describe("IMAP Import again and Forget credentials", () => {
     expect(screen.queryByLabelText("IMAP server")).toBeNull();
     expect(screen.queryByLabelText("IMAP username")).toBeNull();
     expect(screen.queryByLabelText("IMAP preset")).toBeNull();
-    expect(screen.getByLabelText("Source name")).toHaveValue("Mira Gmail");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Mira Gmail");
     expect(screen.getByTestId("imap-reimport-saved-status")).toHaveTextContent(
       /reused/i,
     );
-    expect(screen.getByLabelText("New app password (optional)")).toHaveAttribute(
+    expect(screen.getByLabelText("New mailbox password (optional)")).toHaveAttribute(
       "type",
       "password",
     );
-    expect(screen.getByLabelText("New app password (optional)")).toHaveValue("");
-    expect(screen.getByText("src_imap_0001")).toBeInTheDocument();
+    expect(screen.getByLabelText("New mailbox password (optional)")).toHaveValue("");
+    const existingDetails = screen.getByTestId("existing-source-details");
+    expect(existingDetails).not.toHaveAttribute("open");
+    expect(existingDetails).toHaveTextContent("src_imap_0001");
+    await user.click(within(existingDetails).getByText("Show details"));
+    expect(existingDetails).toHaveAttribute("open");
 
     // Reuse saved credential with no new password.
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
@@ -727,7 +741,7 @@ describe("IMAP Import again and Forget credentials", () => {
       within(freshCard).getByRole("button", { name: "Import again" }),
     );
     await screen.findByRole("heading", { name: "Import again" });
-    const passwordInput = screen.getByLabelText("New app password (optional)");
+    const passwordInput = screen.getByLabelText("New mailbox password (optional)");
     await user.type(passwordInput, UPDATED_SECRET);
     const consoleSpies = (["log", "info", "warn", "error", "debug"] as const).map(
       (method) => vi.spyOn(console, method).mockImplementation(() => {}),
@@ -804,13 +818,13 @@ describe("IMAP Import again and Forget credentials", () => {
     const card = await screen.findByTestId("source-src_imap_0001");
     expect(
       within(card).getByTestId("credentials-status-src_imap_0001"),
-    ).toHaveTextContent("Credentials not saved");
+    ).toHaveTextContent("Not saved");
     await user.click(
       within(card).getByRole("button", { name: "Import again" }),
     );
     await screen.findByRole("heading", { name: "Import again" });
     expect(screen.getByTestId("imap-reimport-saved-status")).toHaveTextContent(
-      /No saved app password/i,
+      /No saved mailbox password/i,
     );
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
     const alert = await screen.findByTestId("source-error");
@@ -819,7 +833,7 @@ describe("IMAP Import again and Forget credentials", () => {
       "Enter the app password for this Source to reconnect, then try again.",
     );
 
-    const passwordInput = screen.getByLabelText("New app password (optional)");
+    const passwordInput = screen.getByLabelText("New mailbox password (optional)");
     await user.type(passwordInput, UPDATED_SECRET);
     await user.click(screen.getByRole("button", { name: "Check Sent folders" }));
     const rejected = await screen.findByTestId("source-error");

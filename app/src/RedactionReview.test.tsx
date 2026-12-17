@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -255,10 +255,28 @@ describe("Native redaction review screens", () => {
 
     await screen.findByTestId("review-screen");
     await screen.findByTestId("side-by-side");
+    expect(
+      screen.getByRole("heading", { name: "Check what's hidden" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Original and hidden emails" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Names to check" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Review step 1: Check hidden details" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        /Stage 2|Checkpoint 1|Private Zone|Safe Zone|Redaction review|Unknown-name candidates|Raw vs redacted/i,
+      ),
+    ).toBeNull();
     expect(screen.getByTestId("review-email-count")).toHaveTextContent("2 emails");
     expect(screen.getByTestId("review-private-note")).toHaveTextContent(
-      "never written to the Safe Zone",
+      "never sent to the AI",
     );
+    const emailDetails = screen.getByTestId("review-email-details");
+    expect(emailDetails).not.toHaveAttribute("open");
+    expect(emailDetails).toHaveTextContent("em_review01");
 
     // Raw private values appear only in the in-app raw column; the redacted
     // column shows placeholders.
@@ -280,17 +298,17 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("raw-panel")).toHaveTextContent("خالد");
     expect(screen.getByTestId("redacted-panel")).toHaveTextContent("<PERSON_3>");
     expect(screen.getByTestId("redacted-panel")).not.toHaveTextContent("خالد");
-    expect(screen.getByTestId("review-email-detail")).toHaveTextContent("Holdout thread");
+    expect(screen.getByTestId("review-email-detail")).toHaveTextContent("Held-back email");
 
-    // Unknown-name candidates with add controls and re-run.
-    expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 candidates");
+    // Names to check with add controls and re-run.
+    expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 names to check");
     expect(screen.getByTestId("candidate-list")).toHaveTextContent("Tarek");
     expect(screen.getByTestId("candidate-list")).toHaveTextContent("Zylophone");
     expect(screen.getByTestId("candidate-add-0")).toBeEnabled();
     expect(screen.getByTestId("rerun-redaction-button")).toBeEnabled();
     expect(screen.getByTestId("name-input")).toBeInTheDocument();
 
-    // Checkpoint 1 summary: counts, languages, date range, drops, injection,
+    // Review step 1 summary: counts, languages, date range, drops, injection,
     // tests, audit.
     expect(screen.getByTestId("checkpoint-kept")).toHaveTextContent("5");
     expect(screen.getByTestId("checkpoint-selected")).toHaveTextContent("12");
@@ -301,11 +319,14 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("checkpoint-date-range")).toHaveTextContent(
       "2026-01-05 to 2026-02-12",
     );
+    const dropDetails = screen.getByTestId("checkpoint-drop-details");
+    expect(dropDetails).not.toHaveAttribute("open");
+    await user.click(within(dropDetails).getByText("Technical details"));
     expect(screen.getByTestId("checkpoint-drop-reasons")).toHaveTextContent("too_short");
     expect(screen.getByTestId("checkpoint-drop-reasons")).toHaveTextContent("injection_flagged");
     expect(screen.getByTestId("checkpoint-drop-too_short")).toHaveTextContent("1");
     expect(screen.getByTestId("checkpoint-audit-result")).toHaveTextContent(
-      "Audit passed with 0 hits",
+      "Privacy check passed with 0 matches",
     );
     expect(screen.getByTestId("checkpoint-audit-hits")).toHaveTextContent("0");
 
@@ -313,7 +334,7 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("checkpoint-tests-status")).toHaveTextContent("Not run");
     expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("checkpoint-blockers")).toHaveTextContent(
-      "Run diagnostics at this checkpoint",
+      "Run the checks below",
     );
   });
 
@@ -337,12 +358,15 @@ describe("Native redaction review screens", () => {
     );
     expect(screen.getByTestId("checkpoint-tests-failed")).toHaveTextContent("2");
     expect(screen.getByTestId("checkpoint-tests-passed")).toHaveTextContent("60");
+    const failedDetails = screen.getByTestId("checkpoint-tests-details");
+    expect(failedDetails).not.toHaveAttribute("open");
+    await user.click(within(failedDetails).getByText("Technical details"));
     expect(screen.getByTestId("checkpoint-tests-failed-ids")).toHaveTextContent(
       "test_redact.RedactionPatternTests.test_full_redaction",
     );
     expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("checkpoint-blockers")).toHaveTextContent(
-      "Pipeline tests failed (2 failed, 60 passed)",
+      "built-in checks failed (2 failed, 60 passed)",
     );
 
     // Passing Diagnostics result turns the test gate green.
@@ -354,7 +378,7 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("checkpoint-tests-failed")).toHaveTextContent("0");
     expect(screen.getByTestId("pass-checkpoint-button")).toBeEnabled();
     expect(screen.getByTestId("checkpoint-ready-note")).toHaveTextContent(
-      "Tests are green and the audit reports 0 hits",
+      "The checks passed and the privacy check found 0 matches",
     );
   });
 
@@ -384,11 +408,11 @@ describe("Native redaction review screens", () => {
     await screen.findByTestId("checkpoint-panel");
     expect(screen.getByTestId("checkpoint-tests-status")).toHaveTextContent("Passed");
     expect(screen.getByTestId("checkpoint-audit-result")).toHaveTextContent(
-      "Audit found 2 residual hits",
+      "Privacy check found 2 possible matches",
     );
     expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
     expect(screen.getByTestId("checkpoint-blockers")).toHaveTextContent(
-      "Audit found 2 residual hit(s)",
+      "The privacy check found 2 possible match(es)",
     );
 
     // Running diagnostics green does not clear an audit hit blocker.
@@ -440,20 +464,20 @@ describe("Native redaction review screens", () => {
     render(<RedactionReview api={api} diagnosticsApi={diagnosticsApi} />);
 
     await screen.findByTestId("candidate-review");
-    expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 candidates");
+    expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 names to check");
     expect(screen.getByTestId("redacted-panel")).toHaveTextContent("<PERSON_2>");
 
     await user.click(screen.getByTestId("candidate-add-0"));
     await waitFor(() => expect(api.addName).toHaveBeenCalledWith("Tarek"));
     await waitFor(() =>
-      expect(screen.getByTestId("candidate-count")).toHaveTextContent("1 candidate"),
+      expect(screen.getByTestId("candidate-count")).toHaveTextContent("1 name to check"),
     );
     expect(screen.getByTestId("candidate-list")).not.toHaveTextContent("Tarek");
     expect(screen.getByTestId("candidate-list")).toHaveTextContent("Zylophone");
     // Same placeholder remains after the name-map update re-run.
     expect(screen.getByTestId("redacted-panel")).toHaveTextContent("<PERSON_2>");
-    expect(screen.getByTestId("candidate-audit-hits")).toHaveTextContent("0 hits");
-    expect(screen.getByTestId("candidate-review")).toHaveTextContent("4 names in the private map");
+    expect(screen.getByTestId("candidate-audit-hits")).toHaveTextContent("clean");
+    expect(screen.getByTestId("candidate-review")).toHaveTextContent("4 names hidden");
 
     // Add a custom alias via the input, then explicitly re-run redaction.
     vi.mocked(api.addName).mockResolvedValue({
@@ -474,7 +498,7 @@ describe("Native redaction review screens", () => {
     } satisfies ReviewOutcome);
     await user.click(screen.getByTestId("rerun-redaction-button"));
     await waitFor(() => expect(api.rerunRedaction).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("candidate-audit-hits")).toHaveTextContent("0 hits");
+    expect(screen.getByTestId("candidate-audit-hits")).toHaveTextContent("clean");
   });
 
   it("shows an invalid-name failure from the add-name re-run without losing the snapshot", async () => {
@@ -496,7 +520,7 @@ describe("Native redaction review screens", () => {
     expect(failure).toHaveAttribute("role", "alert");
     expect(failure).toHaveAttribute("data-error-code", "invalid_name");
     expect(failure).toHaveTextContent("Invalid name or alias");
-    expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 candidates");
+    expect(screen.getByTestId("candidate-count")).toHaveTextContent("2 names to check");
   });
 
   it("passes Checkpoint 1, runs the full pipeline, and renders the recorded holdout counts", async () => {
@@ -534,12 +558,15 @@ describe("Native redaction review screens", () => {
     expect(screen.queryByTestId("full-run-result")).toBeNull();
     const approveButton = screen.getByTestId("pass-checkpoint-button");
     expect(approveButton).toBeEnabled();
-    expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent("Ready for Checkpoint");
+    expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent(
+      "Ready for review step 1",
+    );
 
     await user.click(approveButton);
     await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1));
     const fullRun = await screen.findByTestId("full-run-result");
-    expect(fullRun).toHaveTextContent("Audit 0 hits");
+    expect(fullRun).toHaveTextContent("Privacy check clean");
+    expect(within(fullRun).getByText("Review step 1 complete")).toBeInTheDocument();
     expect(screen.getByTestId("full-run-total-emails")).toHaveTextContent("5");
     expect(screen.getByTestId("full-run-learning-emails")).toHaveTextContent("4");
     expect(screen.getByTestId("full-run-holdout-emails")).toHaveTextContent("1");
@@ -547,17 +574,24 @@ describe("Native redaction review screens", () => {
     expect(screen.getByTestId("full-run-total-threads")).toHaveTextContent("4");
     expect(screen.getByTestId("full-run-learning-threads")).toHaveTextContent("3");
     expect(screen.getByTestId("full-run-holdout-fraction")).toHaveTextContent("10%");
+    const fullRunDetails = screen.getByTestId("full-run-details");
+    expect(fullRunDetails).not.toHaveAttribute("open");
+    await user.click(within(fullRunDetails).getByText("Technical details"));
+    expect(fullRunDetails).toHaveAttribute("open");
     expect(screen.getByTestId("full-run-seed")).toHaveTextContent("777");
+    expect(fullRunDetails).toHaveTextContent("data/safe/holdout_redacted.jsonl");
     expect(screen.getByTestId("checkpoint-passed-badge")).toHaveTextContent("Passed");
     expect(screen.getByTestId("checkpoint-passed-note")).toHaveTextContent(
       "2026-12-15T10:15:00Z",
     );
-    expect(screen.getByTestId("checkpoint-passed-note")).toHaveTextContent("777");
-    expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent("Checkpoint 1 passed");
-    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
-    expect(screen.getByTestId("full-run-result")).toHaveTextContent(
-      "data/safe/holdout_redacted.jsonl",
+    const passedDetails = screen.getByTestId("checkpoint-passed-details");
+    expect(passedDetails).not.toHaveAttribute("open");
+    await user.click(within(passedDetails).getByText("Technical details"));
+    expect(passedDetails).toHaveTextContent("777");
+    expect(screen.getByTestId("checkpoint-status-badge")).toHaveTextContent(
+      "Review step 1 passed",
     );
+    expect(screen.getByTestId("pass-checkpoint-button")).toBeDisabled();
   });
 
   it("shows a Checkpoint failure from the workflow and keeps the Checkpoint disabled for audit hits", async () => {
@@ -585,7 +619,7 @@ describe("Native redaction review screens", () => {
     expect(screen.queryByTestId("full-run-result")).toBeNull();
   });
 
-  it("opens the Redaction review screen from the sidebar and loads only the review snapshot", async () => {
+  it("opens Check what's hidden from the sidebar and loads only the review snapshot", async () => {
     const profile: FreeModelProfile = {
       id: "opencode-free",
       displayName: "OpenCode Free — DeepSeek V4.1 Flash",
@@ -644,8 +678,7 @@ describe("Native redaction review screens", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Redaction review" }));
+    await user.click(await screen.findByRole("button", { name: "Check what's hidden" }));
     expect(await screen.findByTestId("review-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("side-by-side")).toBeInTheDocument();
     const commands = invokeMock.mock.calls.map((call) => call[0]);

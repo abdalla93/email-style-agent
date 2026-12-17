@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Narrow mechanical checks for repo guardrails:
-// - GLOSSARY _Avoid_ drift in user-facing .tsx copy (Checkpoint/Lesson terms).
+// - Main-screen UI copy uses GLOSSARY `_UI label_` wording: no retired Stage/zone
+//   headline jargon, old Review-step/Checkpoint labels, or old learning labels.
+//   Advanced screens (PromptEditor, Diagnostics) may keep canonical/zone terms.
 // - Mail-route "provider" misuse in user-facing .tsx copy, Rust string literals,
 //   and product/developer docs (Provider remains the model service).
 // - Raw `<input type="password">` components outside MaskedSecretInput.tsx
@@ -14,14 +16,38 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const srcDir = path.join(repoRoot, "app", "src");
 const rustSrcDir = path.join(repoRoot, "app", "src-tauri", "src");
 
-const bannedCopyPatterns = [
-  { name: "Checkpoint copy must say Checkpoint, not approval", re: /\bready for approval\b/i },
-  { name: "Checkpoint copy must say Checkpoint, not approval", re: /\bcheckpoint 1 approval\b/i },
-  { name: "Checkpoint copy must say Checkpoint, not approval", re: /\bapprove and run full pipeline\b/i },
-  { name: "Checkpoint copy must say Checkpoint, not gate", re: /\bapproval gate\b/i },
-  { name: "Lesson copy must say Lesson, not rule", re: /\blesson rules?\b/i },
-  { name: "Lesson copy must say Lesson, not rule", re: /\brules?\s+(view|tab|panel|list)\b/i },
-  { name: "Lesson copy must say Lesson, not rule", re: />\s*[^<>{}]*\b(?:active|lesson)\s+rules?\b[^<>{}]*</i },
+// Advanced screens may keep canonical/zone terminology; main screens use UI labels.
+const advancedCopyFiles = new Set(["PromptEditor.tsx", "Diagnostics.tsx"]);
+
+const mainScreenCopyPatterns = [
+  {
+    name: "main-screen copy must not use Stage labels (use plain section names)",
+    re: /\bStage\s+\d+\b/,
+  },
+  {
+    name: "main-screen copy must use plain privacy sentences, not zone headlines",
+    re: /\b(?:Safe Zone|Private Zone)\b/,
+  },
+  {
+    name: "main-screen copy must say Review step, not Checkpoint",
+    re: /\bCheckpoint\s*[12]?\b/,
+  },
+  {
+    name: "main-screen copy must use the approved UI labels",
+    re: /\b(?:Answer Bank|Answer bank|Style Profile|Voice Check|Fact Check|Draft Request|Sensitivity Class|Pilot redaction|Hybrid index|Mail sources)\b/,
+  },
+  {
+    name: "main-screen copy must say What I've learned / learned preference, not Lesson(s)",
+    re: /\bLessons?\b/,
+  },
+  {
+    name: "main-screen copy must use learned-preference wording, not lesson rules",
+    re: /\blesson rules?\b|\b(?:active|lesson)\s+rules?\b/i,
+  },
+  {
+    name: "main-screen copy must use Chosen option, not Pick/Edit/Final headings",
+    re: /\bPick, Edit, and Final\b/,
+  },
 ];
 
 const mailRoutePatterns = [
@@ -237,9 +263,23 @@ for (const file of walk(srcDir, ".tsx")) {
   componentFiles += 1;
   const text = fs.readFileSync(file, "utf8");
   const lines = text.split(/\r?\n/);
+  const mainScreenPatterns = advancedCopyFiles.has(path.basename(file))
+    ? []
+    : mainScreenCopyPatterns;
   lines.forEach((line, idx) => {
-    for (const p of [...bannedCopyPatterns, ...mailRoutePatterns]) {
-      if (p.re.test(line)) report(file, idx + 1, `${p.name} -> ${line.trim().slice(0, 120)}`);
+    const trimmed = line.trim();
+    const isComment =
+      trimmed.startsWith("//") ||
+      trimmed.startsWith("*") ||
+      trimmed.startsWith("/*") ||
+      trimmed.startsWith("{/*");
+    if (!isComment) {
+      for (const p of mainScreenPatterns) {
+        if (p.re.test(line)) report(file, idx + 1, `${p.name} -> ${trimmed.slice(0, 120)}`);
+      }
+    }
+    for (const p of mailRoutePatterns) {
+      if (p.re.test(line)) report(file, idx + 1, `${p.name} -> ${trimmed.slice(0, 120)}`);
     }
   });
   if (path.basename(file) !== "MaskedSecretInput.tsx") {

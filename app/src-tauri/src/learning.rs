@@ -118,14 +118,14 @@ impl LearningErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so learning actions cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so learning from your choices cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before using Pick, Edit, or Final.",
-                "Complete the Workspace setup steps, then open Draft or Reply again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before choosing or changing a draft.",
+                "Finish setting up your folder, then open Write an email or Reply to an email again.",
             ),
             Self::InvalidRequest => (
                 "Learning request is incomplete",
@@ -144,43 +144,43 @@ impl LearningErrorCode {
             ),
             Self::WeightsMissing => (
                 "Variation weights are missing",
-                "profile/weights.json does not exist yet, so the Pick weight update could not run.",
-                "Run Email types analysis first to create profile/weights.json, then try Pick again.",
+                "Email type patterns are not saved yet, so choosing an option could not be remembered.",
+                "Sort your email types first, then choose an option again.",
             ),
             Self::WeightsInvalid => (
                 "Variation weights could not be read",
-                "profile/weights.json is not valid. Nothing was overwritten.",
-                "Fix or remove profile/weights.json and run Email types analysis again.",
+                "The email type pattern data is not valid. Nothing was overwritten.",
+                "Fix or remove the pattern data and sort your email types again.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
-                "Local redaction left private values in the learning text, so nothing was written to feedback or the Safe Zone.",
-                "Review your private name map and placeholder settings, then try again.",
+                "Privacy check still found private details",
+                "Hiding personal details left private values in the learning text, so nothing was saved to feedback.",
+                "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::IndexInvalid => (
-                "Safe Zone index could not be updated",
-                "The promoted Final could not be written into data/safe/index.sqlite.",
-                "Rebuild the index on the Index screen, then try Final again.",
+                "The search index could not be updated",
+                "The chosen final text could not be added to the search index.",
+                "Rebuild search on the Search screen, then try Final text again.",
             ),
             Self::Timeout => (
                 "Learning action timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::MalformedOutput => (
                 "Unexpected learning output",
-                "The pipeline returned learning output that could not be read. No raw private data was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "The check returned learning output that could not be read. No raw private data was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Learning action could not run",
-                "The pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Learning state could not be saved",
-                "The learning logs, snapshot, CHANGELOG, or profile files could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The learning logs, restore point, history, or writing style files could not be saved.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -674,7 +674,7 @@ fn run_action(
     {
         return failure_with_message(
             LearningErrorCode::StoreFailed,
-            "The learning input could not be prepared in the Private Zone.".to_string(),
+            "The learning input could not be prepared on this PC.".to_string(),
         );
     }
     let args: Vec<OsString> = vec![

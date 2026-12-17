@@ -451,7 +451,7 @@ describe("Reply drafting + coverage UI", () => {
     expect(within(detail).getByTestId("reply-draft-summary-meta")).toHaveTextContent(
       "payment · urgent · client",
     );
-    expect(within(detail).getByTestId("reply-draft-language")).toHaveTextContent("English (en)");
+    expect(within(detail).getByTestId("reply-draft-language")).toHaveTextContent("English");
     expect(within(detail).getByTestId("reply-coverage-indicator")).toHaveTextContent(
       "Every question answered (2/2)",
     );
@@ -469,25 +469,39 @@ describe("Reply drafting + coverage UI", () => {
     expect(screen.getByTestId("reply-option-body-1").querySelectorAll("mark").length).toBeGreaterThan(0);
     expect(screen.getByTestId("reply-option-placeholders-1")).toHaveTextContent("<AMOUNT_1>");
     expect(screen.getByTestId("reply-option-placeholders-1")).toHaveTextContent("<EMAIL_1>");
-    expect(screen.getByTestId("reply-voice-badge-1")).toHaveTextContent("Voice Check passed");
-    expect(screen.getByTestId("reply-fact-badge-1")).toHaveTextContent("Fact Check passed");
+    expect(screen.getByTestId("reply-voice-badge-1")).toHaveTextContent("Style match passed");
+    expect(screen.getByTestId("reply-fact-badge-1")).toHaveTextContent("Facts check passed");
     expect(screen.getByTestId("reply-coverage-badge-1")).toHaveTextContent(
-      "Coverage 2/2 questions",
+      "Answers 2/2 questions",
     );
     expect(screen.getByTestId("reply-draft-all-checks")).toHaveTextContent("All checks passed");
     expect(screen.getByTestId("reply-accepted-suggestions")).toHaveTextContent(
       "within 3 weeks",
     );
-    expect(screen.getByTestId("reply-draft-exemplar-ids")).toHaveTextContent("em_en_pay_0");
-    expect(screen.getByTestId("reply-draft-paths")).toHaveTextContent(
-      "drafts/draft_reply_1.json",
+    const checkDetails = screen.getByTestId("reply-draft-check-details");
+    expect(checkDetails).not.toHaveAttribute("open");
+    await user.click(
+      within(screen.getByTestId("reply-draft-checks")).getByText("Technical details"),
     );
+    expect(checkDetails).toHaveAttribute("open");
+    expect(screen.getByTestId("reply-draft-exemplar-ids")).toHaveTextContent("em_en_pay_0");
+    expect(screen.getByTestId("reply-draft-paths")).toHaveTextContent("Saved on this PC");
+    expect(screen.getByTestId("reply-draft-paths")).not.toHaveTextContent("drafts/");
+    expect(screen.getByTestId("reply-draft-paths")).not.toHaveTextContent(
+      "feedback/pending.json",
+    );
+    expect(
+      within(screen.getByTestId("reply-option-1")).getByRole("button", {
+        name: "Show real details",
+      }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByTestId("reply-restore-open-1"));
     await waitFor(() =>
       expect(restoreApi.getSnapshot).toHaveBeenCalledWith("draft_reply_1"),
     );
     expect(await screen.findByTestId("restore-dialog")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Show real details" })).toBeInTheDocument();
   });
 
   it("honors an explicit language override for suggestions and Draft reply", async () => {
@@ -527,15 +541,21 @@ describe("Reply drafting + coverage UI", () => {
     expect(questionOne).toHaveTextContent(
       "confirm the invoice payment for <AMOUNT_1> is approved",
     );
-    expect(questionOne).toHaveTextContent("Needs a fact from you");
+    expect(questionOne).toHaveTextContent("Needs a real detail from you");
     expect(screen.getByTestId("reply-suggestion-option-1-payment_terms-0")).toHaveTextContent(
       "within 3 weeks",
     );
     expect(screen.getByTestId("reply-suggestion-option-1-payment_terms-0")).toHaveTextContent(
-      "from other recipients",
+      "Other relationships",
     );
     expect(screen.getByTestId("reply-suggestion-description-1-payment_terms-0")).toHaveTextContent(
       "Used 2×",
+    );
+    expect(screen.getByTestId("reply-suggestion-description-1-payment_terms-0")).toHaveTextContent(
+      "Used with other relationships",
+    );
+    expect(screen.getByTestId("reply-suggestion-option-1-payment_terms-0")).toHaveTextContent(
+      "Show normally",
     );
     expect(screen.getByTestId("reply-question-2")).toHaveTextContent(
       "send the signed copy to <EMAIL_1>",
@@ -578,10 +598,12 @@ describe("Reply drafting + coverage UI", () => {
     );
     const applied = await screen.findByTestId("reply-suggestions-applied");
     expect(applied).toHaveTextContent("Applied 2 answer(s)");
-    expect(applied).toHaveTextContent("2 answer(s) attached to the reply Draft Request");
+    expect(applied).toHaveTextContent("2 answer(s) attached to this reply");
+    expect(applied).not.toHaveTextContent("feedback/pending.json");
     expect(screen.getByTestId("reply-suggestions-rejected")).toHaveTextContent(
-      "question_3 (never_store)",
+      "question_3 (never save)",
     );
+    expect(screen.getByTestId("reply-suggestions-rejected")).toHaveTextContent("Never save");
 
     await user.click(screen.getByTestId("reply-draft-button"));
     expect(api.generateReplyDraft).toHaveBeenCalledWith({
@@ -698,12 +720,12 @@ describe("Reply drafting + coverage UI", () => {
 
     const indicator = await screen.findByTestId("reply-coverage-indicator");
     expect(indicator).toHaveAttribute("data-passed", "false");
-    expect(indicator).toHaveTextContent("Missed questions (1/2 answered)");
+    expect(indicator).toHaveTextContent("Some questions unanswered (1/2 answered)");
     expect(screen.getByTestId("reply-coverage-option-2")).toHaveTextContent(
-      "misses question(s) 2",
+      "does not answer question 2",
     );
     expect(screen.getByTestId("reply-coverage-option-2")).toHaveTextContent(
-      "Q2: send the signed copy to <EMAIL_1>",
+      "Question 2: send the signed copy to <EMAIL_1>",
     );
     expect(screen.getByTestId("reply-option-unanswered-2")).toHaveTextContent(
       "Question 2: send the signed copy to <EMAIL_1>",
@@ -712,7 +734,7 @@ describe("Reply drafting + coverage UI", () => {
       "Unresolved after 2 fix round(s)",
     );
     expect(screen.getByTestId("reply-draft-check-summary")).toHaveTextContent(
-      "Fix rounds: 2 · Composer calls: 3",
+      "Fix-and-recheck rounds: 2 · AI writing runs: 3",
     );
   });
 
@@ -726,7 +748,7 @@ describe("Reply drafting + coverage UI", () => {
     });
     const { unmount } = render(<ReplyScreen api={emptyApi} />);
     expect(await screen.findByTestId("reply-draft-empty")).toHaveTextContent(
-      "Redact and analyze an incoming email first",
+      "Hide personal details and analyze an incoming email first",
     );
     expect(screen.queryByTestId("reply-draft-button")).toBeNull();
     unmount();
@@ -756,7 +778,7 @@ describe("Reply drafting + coverage UI", () => {
 
     await user.click(screen.getByTestId("reply-draft-button"));
     expect(screen.getByTestId("reply-draft-generating")).toHaveTextContent(
-      "Coverage Check",
+      "style match, facts, and every question",
     );
     expect(screen.getByTestId("reply-draft-button")).toBeDisabled();
     pending.resolve({

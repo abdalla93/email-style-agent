@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import MaskedSecretInput from "./MaskedSecretInput";
 import {
   FREE_MODEL_TEST_PROMPT,
@@ -57,28 +58,34 @@ function NimTestResult({
           </p>
         </div>
 
-        <dl className="metrics-grid metrics-grid-nim">
-          <div className="metric">
-            <dt>Input tokens</dt>
-            <dd data-testid="nim-tokens-input">{formatCount(tokens.input)}</dd>
-          </div>
-          <div className="metric">
-            <dt>Output tokens</dt>
-            <dd data-testid="nim-tokens-output">{formatCount(tokens.output)}</dd>
-          </div>
-          <div className="metric metric-cost">
-            <dt>Cost</dt>
-            <dd data-testid="nim-cost-note">{outcome.costNote}</dd>
-          </div>
-        </dl>
+        <DetailsDisclosure
+          summary="Technical details"
+          testId="nim-test-details"
+          className="result-details"
+        >
+          <dl className="metrics-grid metrics-grid-nim">
+            <div className="metric">
+              <dt>Input tokens</dt>
+              <dd data-testid="nim-tokens-input">{formatCount(tokens.input)}</dd>
+            </div>
+            <div className="metric">
+              <dt>Output tokens</dt>
+              <dd data-testid="nim-tokens-output">{formatCount(tokens.output)}</dd>
+            </div>
+            <div className="metric metric-cost">
+              <dt>Cost</dt>
+              <dd data-testid="nim-cost-note">{outcome.costNote}</dd>
+            </div>
+          </dl>
 
-        <p className="result-meta">
-          Model <code>{outcome.model}</code>
-          <span aria-hidden="true"> · </span>
-          Endpoint <code>{outcome.endpoint}</code>
-          <span aria-hidden="true"> · </span>
-          Writer-only
-        </p>
+          <p className="result-meta">
+            Model <code>{outcome.model}</code>
+            <span aria-hidden="true"> · </span>
+            Endpoint <code>{outcome.endpoint}</code>
+            <span aria-hidden="true"> · </span>
+            Writer-only
+          </p>
+        </DetailsDisclosure>
       </section>
     );
   }
@@ -105,7 +112,7 @@ function NimTestResult({
           data-testid="nim-failure-hint"
         >
           <p className="field-label">
-            {outcome.canSwitchToFree ? "Switch profile" : "What to do next"}
+            {outcome.canSwitchToFree ? "Switch AI service" : "What to do next"}
           </p>
           <p>{outcome.hint}</p>
           {outcome.canSwitchToFree ? (
@@ -115,16 +122,19 @@ function NimTestResult({
               onClick={onSwitchToFree}
               disabled={switchingToFree}
             >
-              {switchingToFree ? "Switching…" : "Switch to free OpenCode profile"}
+              {switchingToFree ? "Switching…" : "Switch to built-in free service"}
             </button>
           ) : null}
         </div>
       ) : null}
       {outcome.detail ? (
-        <details className="failure-detail">
-          <summary>Technical detail</summary>
+        <DetailsDisclosure
+          summary="Technical detail"
+          testId="nim-failure-detail"
+          className="failure-detail"
+        >
           <pre dir="ltr">{outcome.detail}</pre>
-        </details>
+        </DetailsDisclosure>
       ) : null}
     </section>
   );
@@ -135,16 +145,18 @@ function ProfileOption({
   active,
   activating,
   onActivate,
+  extraDetails,
   children,
 }: {
   profile: ProviderProfile;
   active: boolean;
   activating: boolean;
   onActivate: () => void;
+  extraDetails?: ReactNode;
   children?: ReactNode;
 }) {
   const switchLabel =
-    profile.id === "opencode-free" ? "Use free OpenCode profile" : "Use NVIDIA NIM fallback";
+    profile.id === "opencode-free" ? "Use built-in free service" : "Use NVIDIA NIM fallback";
   return (
     <li
       className={`provider-profile-option${active ? " provider-profile-option-active" : ""}`}
@@ -155,39 +167,18 @@ function ProfileOption({
         <div className="title-row">
           <h3>{profile.displayName}</h3>
           {profile.isDefault ? (
-            <span className="badge badge-default-profile">Default profile</span>
+            <span className="badge badge-default-profile">Free built-in</span>
           ) : null}
           {profile.isFallback ? <span className="badge badge-fallback">Fallback</span> : null}
           {active ? (
             <span className="badge badge-active" data-testid={`active-badge-${profile.id}`}>
-              Active profile
+              In use
             </span>
           ) : (
-            <span className="badge badge-idle">Not active</span>
+            <span className="badge badge-idle">Not in use</span>
           )}
         </div>
         <p className="profile-summary">{profile.summary}</p>
-
-        <dl className="profile-facts profile-facts-compact">
-          <div>
-            <dt>Provider</dt>
-            <dd>{profile.provider}</dd>
-          </div>
-          <div>
-            <dt>Model</dt>
-            <dd>
-              <code>{profile.model}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>Runtime</dt>
-            <dd>{profile.runtime}</dd>
-          </div>
-          <div>
-            <dt>Price</dt>
-            <dd>{profile.priceNote}</dd>
-          </div>
-        </dl>
 
         {!active ? (
           <div className="provider-profile-actions">
@@ -202,6 +193,33 @@ function ProfileOption({
             </button>
           </div>
         ) : null}
+
+        <DetailsDisclosure
+          summary="Show details"
+          testId={`profile-details-${profile.id}`}
+        >
+          <dl className="profile-facts profile-facts-compact">
+            <div>
+              <dt>Provider</dt>
+              <dd>{profile.provider}</dd>
+            </div>
+            <div>
+              <dt>Model</dt>
+              <dd>
+                <code>{profile.model}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>Runtime</dt>
+              <dd>{profile.runtime}</dd>
+            </div>
+            <div>
+              <dt>Price</dt>
+              <dd>{profile.priceNote}</dd>
+            </div>
+          </dl>
+          {extraDetails}
+        </DetailsDisclosure>
       </div>
       {children}
     </li>
@@ -234,14 +252,14 @@ export default function ProviderProfilesPanel({
       >
         <div className="profile-heading">
           <div>
-            <p className="eyebrow">Providers</p>
-            <h2 id="provider-profiles-title">Provider profiles</h2>
+            <p className="eyebrow">AI service</p>
+            <h2 id="provider-profiles-title">AI service options</h2>
           </div>
         </div>
         <p className="profile-summary" data-testid="provider-profiles-loading">
           {loading
-            ? "Loading provider profiles…"
-            : `Provider profiles are unavailable${error ? `: ${error}` : "."}`}
+            ? "Loading AI service…"
+            : `AI service options are unavailable${error ? `: ${error}` : "."}`}
         </p>
       </section>
     );
@@ -315,11 +333,12 @@ export default function ProviderProfilesPanel({
     >
       <div className="profile-heading">
         <div>
-          <p className="eyebrow">Providers</p>
-          <h2 id="provider-profiles-title">Provider profiles</h2>
+          <p className="eyebrow">AI service</p>
+          <h2 id="provider-profiles-title">Choose your AI service</h2>
           <p className="profile-summary">
-            Choose which Provider writes replies. Switching is explicit and saved in app settings.
-            Both profiles use the same writer-only prompt path.
+            Pick the AI service that writes your emails. The built-in free service is used by
+            default, and NVIDIA NIM is available as a fallback. Your choice is saved in the app
+            settings.
           </p>
         </div>
       </div>
@@ -342,6 +361,14 @@ export default function ProviderProfilesPanel({
               onActivate={() => {
                 void activate(profile.id);
               }}
+              extraDetails={
+                profile.id === "nvidia-nim" ? (
+                  <p className="action-note">
+                    Calls NVIDIA NIM directly over HTTPS with the writer-only prompt{" "}
+                    <code>{FREE_MODEL_TEST_PROMPT}</code>.
+                  </p>
+                ) : undefined
+              }
             >
               {profile.id === "nvidia-nim" ? (
                 <div className="nim-panel" data-testid="nim-panel">
@@ -423,7 +450,7 @@ export default function ProviderProfilesPanel({
                             </button>
                           </div>
                           <p className="key-storage-note">
-                            Stored only in Windows Credential Manager. Never written to Workspace
+                            Stored only in Windows Credential Manager. Never written to your folder
                             or settings files.
                           </p>
                         </form>
@@ -462,8 +489,7 @@ export default function ProviderProfilesPanel({
                       )}
                     </button>
                     <p className="action-note">
-                      Calls NVIDIA NIM directly over HTTPS with the writer-only prompt{" "}
-                      <code>{FREE_MODEL_TEST_PROMPT}</code>.
+                      Checks that the NVIDIA NIM fallback can write a short reply.
                     </p>
                   </div>
                 </div>

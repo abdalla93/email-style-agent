@@ -372,69 +372,69 @@ impl DraftErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so Draft cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so writing an email cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before creating a Draft.",
-                "Complete the Workspace setup steps, then open Draft again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before writing an email.",
+                "Finish setting up your folder, then open Write an email again.",
             ),
             Self::InvalidRequest => (
-                "Draft Request is incomplete",
+                "Email details are incomplete",
                 "Fill in email type, language, recipient/relationship, and context before generating.",
                 "Check the highlighted field and try again.",
             ),
             Self::PromptInvalid => (
                 "Draft prompt could not be built",
-                "The Workspace Draft prompt override could not be rendered for this request.",
-                "Open the Prompt editor, check the Draft template variables, and reset or fix the override.",
+                "The draft instruction override could not be read for this request.",
+                "Open AI instructions, check the Write an email template variables, and reset or fix the override.",
             ),
             Self::RedactionFailed => (
-                "Local context redaction could not run",
-                "The typed context could not be redacted locally. Nothing raw was sent to the Composer.",
+                "Hiding personal details failed",
+                "Personal details could not be hidden from the typed context. Nothing raw was sent to the AI service.",
                 "Open Diagnostics to verify the bundled pipeline, then try again, or turn on send as typed for the context.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
-                "Context redaction left private values in the prompt text, so nothing was sent to the Composer.",
-                "Review your private name map and placeholder settings, then try again.",
+                "Privacy check still found private details",
+                "Hiding personal details left private values in the prompt text, so nothing was sent to the AI service.",
+                "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
-                "The writer-only Composer could not start the OpenCode CLI, so no Options were written.",
+                "AI service is unavailable",
+                "The AI service could not start OpenCode, so no Options were written.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then try again.",
             ),
             Self::ComposerNotSignedIn => (
                 "Not signed in to OpenCode",
-                "OpenCode is installed, but it is not signed in, so the Composer could not write Options.",
+                "OpenCode is installed, but it is not signed in, so the AI service could not write Options.",
                 "Run `opencode auth login` in a terminal, then try again.",
             ),
             Self::ComposerLimit => (
                 "Free usage limit reached",
-                "OpenCode's free model usage limit was reached while drafting Options.",
-                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+                "The free AI service limit was reached while writing Options.",
+                "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
                 "NVIDIA NIM key not saved",
                 "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
-                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerAuthFailed => (
                 "NVIDIA NIM rejected the API key (401)",
                 "The saved NVIDIA NIM key was not accepted.",
-                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Replace the key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerCreditsExhausted => (
                 "NVIDIA NIM credits exhausted (402)",
                 "NVIDIA NIM reported that the account has no credits left.",
-                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+                "Switch to the free built-in AI service, or check your NVIDIA NIM trial credits.",
             ),
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and try again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -444,42 +444,42 @@ impl DraftErrorCode {
             Self::ComposerNetwork => (
                 "Could not reach NVIDIA NIM",
                 "The network request to NVIDIA NIM failed before a response was received.",
-                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
+                "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::EmptyOutput => (
-                "Empty Composer reply",
-                "The Composer finished without returning any Options text.",
+                "Empty AI reply",
+                "The AI service finished without returning any Option text.",
                 "Try generating the Draft again.",
             ),
             Self::MalformedOutput => (
-                "Unexpected Composer output",
-                "The Composer reply or a pipeline check returned output that could not be read.",
-                "Try again. If it keeps happening, check the Provider in Settings and run Diagnostics.",
+                "Unexpected AI output",
+                "The AI reply or a built-in check returned output that could not be read.",
+                "Try again. If it keeps happening, check the AI service in Settings and open Troubleshooting.",
             ),
             Self::InvalidOptions => (
-                "Composer reply did not contain 3 Options",
-                "The Composer reply could not be parsed into exactly three Options.",
+                "AI reply did not contain 3 Options",
+                "The AI reply could not be split into exactly three Options.",
                 "Try generating the Draft again.",
             ),
             Self::Timeout => (
                 "Draft timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::InvocationFailed => (
                 "Draft could not run",
-                "A pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "A built-in step stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::ChecksFailed => (
-                "Voice Check or Fact Check could not run",
-                "The deterministic check script stopped before returning results, so no unchecked Option was shown.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Style match or Facts check could not run",
+                "A built-in check stopped before returning results, so no unchecked Option was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Draft could not be saved",
-                "The Draft could not be written to drafts/ or feedback/pending.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The Draft could not be saved in your folder.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -1727,7 +1727,7 @@ fn run_redact_field(
     fs::create_dir_all(&private_dir).map_err(|_| {
         failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The Private Zone drafts folder could not be created.".to_string(),
+            "Your hidden drafts folder could not be created.".to_string(),
         )
     })?;
     let input_path = private_dir.join(format!("{draft_id}.redact-input.json"));
@@ -1755,7 +1755,7 @@ fn run_redact_field(
         let _ = fs::remove_file(&input_path);
         return Err(failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The typed context could not be stored in the Private Zone for local redaction."
+            "The typed details could not be saved on this PC for hiding personal details."
                 .to_string(),
         ));
     }
@@ -1875,7 +1875,7 @@ fn redact_model_text(
     fs::create_dir_all(&private_dir).map_err(|_| {
         failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The Private Zone drafts folder could not be created.".to_string(),
+            "Your hidden drafts folder could not be created.".to_string(),
         )
     })?;
     let input_path = private_dir.join(format!(

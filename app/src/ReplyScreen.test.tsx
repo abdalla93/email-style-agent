@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -192,15 +192,15 @@ describe("ReplyScreen", () => {
     });
     const user = userEvent.setup();
     render(<ReplyScreen api={api} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Reply to an email" })).toBeInTheDocument();
+    expect(screen.queryByText(/Stage \d|Safe Zone|Private Zone/)).not.toBeInTheDocument();
     const textarea = await screen.findByLabelText("Incoming email");
     await user.type(textarea, "Raw incoming private email text");
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
 
     expect(api.submitIncoming).toHaveBeenCalledWith("Raw incoming private email text");
-    expect(screen.getByTestId("reply-submitting")).toHaveTextContent(
-      "Saving to the Private Zone inbox",
-    );
-    expect(screen.getByRole("button", { name: /Redacting locally/ })).toBeDisabled();
+    expect(screen.getByTestId("reply-submitting")).toHaveTextContent("Saving on this PC");
+    expect(screen.getByRole("button", { name: /Hiding personal details/ })).toBeDisabled();
 
     const result = makeResult({
       injectionFlagged: true,
@@ -219,7 +219,10 @@ describe("ReplyScreen", () => {
     pending.resolve({ status: "analyzed", result });
 
     const preview = await screen.findByTestId("reply-preview");
-    expect(preview).toHaveTextContent("Redacted preview");
+    expect(preview).toHaveTextContent("Preview with personal details hidden");
+    expect(preview).toHaveTextContent("The original email stays on this PC");
+    expect(preview).not.toHaveTextContent("Private Zone");
+    expect(preview).not.toHaveTextContent("data/private/inbox/incoming.txt");
     expect(screen.getByTestId("reply-injection-warning")).toHaveTextContent(
       "ignore_instructions",
     );
@@ -227,9 +230,6 @@ describe("ReplyScreen", () => {
       '<untrusted_email id="incoming">',
     );
     expect(screen.getByTestId("reply-preview-text")).toHaveTextContent("<AMOUNT_1>");
-    expect(screen.getByTestId("reply-preview")).toHaveTextContent(
-      "data/private/inbox/incoming.txt",
-    );
 
     const analysis = screen.getByTestId("reply-analysis");
     expect(analysis).toBeInTheDocument();
@@ -246,19 +246,30 @@ describe("ReplyScreen", () => {
     );
 
     expect(screen.getByTestId("reply-type")).toHaveTextContent("Payment or invoice reply");
-    expect(screen.getByTestId("reply-type")).toHaveTextContent("reply_payment");
+    expect(screen.getByTestId("reply-type")).not.toHaveTextContent("reply_payment");
+    const retrievalDetails = screen.getByTestId("reply-retrieval-details");
+    expect(retrievalDetails).not.toHaveAttribute("open");
+    await user.click(screen.getByText("Technical details"));
+    expect(retrievalDetails).toHaveAttribute("open");
+    expect(retrievalDetails).toHaveTextContent("reply_payment");
     expect(screen.getByTestId("reply-retrieval-filters")).toHaveTextContent("tone filter applied");
     const exemplars = screen.getAllByTestId("reply-exemplar");
     expect(exemplars).toHaveLength(2);
     expect(exemplars[0]).toHaveAttribute("data-id", "em_urgent_invoice");
+    expect(exemplars[0]).toHaveTextContent("Past email example 1");
     expect(exemplars[0]).toHaveTextContent("Synthetic invoice payment confirmation.");
+    expect(exemplars[0]).toHaveTextContent("Body (personal details hidden)");
     expect(exemplars[1]).toHaveTextContent("Attached the signed copy.");
     expect(screen.getByTestId("reply-retrieval-context")).toHaveTextContent(
       '<untrusted_email id="em_urgent_invoice">',
     );
     expect(screen.getByTestId("reply-state-note")).toHaveTextContent(
+      "Saved on this PC, ready to draft a reply.",
+    );
+    expect(screen.getByTestId("reply-state-note")).not.toHaveTextContent(
       "data/safe/reply/intake.json",
     );
+    expect(within(preview).queryByText(/redacted/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("reply-submitting")).toBeNull();
   });
 
@@ -292,7 +303,7 @@ describe("ReplyScreen", () => {
     const user = userEvent.setup();
     render(<ReplyScreen api={api} />);
     await user.type(await screen.findByLabelText("Incoming email"), "Arabic email");
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
 
     await screen.findByTestId("reply-analysis");
     expect(screen.queryByTestId("reply-clarifying-question")).toBeNull();
@@ -300,10 +311,11 @@ describe("ReplyScreen", () => {
     expect(screen.getByTestId("reply-deadlines")).toHaveTextContent("None");
     expect(screen.queryByTestId("reply-injection-warning")).toBeNull();
     expect(screen.getByTestId("reply-retrieval-empty")).toHaveTextContent(
-      "No Safe Zone index is built yet",
+      "Search is not set up yet",
     );
     expect(screen.queryAllByTestId("reply-exemplar")).toHaveLength(0);
-    expect(screen.getByTestId("reply-type")).toHaveTextContent("reply_general");
+    expect(screen.getByTestId("reply-type")).toHaveTextContent("General reply");
+    expect(screen.getByTestId("reply-retrieval-details")).toHaveTextContent("reply_general");
   });
 
   it("handles empty input locally without calling the API and renders a server empty outcome", async () => {
@@ -316,20 +328,20 @@ describe("ReplyScreen", () => {
     render(<ReplyScreen api={api} />);
     await screen.findByLabelText("Incoming email");
 
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
-    expect(await screen.findByTestId("reply-empty")).toHaveTextContent(
-      "Paste or drop an incoming email first",
-    );
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
+    const empty = await screen.findByTestId("reply-empty");
+    expect(empty).toHaveTextContent("Paste or drop an incoming email first");
+    expect(empty).not.toHaveTextContent("Private Zone");
     expect(submitIncoming).not.toHaveBeenCalled();
 
     const textarea = screen.getByLabelText("Incoming email");
     await user.type(textarea, "   ");
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     expect(submitIncoming).not.toHaveBeenCalled();
 
     await user.clear(textarea);
     await user.type(textarea, "visible but server-empty");
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     expect(submitIncoming).toHaveBeenCalledWith("visible but server-empty");
     expect(await screen.findByTestId("reply-empty")).toHaveTextContent(
       "The Private Zone inbox is empty",
@@ -353,7 +365,7 @@ describe("ReplyScreen", () => {
     const textarea = await screen.findByLabelText("Incoming email");
     await user.type(textarea, "Some email");
 
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     const failure = await screen.findByTestId("reply-error");
     expect(failure).toHaveAttribute("role", "alert");
     expect(failure).toHaveAttribute("data-error-code", "audit_hits");
@@ -362,7 +374,7 @@ describe("ReplyScreen", () => {
       "placeholder maps",
     );
 
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     const requestError = await screen.findByTestId("reply-request-error");
     expect(requestError).toHaveAttribute("role", "alert");
     expect(requestError).toHaveTextContent("command failed");
@@ -392,7 +404,7 @@ describe("ReplyScreen", () => {
     const user = userEvent.setup();
     render(<ReplyScreen api={api} />);
     await user.type(await screen.findByLabelText("Incoming email"), "Some email");
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     await screen.findByTestId("reply-error");
     await user.click(screen.getByRole("button", { name: "Switch to NVIDIA NIM fallback" }));
     await waitFor(() =>
@@ -401,7 +413,7 @@ describe("ReplyScreen", () => {
       }),
     );
     expect(screen.queryByTestId("reply-error")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     expect(await screen.findByTestId("reply-analysis")).toBeInTheDocument();
     expect(submitIncoming).toHaveBeenCalledTimes(2);
   });
@@ -444,7 +456,7 @@ describe("ReplyScreen", () => {
     );
     expect(textarea.value).toBe("Imported via drag and drop");
 
-    await user.click(screen.getByRole("button", { name: "Redact and analyze" }));
+    await user.click(screen.getByRole("button", { name: "Hide personal details and analyze" }));
     expect(submitIncoming).toHaveBeenCalledWith("Imported via drag and drop");
     await screen.findByTestId("reply-preview");
   });
@@ -487,8 +499,7 @@ describe("ReplyScreen", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    const replyButtons = screen.getAllByRole("button", { name: "Reply" });
+    const replyButtons = await screen.findAllByRole("button", { name: "Reply to an email" });
     expect(replyButtons).toHaveLength(1);
     await user.click(replyButtons[0]);
     expect(await screen.findByTestId("reply-screen")).toBeInTheDocument();

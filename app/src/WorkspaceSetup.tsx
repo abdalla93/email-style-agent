@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import type { SetupOutcome, SetupSnapshot } from "./types";
 import { tauriWorkspaceApi } from "./workspaceApi";
 import type { WorkspaceApi } from "./workspaceApi";
@@ -13,24 +14,24 @@ type BlockedOutcome = Extract<SetupOutcome, { kind: "blocked_sync_root" }>;
 const STEP_ORDER: WizardStep[] = ["location", "names", "addresses", "review"];
 
 const STEP_LABELS: Record<Exclude<WizardStep, "complete">, string> = {
-  location: "Location",
-  names: "Names",
-  addresses: "Addresses",
+  location: "Your folder",
+  names: "Your names",
+  addresses: "Your addresses",
   review: "Review",
 };
 
 const STEP_HEADINGS: Record<WizardStep, string> = {
-  location: "Choose a Workspace folder",
-  names: "Your display names",
-  addresses: "Sending addresses",
-  review: "Review and create your Workspace",
-  complete: "Workspace ready",
+  location: "Choose your folder",
+  names: "Your names",
+  addresses: "Your addresses",
+  review: "Review and create your folder",
+  complete: "Your folder is ready",
 };
 
 const RESUME_LABELS: Record<ResumableStage, string> = {
-  names: "Your display names",
-  addresses: "Sending addresses",
-  review: "Review and create your Workspace",
+  names: "Your names",
+  addresses: "Your addresses",
+  review: "Review and create your folder",
 };
 
 const FOLDER_GROUPS: Array<{
@@ -39,13 +40,13 @@ const FOLDER_GROUPS: Array<{
   folders: Array<{ path: string; note: string }>;
 }> = [
   {
-    title: "Private Zone",
-    description: "Stays on this PC. The model never sees these files.",
+    title: "Stays on this PC",
+    description: "Your mail, real details, and review files. The AI never sees these files.",
     folders: [
       { path: "data/private/raw", note: "raw mail exports" },
-      { path: "data/private/eml", note: "sent mail as .eml" },
-      { path: "data/private/maps", note: "placeholder mappings" },
-      { path: "data/private/facts.json", note: "real values, local only" },
+      { path: "data/private/eml", note: "sent mail copies" },
+      { path: "data/private/maps", note: "hidden detail maps" },
+      { path: "data/private/facts.json", note: "real details, kept here only" },
       { path: "data/private/inbox", note: "incoming mail for replies" },
       { path: "data/private/restored", note: "restored drafts" },
       { path: "data/private/review", note: "review material" },
@@ -53,19 +54,19 @@ const FOLDER_GROUPS: Array<{
     ],
   },
   {
-    title: "Safe Zone",
-    description: "Redacted and derived text that the App may send to the model.",
-    folders: [{ path: "data/safe", note: "redacted mail, index, stats" }],
+    title: "Safe to share with the AI",
+    description: "Mail with personal details hidden, plus search and learning files.",
+    folders: [{ path: "data/safe", note: "hidden-detail mail, search index, stats" }],
   },
   {
-    title: "Workspace",
-    description: "Learned style, drafts, feedback, checks, and prompt overrides.",
+    title: "Your writing and settings",
+    description: "Writing style, drafts, feedback, checks, and AI instructions.",
     folders: [
-      { path: "profile", note: "setup state and learned profile" },
+      { path: "profile", note: "setup info and learned writing style" },
       { path: "drafts", note: "saved drafts" },
-      { path: "feedback", note: "redacted feedback pairs" },
-      { path: "tests", note: "synthetic fixtures" },
-      { path: "prompts", note: "optional prompt overrides" },
+      { path: "feedback", note: "hidden-detail feedback pairs" },
+      { path: "tests", note: "test emails" },
+      { path: "prompts", note: "optional AI instruction overrides" },
     ],
   },
 ];
@@ -264,11 +265,11 @@ export default function WorkspaceSetup({
             </div>
             <div>
               <p className="brand-name setup-brand-name">Email Style Agent</p>
-              <p className="setup-brand-tagline">Workspace setup</p>
+              <p className="setup-brand-tagline">Set up your folder</p>
             </div>
           </div>
           <div className="setup-os-chip" data-testid="os-chip">
-            <span className="field-label">Detected OS</span>
+            <span className="field-label">This PC</span>
             <strong data-testid="detected-os">{snapshot.os.label}</strong>
             <span className="setup-os-note">auto-detected</span>
           </div>
@@ -320,11 +321,11 @@ export default function WorkspaceSetup({
 
             <form className="setup-form" onSubmit={handleLocationSubmit} noValidate>
               <p className="setup-lede">
-                Choose a local folder for your Workspace. Avoid OneDrive, Dropbox, Google Drive,
-                and network shares so mail data stays on this PC.
+                Choose a folder on this PC for your mail data. Avoid OneDrive, Dropbox, Google
+                Drive, and network shares so everything stays on this PC.
               </p>
               <div className="setup-field">
-                <label htmlFor="workspace-location">Workspace folder</label>
+                <label htmlFor="workspace-location">Your folder</label>
                 <input
                   id="workspace-location"
                   className="text-input"
@@ -344,8 +345,8 @@ export default function WorkspaceSetup({
                   disabled={busy}
                 />
                 <p className="setup-hint">
-                  Path input is active here; the App uses this folder for setup_state.json and the
-                  two-zone layout. No mail is read.
+                  Enter or paste a folder path. Setup creates the folders it needs inside it and
+                  reads no mail yet.
                 </p>
               </div>
 
@@ -354,7 +355,7 @@ export default function WorkspaceSetup({
                   <div className="sync-block-heading">
                     <span className="status-mark status-mark-failure" aria-hidden="true" />
                     <div>
-                      <p className="eyebrow">Sync location blocked</p>
+                      <p className="eyebrow">Cloud-synced folder</p>
                       <h2>{blocked.root}</h2>
                     </div>
                   </div>
@@ -407,9 +408,11 @@ export default function WorkspaceSetup({
               Tell the App how you sign your emails. Enter whichever spellings you use — at least
               one.
             </p>
-            <p className="setup-workspace-line">
-              Workspace: <code>{workspacePath}</code>
-            </p>
+            <DetailsDisclosure summary="Show details" testId="setup-folder-details">
+              <p className="setup-workspace-line">
+                Your folder: <code>{workspacePath}</code>
+              </p>
+            </DetailsDisclosure>
             <div className="setup-field">
               <label htmlFor="display-name-latin">Latin display name</label>
               <input
@@ -471,9 +474,11 @@ export default function WorkspaceSetup({
             <p className="setup-lede">
               Add every address you send email from, in Latin or Arabic script.
             </p>
-            <p className="setup-workspace-line">
-              Workspace: <code>{workspacePath}</code>
-            </p>
+            <DetailsDisclosure summary="Show details" testId="setup-folder-details">
+              <p className="setup-workspace-line">
+                Your folder: <code>{workspacePath}</code>
+              </p>
+            </DetailsDisclosure>
 
             <div className="address-list">
               {addresses.map((address, index) => (
@@ -566,19 +571,19 @@ export default function WorkspaceSetup({
         {step === "review" ? (
           <div className="setup-form">
             <p className="setup-lede">
-              Confirm the details below. Creating the Workspace only writes folders and state
-              files. It does not read or import any mail.
+              Confirm the details below. Creating your folder only sets up empty folders and
+              settings. It does not read or import any mail.
             </p>
 
             <dl className="setup-summary">
               <div>
-                <dt>Workspace folder</dt>
+                <dt>Your folder</dt>
                 <dd>
                   <code data-testid="review-path">{workspacePath}</code>
                 </dd>
               </div>
               <div>
-                <dt>Operating system</dt>
+                <dt>This PC</dt>
                 <dd>{snapshot.os.label} (auto-detected)</dd>
               </div>
               <div>
@@ -608,7 +613,7 @@ export default function WorkspaceSetup({
               </div>
               {snapshot.state?.syncOverride ? (
                 <div>
-                  <dt>Sync override</dt>
+                  <dt>Sync folder override</dt>
                   <dd>
                     Override recorded ({snapshot.state.syncRoot ?? "sync root"})
                   </dd>
@@ -616,22 +621,24 @@ export default function WorkspaceSetup({
               ) : null}
             </dl>
 
-            <div className="folder-groups">
-              {FOLDER_GROUPS.map((group) => (
-                <section className="folder-group" key={group.title}>
-                  <h2>{group.title}</h2>
-                  <p className="folder-group-description">{group.description}</p>
-                  <ul>
-                    {group.folders.map((folder) => (
-                      <li key={folder.path}>
-                        <code>{folder.path}</code>
-                        <span>{folder.note}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
+            <DetailsDisclosure summary="What gets created" testId="what-gets-created">
+              <div className="folder-groups">
+                {FOLDER_GROUPS.map((group) => (
+                  <section className="folder-group" key={group.title}>
+                    <h2>{group.title}</h2>
+                    <p className="folder-group-description">{group.description}</p>
+                    <ul>
+                      {group.folders.map((folder) => (
+                        <li key={folder.path}>
+                          <code>{folder.path}</code>
+                          <span>{folder.note}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </DetailsDisclosure>
 
             {formError || submitError ? (
               <p className="setup-error" role="alert" data-testid="setup-error">
@@ -661,10 +668,10 @@ export default function WorkspaceSetup({
                 {busy ? (
                   <>
                     <span className="spinner" aria-hidden="true" />
-                    Creating Workspace…
+                    Creating your folder…
                   </>
                 ) : (
-                  "Create Workspace"
+                  "Create folder"
                 )}
               </button>
             </div>
@@ -677,18 +684,18 @@ export default function WorkspaceSetup({
               <span className="status-mark status-mark-success" aria-hidden="true" />
               <div>
                 <p className="eyebrow">Setup complete</p>
-                <h2>Workspace ready</h2>
+                <h2>Your folder is ready</h2>
               </div>
             </div>
             <dl className="setup-summary">
               <div>
-                <dt>Workspace folder</dt>
+                <dt>Your folder</dt>
                 <dd>
                   <code data-testid="complete-path">{workspacePath}</code>
                 </dd>
               </div>
               <div>
-                <dt>Operating system</dt>
+                <dt>This PC</dt>
                 <dd>{snapshot.os.label}</dd>
               </div>
               <div>
@@ -711,16 +718,17 @@ export default function WorkspaceSetup({
               </div>
               {snapshot.state?.syncOverride ? (
                 <div>
-                  <dt>Sync override</dt>
+                  <dt>Sync folder override</dt>
                   <dd>Override recorded ({snapshot.state.syncRoot ?? "sync root"})</dd>
                 </div>
               ) : null}
             </dl>
             <p className="complete-areas">
-              Private Zone, Safe Zone, profile, drafts, feedback, tests, and prompts are ready.
+              Your folder is ready with places for mail that stays on this PC, mail that is safe to
+              share with the AI, your writing style, drafts, feedback, and settings.
             </p>
             <p className="complete-note">
-              No mail has been read during setup. Next, add a mail source to import your sent mail.
+              No mail has been read during setup. Next, add mail to bring in your sent email.
             </p>
             <div className="setup-actions">
               <button
@@ -728,7 +736,7 @@ export default function WorkspaceSetup({
                 className="primary-button"
                 onClick={() => onOpenWorkspace?.(snapshot)}
               >
-                Open Workspace
+                Open your folder
               </button>
             </div>
           </div>

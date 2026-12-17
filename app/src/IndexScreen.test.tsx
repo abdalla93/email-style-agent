@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
@@ -284,35 +284,57 @@ beforeEach(() => {
   invokeMock.mockReset();
 });
 
-describe("Hybrid index screen", () => {
-  it("shows model name, size, license, and checksum in the approval dialog before any download", async () => {
+describe("Search screen", () => {
+  it("shows size and license plainly and keeps model identifiers and checksums behind details", async () => {
+    const user = userEvent.setup();
     const api = makeApi();
     render(<IndexScreen api={api} />);
 
     const dialog = await screen.findByTestId("embedding-approval-dialog");
     expect(dialog).toHaveAttribute("role", "dialog");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Search");
+    expect(screen.queryByText(/Stage \d|Safe Zone only|Private Zone/i)).not.toBeInTheDocument();
     expect(api.getSnapshot).toHaveBeenCalledTimes(1);
     expect(api.approveModel).not.toHaveBeenCalled();
     expect(api.refuseModel).not.toHaveBeenCalled();
     expect(api.buildIndex).not.toHaveBeenCalled();
 
+    expect(dialog).toHaveTextContent("Download the search add-on?");
+    expect(screen.getByTestId("primary-model-size")).toHaveTextContent("112.8 MiB");
+    expect(screen.getByTestId("primary-model-license")).toHaveTextContent("MIT");
+    expect(screen.getByTestId("fallback-model-size")).toHaveTextContent("224.2 MiB");
+    expect(screen.getByTestId("fallback-model-license")).toHaveTextContent("Apache-2.0");
+    expect(screen.getByRole("button", { name: "Download search add-on" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Use keyword search only" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Build search" })).toBeEnabled();
+    expect(screen.getByTestId("index-missing-badge")).toBeInTheDocument();
+
+    const primaryDetails = screen.getByTestId("primary-model-details");
+    expect(primaryDetails).not.toHaveAttribute("open");
+    await user.click(within(primaryDetails).getByText("Show details"));
+    expect(primaryDetails).toHaveAttribute("open");
     expect(screen.getByTestId("primary-model-name")).toHaveTextContent(
       "intfloat/multilingual-e5-small",
     );
-    expect(screen.getByTestId("primary-model-size")).toHaveTextContent("112.8 MiB");
-    expect(screen.getByTestId("primary-model-size")).toHaveTextContent("118,308,185");
-    expect(screen.getByTestId("primary-model-license")).toHaveTextContent("MIT");
+    expect(screen.getByTestId("primary-model-bytes")).toHaveTextContent("118,308,185");
     expect(screen.getByTestId("primary-model-checksum")).toHaveTextContent(PRIMARY_MODEL.checksumSha256);
+    expect(within(primaryDetails).getByRole("link")).toHaveAttribute(
+      "href",
+      PRIMARY_MODEL.sourceUrl,
+    );
+
+    const fallbackDetails = screen.getByTestId("fallback-model-details");
+    expect(fallbackDetails).not.toHaveAttribute("open");
+    await user.click(within(fallbackDetails).getByText("Show details"));
     expect(screen.getByTestId("fallback-model-name")).toHaveTextContent("MiniLM");
-    expect(screen.getByTestId("fallback-model-license")).toHaveTextContent("Apache-2.0");
     expect(screen.getByTestId("fallback-model-checksum")).toHaveTextContent(
       FALLBACK_MODEL.checksumSha256,
     );
+
+    const cacheDetails = screen.getByTestId("embedding-cache-details");
+    expect(cacheDetails).not.toHaveAttribute("open");
+    await user.click(within(cacheDetails).getByText("Show details"));
     expect(screen.getByTestId("embedding-cache-dir")).toHaveTextContent(CACHE_DIR);
-    expect(screen.getByRole("button", { name: "Approve and download model" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Refuse embeddings" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Build index" })).toBeEnabled();
-    expect(screen.getByTestId("index-missing-badge")).toBeInTheDocument();
   });
 
   it("approving shows progress and then the ready model state", async () => {
@@ -328,7 +350,7 @@ describe("Hybrid index screen", () => {
     render(<IndexScreen api={api} />);
     await screen.findByTestId("embedding-approval-dialog");
 
-    await user.click(screen.getByRole("button", { name: "Approve and download model" }));
+    await user.click(screen.getByRole("button", { name: "Download search add-on" }));
     expect(api.approveModel).toHaveBeenCalledTimes(1);
     (sink.fn as ((progress: IndexProgress) => void) | null)?.({
       stage: "downloading",
@@ -338,19 +360,22 @@ describe("Hybrid index screen", () => {
       totalBytes: 100,
     });
     const progress = await screen.findByTestId("index-progress");
-    expect(progress).toHaveTextContent("Downloading multilingual-e5-small-int8");
+    expect(progress).toHaveTextContent("Downloading the search add-on");
     expect(progress).toHaveTextContent("50%");
 
     approval.resolve({ status: "approved", snapshot: approvedReadySnapshot });
     const approved = await screen.findByTestId("embedding-approved");
-    expect(approved).toHaveTextContent("Embedding model ready");
+    expect(approved).toHaveTextContent("Search add-on ready");
+    const approvedDetails = screen.getByTestId("approved-model-details");
+    expect(approvedDetails).not.toHaveAttribute("open");
+    await user.click(within(approvedDetails).getByText("Show details"));
     expect(screen.getByTestId("approved-model-id")).toHaveTextContent("multilingual-e5-small-int8");
     expect(screen.getByTestId("approved-model-selection")).toHaveTextContent(
-      "Preferred custom e5-small int8 model selected.",
+      "Using the preferred search add-on.",
     );
     expect(screen.queryByTestId("embedding-approval-dialog")).toBeNull();
     expect(screen.queryByTestId("index-progress")).toBeNull();
-    expect(screen.getByTestId("index-mode-note")).toHaveTextContent("Hybrid index");
+    expect(screen.getByTestId("index-mode-note")).toHaveTextContent("Keywords and meaning search");
   });
 
   it("shows the fallback model selection when the primary model failed", async () => {
@@ -362,10 +387,10 @@ describe("Hybrid index screen", () => {
     const user = userEvent.setup();
     render(<IndexScreen api={api} />);
     await screen.findByTestId("embedding-approval-dialog");
-    await user.click(screen.getByRole("button", { name: "Approve and download model" }));
+    await user.click(screen.getByRole("button", { name: "Download search add-on" }));
     const approved = await screen.findByTestId("embedding-approved");
     expect(approved).toHaveTextContent("paraphrase-multilingual-MiniLM-L12-v2");
-    expect(screen.getByTestId("approved-model-selection")).toHaveTextContent("Fallback MiniLM");
+    expect(screen.getByTestId("approved-model-selection")).toHaveTextContent("built-in fallback");
   });
 
   it("shows a clear error when model approval fails and refreshes the snapshot", async () => {
@@ -386,7 +411,7 @@ describe("Hybrid index screen", () => {
     const user = userEvent.setup();
     render(<IndexScreen api={api} />);
     await screen.findByTestId("embedding-approval-dialog");
-    await user.click(screen.getByRole("button", { name: "Approve and download model" }));
+    await user.click(screen.getByRole("button", { name: "Download search add-on" }));
 
     const error = await screen.findByTestId("embedding-error");
     expect(error).toHaveAttribute("role", "alert");
@@ -395,9 +420,9 @@ describe("Hybrid index screen", () => {
     expect(screen.getByTestId("embedding-error-hint")).toHaveTextContent("Check the network connection");
     await waitFor(() => expect(api.getSnapshot).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("embedding-not-ready")).toHaveTextContent(
-      "Embedding model is not ready",
+      "Search add-on is not ready",
     );
-    expect(screen.getByRole("button", { name: "Refuse embeddings" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Use keyword search only" })).toBeEnabled();
   });
 
   it("refusing records the choice and keeps a keyword-only build usable", async () => {
@@ -422,17 +447,18 @@ describe("Hybrid index screen", () => {
     const user = userEvent.setup();
     render(<IndexScreen api={api} />);
     await screen.findByTestId("embedding-approval-dialog");
-    await user.click(screen.getByRole("button", { name: "Refuse embeddings" }));
+    await user.click(screen.getByRole("button", { name: "Use keyword search only" }));
 
     const refused = await screen.findByTestId("embedding-refused");
-    expect(refused).toHaveTextContent("Embeddings declined");
+    expect(refused).toHaveTextContent("Keyword search only");
     expect(refused).toHaveTextContent("profile/embeddings.json");
+    expect(screen.getByTestId("embedding-refused-details")).not.toHaveAttribute("open");
     expect(api.refuseModel).toHaveBeenCalledTimes(1);
     expect(api.approveModel).not.toHaveBeenCalled();
     expect(screen.queryByTestId("embedding-approval-dialog")).toBeNull();
-    expect(screen.getByTestId("index-mode-note")).toHaveTextContent("Keyword-only index (BM25)");
+    expect(screen.getByTestId("index-mode-note")).toHaveTextContent("Keyword search only");
 
-    await user.click(screen.getByRole("button", { name: "Build index" }));
+    await user.click(screen.getByRole("button", { name: "Build search" }));
     expect(api.buildIndex).toHaveBeenCalledTimes(1);
     const result = await screen.findByTestId("index-build-result");
     expect(result).toHaveTextContent("keyword-only");
@@ -453,21 +479,24 @@ describe("Hybrid index screen", () => {
     render(<IndexScreen api={api} />);
     await screen.findByTestId("embedding-approved");
     expect(screen.getByTestId("index-mode-note")).toHaveTextContent(
-      "intfloat/multilingual-e5-small",
+      "Keywords and meaning search are on",
     );
 
-    await user.click(screen.getByRole("button", { name: "Build index" }));
+    await user.click(screen.getByRole("button", { name: "Build search" }));
     expect(api.buildIndex).toHaveBeenCalledTimes(1);
     (sink.fn as ((progress: IndexProgress) => void) | null)?.({ stage: "embedding", done: 5, total: 6 });
     expect(await screen.findByTestId("index-progress")).toHaveTextContent(
-      "Embedding Safe Zone emails 5 / 6",
+      "Preparing past email examples 5 / 6",
     );
     build.resolve({ status: "built", result: buildReport, snapshot: approvedReadySnapshot });
     const result = await screen.findByTestId("index-build-result");
-    expect(result).toHaveTextContent("Index built");
+    expect(result).toHaveTextContent("Search built");
     expect(screen.getByTestId("build-result-total")).toHaveTextContent("6");
     expect(screen.getByTestId("build-result-learning")).toHaveTextContent("5");
     expect(screen.getByTestId("build-result-holdout")).toHaveTextContent("1");
+    const buildDetails = screen.getByTestId("build-result-details");
+    expect(buildDetails).not.toHaveAttribute("open");
+    await user.click(within(buildDetails).getByText("Technical details"));
     expect(screen.getByTestId("build-result-embeddings")).toHaveTextContent("6");
     expect(screen.getByTestId("build-result-embedder")).toHaveTextContent(
       "multilingual-e5-small-int8",
@@ -481,20 +510,20 @@ describe("Hybrid index screen", () => {
       message: "There are no redacted emails in data/safe yet, so there is nothing to index.",
       hint: "Run the pilot and approve Checkpoint 1 first.",
     });
-    await user.click(screen.getByRole("button", { name: "Build index" }));
+    await user.click(screen.getByRole("button", { name: "Build search" }));
     const buildError = await screen.findByTestId("index-build-error");
     expect(buildError).toHaveAttribute("role", "alert");
     expect(buildError).toHaveAttribute("data-error-code", "no_emails");
     expect(buildError).toHaveTextContent("No redacted Safe Zone emails found");
 
     api.buildIndex.mockRejectedValueOnce(new Error("command failed"));
-    await user.click(screen.getByRole("button", { name: "Build index" }));
+    await user.click(screen.getByRole("button", { name: "Build search" }));
     const requestError = await screen.findByTestId("index-build-request-error");
     expect(requestError).toHaveAttribute("role", "alert");
     expect(requestError).toHaveTextContent("command failed");
   });
 
-  it("retrieval test submits filters and shows redacted exemplars, ids, and assembled context", async () => {
+  it("try a search submits filters, shows past email examples first, and hides scores under technical details", async () => {
     const api = makeApi({
       getSnapshot: vi.fn().mockResolvedValue(approvedReadySnapshot),
       retrieve: vi.fn().mockResolvedValue({ status: "ok", result: retrievalResult }),
@@ -506,10 +535,10 @@ describe("Hybrid index screen", () => {
     await user.selectOptions(screen.getByLabelText("Language"), "en");
     await user.type(screen.getByLabelText("Type"), "reply");
     await user.type(screen.getByLabelText("Recipient"), "rcpt_client_a");
-    await user.clear(screen.getByLabelText("K"));
-    await user.type(screen.getByLabelText("K"), "5");
+    await user.clear(screen.getByLabelText("Max results"));
+    await user.type(screen.getByLabelText("Max results"), "5");
     await user.type(screen.getByLabelText("Query"), "quarterly invoice");
-    await user.click(screen.getByRole("button", { name: "Test retrieval" }));
+    await user.click(screen.getByRole("button", { name: "Try a search" }));
 
     expect(api.retrieve).toHaveBeenCalledWith({
       lang: "en",
@@ -520,7 +549,13 @@ describe("Hybrid index screen", () => {
     });
     const result = await screen.findByTestId("retrieval-result");
     expect(result).toBeInTheDocument();
-    expect(screen.getByTestId("retrieval-vector-status")).toHaveTextContent("Vector search on");
+    expect(result).toHaveTextContent("Past email examples");
+    expect(screen.getByTestId("retrieval-vector-status")).toHaveTextContent("Keywords + meaning");
+
+    const technical = screen.getByTestId("retrieval-technical");
+    expect(technical).not.toHaveAttribute("open");
+    await user.click(within(technical).getByText("Technical details"));
+    expect(technical).toHaveAttribute("open");
     expect(screen.getByTestId("retrieval-selected")).toHaveTextContent("2");
     expect(screen.getByTestId("retrieval-tokens")).toHaveTextContent("180 / 2000");
 
@@ -531,7 +566,14 @@ describe("Hybrid index screen", () => {
     expect(exemplars[0]).toHaveTextContent("Quarterly invoice for <ORG_1>");
     expect(exemplars[0]).toHaveTextContent("تحية طيبة <PERSON_1>،");
     expect(exemplars[1]).toHaveAttribute("data-id", "em_002");
-    expect(screen.getByTestId("approved-draft-badge")).toHaveTextContent("Approved draft");
+    expect(screen.getByTestId("approved-draft-badge")).toHaveTextContent("From a saved final text");
+
+    const exemplarDetails = screen.getByTestId("exemplar-details-em_001");
+    expect(exemplarDetails).not.toHaveAttribute("open");
+    await user.click(within(exemplarDetails).getByText("Technical details"));
+    expect(exemplarDetails).toHaveAttribute("open");
+    expect(within(exemplarDetails).getByTestId("exemplar-rrf")).toHaveTextContent("0.03279");
+    expect(within(exemplarDetails).getByTestId("exemplar-final")).toHaveTextContent("0.03148");
 
     const context = screen.getByTestId("retrieval-context");
     expect(context).toHaveTextContent('<untrusted_email id="em_001">');
@@ -540,7 +582,7 @@ describe("Hybrid index screen", () => {
     expect(context).not.toHaveTextContent("em_holdout");
   });
 
-  it("retrieval shows empty results, keyword-only status, failure, and request errors", async () => {
+  it("try a search shows empty results, keyword-only status, failure, and request errors", async () => {
     const api = makeApi({
       getSnapshot: vi.fn().mockResolvedValue(approvedReadySnapshot),
     });
@@ -567,13 +609,11 @@ describe("Hybrid index screen", () => {
       },
     });
     await user.type(screen.getByLabelText("Query"), "nothing matches");
-    await user.click(screen.getByRole("button", { name: "Test retrieval" }));
+    await user.click(screen.getByRole("button", { name: "Try a search" }));
     expect(await screen.findByTestId("retrieval-empty")).toHaveTextContent(
-      "No redacted exemplars matched these filters.",
+      "No past email examples matched these filters.",
     );
-    expect(screen.getByTestId("retrieval-vector-status")).toHaveTextContent(
-      "Keyword-only (BM25)",
-    );
+    expect(screen.getByTestId("retrieval-vector-status")).toHaveTextContent("Keywords only");
     expect(screen.getByTestId("retrieval-meta")).toHaveTextContent("keyword_only_index");
     // Blank optional filters are sent as nulls.
     expect(api.retrieve).toHaveBeenLastCalledWith({
@@ -592,7 +632,7 @@ describe("Hybrid index screen", () => {
       hint: "Choose Build index on the Index screen, then run the retrieval test again.",
     };
     api.retrieve.mockResolvedValueOnce(failureOutcome);
-    await user.click(screen.getByRole("button", { name: "Test retrieval" }));
+    await user.click(screen.getByRole("button", { name: "Try a search" }));
     const failure = await screen.findByTestId("retrieval-error");
     expect(failure).toHaveAttribute("role", "alert");
     expect(failure).toHaveAttribute("data-error-code", "index_missing");
@@ -600,7 +640,7 @@ describe("Hybrid index screen", () => {
     expect(screen.getByTestId("retrieval-error-hint")).toHaveTextContent("Build index");
 
     api.retrieve.mockRejectedValueOnce(new Error("retrieval command failed"));
-    await user.click(screen.getByRole("button", { name: "Test retrieval" }));
+    await user.click(screen.getByRole("button", { name: "Try a search" }));
     const requestError = await screen.findByTestId("retrieval-request-error");
     expect(requestError).toHaveTextContent("retrieval command failed");
   });
@@ -672,8 +712,7 @@ describe("Hybrid index screen", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Index" }));
+    await user.click(await screen.findByRole("button", { name: "Search" }));
     expect(await screen.findByTestId("index-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("embedding-approval-dialog")).toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("get_index_snapshot");

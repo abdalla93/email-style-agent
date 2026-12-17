@@ -161,9 +161,9 @@ describe("Import again flow", () => {
     }
 
     await openImportAgain(user);
-    expect(screen.queryByRole("heading", { name: "Add a source" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Add mail" })).toBeNull();
     expect(screen.getByText("Outlook (classic desktop)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("Work Outlook");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Work Outlook");
     expect(screen.getByLabelText("Exported PST file")).toHaveValue("");
     expect(screen.getByText(/Export to a file/i)).toBeInTheDocument();
     expect(screen.getByText(/original .pst file is not modified/i)).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe("Import again flow", () => {
 
     await openImportAgain(user, "src_outlook_new_0001");
     expect(screen.getByText("Outlook (new for Windows)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("New Outlook");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("New Outlook");
     expect(screen.getByLabelText("Exported PST file")).toHaveValue("");
     expect(screen.getByText(/Settings → Files → Export → Get started/i)).toBeInTheDocument();
     expect(screen.queryByText(/Export to a file/i)).toBeNull();
@@ -211,7 +211,7 @@ describe("Import again flow", () => {
       }),
     );
 
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "Work Outlook 2026");
     await user.click(screen.getByRole("button", { name: "Inspect PST" }));
@@ -259,20 +259,26 @@ describe("Import again flow", () => {
     const result = await screen.findByTestId("import-result");
     expect(result).toHaveTextContent("2");
     expect(result).toHaveTextContent("3");
-    expect(result).toHaveTextContent("src_outlook_0001");
+    const techDetails = screen.getByTestId("import-result-details");
+    expect(techDetails).not.toHaveAttribute("open");
+    await user.click(within(techDetails).getByText("Technical details"));
+    expect(techDetails).toHaveTextContent("src_outlook_0001");
     expect(screen.getByTestId("result-imported")).toHaveTextContent("2");
     expect(screen.getByTestId("result-skipped")).toHaveTextContent("3");
     expect(screen.getByTestId("result-dropped")).toHaveTextContent("0");
-    expect(result).toHaveTextContent(/previous converted mail/i);
+    expect(result).toHaveTextContent(/previous imported mail/i);
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(list).toHaveTextContent("Work Outlook 2026");
-    expect(list).toHaveTextContent("src_outlook_0001");
     expect(list).toHaveTextContent("2 imported");
     expect(list).toHaveTextContent("3 skipped");
     expect(list).not.toHaveTextContent("Work Outlook\n");
+    const sourceDetails = screen.getByTestId("source-details-src_outlook_0001");
+    expect(sourceDetails).not.toHaveAttribute("open");
+    await user.click(within(sourceDetails).getByText("Show details"));
+    expect(sourceDetails).toHaveTextContent("src_outlook_0001");
   });
 
   it("shows preview and import errors safely and retries against the same Source", async () => {
@@ -317,7 +323,7 @@ describe("Import again flow", () => {
       "Re-export Sent Items from Outlook classic and try again.",
     );
     expect(screen.getByRole("heading", { name: "Import again" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("Work Outlook");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Work Outlook");
     expect(pathInput).toHaveValue(freshPath);
     expect(api.reimportSource).not.toHaveBeenCalled();
     expect(api.addSource).not.toHaveBeenCalled();
@@ -389,7 +395,7 @@ describe("Import again flow", () => {
     render(<MailSources api={api} picker={picker} />);
     await openImportAgain(user, "src_outlook_new_0001");
 
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "New Outlook Refreshed");
     await user.click(screen.getByRole("button", { name: "Choose file" }));
@@ -440,6 +446,6 @@ describe("Import again flow", () => {
       /Enter the path to your fresh exported \.pst file\./,
     );
     expect(api.previewSource).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Source name")).toHaveValue("New Outlook");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("New Outlook");
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -406,13 +406,20 @@ describe("AnalysisScreen", () => {
 
     render(<AnalysisScreen api={api} />);
 
-    expect(await screen.findByTestId("analysis-empty")).toHaveTextContent(/No analysis yet/i);
+    expect(await screen.findByTestId("analysis-empty")).toHaveTextContent(/No writing style yet/i);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Writing style");
+    expect(screen.queryByText(/Stage \d|Safe Zone only|Private Zone/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("analysis-dashboard")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Run analysis" }));
     await waitFor(() => expect(runAnalysis).toHaveBeenCalledWith("full", null));
 
-    expect(await screen.findByTestId("analysis-result")).toHaveTextContent(/Analysis complete/i);
+    expect(await screen.findByTestId("analysis-result")).toHaveTextContent(
+      /Writing style updated/i,
+    );
+    const resultDetails = screen.getByTestId("analysis-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
     expect(screen.getByTestId("analysis-result")).toHaveTextContent(/2 Composer call/i);
     expect(screen.getByTestId("analysis-dashboard")).toBeInTheDocument();
     expect(screen.getByTestId("stats-count-en")).toHaveTextContent("180");
@@ -465,7 +472,7 @@ describe("AnalysisScreen", () => {
     await screen.findByTestId("analysis-empty");
 
     await user.selectOptions(screen.getByLabelText("Analysis mode"), "quick");
-    await user.type(screen.getByLabelText(/Seed/), "77");
+    await user.type(screen.getByLabelText(/seed/i), "77");
     await user.click(screen.getByRole("button", { name: "Run analysis" }));
 
     await waitFor(() => expect(runAnalysis).toHaveBeenCalledWith("quick", 77));
@@ -476,6 +483,7 @@ describe("AnalysisScreen", () => {
   });
 
   it("renders stats dashboard details, noise warnings, and Arabic script habits", async () => {
+    const user = userEvent.setup();
     const thinSnapshot: AnalysisSnapshot = makeSnapshot({
       stats: makeStats({
         en: {
@@ -515,16 +523,20 @@ describe("AnalysisScreen", () => {
     render(<AnalysisScreen api={api} />);
 
     expect(await screen.findByTestId("stats-card-en")).toBeInTheDocument();
-    expect(screen.getByTestId("stats-state-en")).toHaveTextContent(/Thin data/i);
-    expect(screen.getByTestId("thin-warning-en")).toHaveTextContent(/Thin data/i);
+    expect(screen.getByTestId("stats-state-en")).toHaveTextContent(/Limited data/i);
+    expect(screen.getByTestId("thin-warning-en")).toHaveTextContent(/Limited data/i);
     expect(screen.getByTestId("noise-warning-en")).toHaveTextContent(/30 of 45/);
     expect(screen.getByTestId("noise-warning-en")).toHaveTextContent(/under 150 words/i);
     expect(screen.getByTestId("stats-words-en")).toHaveTextContent(/median 55/);
     expect(screen.getByTestId("stats-greetings-en")).toHaveTextContent(/Dear <PERSON_1>,/);
     expect(screen.getByTestId("stats-signoffs-en")).toHaveTextContent(/Best regards, <ME>/);
     expect(screen.getByTestId("stats-punctuation-en")).toHaveTextContent(/exclamation/);
-    expect(screen.getByTestId("stats-recency-en")).toHaveTextContent(/Half-life 365.25 days/);
-    expect(screen.getByTestId("stats-recency-en")).toHaveTextContent(/Weighted mean words/);
+    const recency = screen.getByTestId("stats-recency-en");
+    expect(recency).toHaveTextContent(/Average words, recent first/);
+    const recencyDetails = screen.getByTestId("stats-recency-details-en");
+    expect(recencyDetails).not.toHaveAttribute("open");
+    await user.click(within(recencyDetails).getByText("Technical details"));
+    expect(recency).toHaveTextContent(/Half-life 365.25 days/);
 
     const habits = screen.getByTestId("arabic-habits");
     expect(screen.getByTestId("habits-digits")).toHaveTextContent(/arabic_indic/);
@@ -593,17 +605,20 @@ describe("AnalysisScreen", () => {
     render(<AnalysisScreen api={api} />);
 
     const tooThin = await screen.findByTestId("too-thin-en");
-    expect(tooThin).toHaveTextContent(/Too thin for a full Style Profile/i);
+    expect(tooThin).toHaveTextContent(/Not enough emails for a full writing style/i);
     expect(tooThin).toHaveTextContent(/sensible defaults/i);
     expect(tooThin).toHaveTextContent(/feedback/i);
     expect(screen.getByTestId("defaults-note-en")).toHaveTextContent(/Sensible defaults/i);
+    expect(screen.getByTestId("feedback-path-details-en")).not.toHaveAttribute("open");
     expect(screen.getByTestId("too-thin-en")).toHaveTextContent(/feedback\/pending\.json/);
-    expect(screen.getByTestId("profile-state-en")).toHaveTextContent(/No full profile/i);
+    expect(screen.getByTestId("profile-state-en")).toHaveTextContent(
+      /No full writing style yet/i,
+    );
     expect(screen.queryByTestId("profile-markdown-en")).not.toBeInTheDocument();
     expect(screen.queryByTestId("profile-empty-en")).not.toBeInTheDocument();
-    expect(screen.getByTestId("profile-thin-ar")).toHaveTextContent(/Thin data/i);
+    expect(screen.getByTestId("profile-thin-ar")).toHaveTextContent(/Limited data/i);
     expect(screen.getByTestId("profile-markdown-ar")).toBeInTheDocument();
-    expect(screen.getByTestId("stats-state-en")).toHaveTextContent(/Too thin/i);
+    expect(screen.getByTestId("stats-state-en")).toHaveTextContent(/Not enough emails/i);
     expect(screen.getByTestId("noise-clean-en")).toBeInTheDocument();
   });
 
@@ -773,8 +788,7 @@ describe("App Analyze navigation", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    await user.click(await screen.findByRole("button", { name: "Writing style" }));
 
     expect(await screen.findByTestId("analysis-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("analysis-dashboard")).toBeInTheDocument();

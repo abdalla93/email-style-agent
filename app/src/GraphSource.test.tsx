@@ -175,14 +175,14 @@ async function openGraphAddForm(
   api: SourceApi,
 ) {
   render(<MailSources api={api} picker={makePicker()} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
   await user.click(
     await screen.findByRole("button", {
-      name: "Add Microsoft 365 / Outlook.com source",
+      name: "Add Microsoft 365 / Outlook.com (read-only)",
     }),
   );
   await screen.findByRole("heading", {
-    name: "Add Microsoft 365 / Outlook.com source",
+    name: "Add Microsoft 365 / Outlook.com (read-only)",
   });
 }
 
@@ -191,7 +191,7 @@ async function fillGraphIdentity(
   label = "Mira Graph",
   clientId = CLIENT_ID,
 ) {
-  await user.type(screen.getByLabelText("Source name"), label);
+  await user.type(screen.getByLabelText("Mail import name"), label);
   await user.type(screen.getByLabelText("Client ID (Entra application ID)"), clientId);
 }
 
@@ -215,8 +215,8 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
-    await screen.findByRole("heading", { name: "Add a source" });
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
+    await screen.findByRole("heading", { name: "Add mail" });
 
     const cardIds = screen
       .getAllByRole("listitem")
@@ -235,12 +235,12 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
     expect(graphCard).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
     expect(graphCard).not.toHaveTextContent(/coming later/i);
     const addButton = within(graphCard).getByRole("button", {
-      name: "Add Microsoft 365 / Outlook.com source",
+      name: "Add Microsoft 365 / Outlook.com (read-only)",
     });
     expect(addButton).toBeEnabled();
     await user.click(addButton);
     await screen.findByRole("heading", {
-      name: "Add Microsoft 365 / Outlook.com source",
+      name: "Add Microsoft 365 / Outlook.com (read-only)",
     });
 
     const instructions = screen.getByTestId("graph-instructions");
@@ -255,7 +255,7 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
     expect(instructions).toHaveTextContent(/no client secret/i);
     expect(instructions).toHaveTextContent(/admin consent/i);
     expect(instructions).toHaveTextContent(/no project-owned client ID/i);
-    expect(instructions).toHaveTextContent(/Private Zone/i);
+    expect(instructions).toHaveTextContent(/stay on this PC/i);
     expect(instructions).toHaveTextContent(/Windows Credential Manager/i);
     expect(instructions).toHaveTextContent(/read-only/i);
 
@@ -279,7 +279,7 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
     ).toBeEnabled();
 
     // Preview cannot run before sign-in completes.
-    await user.type(screen.getByLabelText("Source name"), "Mira Graph");
+    await user.type(screen.getByLabelText("Mail import name"), "Mira Graph");
     await user.click(screen.getByRole("button", { name: "Check Sent items" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
       /valid Entra application client ID and finish Microsoft sign-in/i,
@@ -549,14 +549,14 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
       pollGraphSignIn: vi.fn().mockResolvedValue(approvedPoll()),
     });
     const view = render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
     await user.click(
       await screen.findByRole("button", {
-        name: "Add Microsoft 365 / Outlook.com source",
+        name: "Add Microsoft 365 / Outlook.com (read-only)",
       }),
     );
     await screen.findByRole("heading", {
-      name: "Add Microsoft 365 / Outlook.com source",
+      name: "Add Microsoft 365 / Outlook.com (read-only)",
     });
     await fillGraphIdentity(user);
     await signInToApproval(user, api);
@@ -582,14 +582,14 @@ describe("Microsoft Graph Source Type catalog and guided setup", () => {
       }),
     });
     const view = render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
     await user.click(
       await screen.findByRole("button", {
-        name: "Add Microsoft 365 / Outlook.com source",
+        name: "Add Microsoft 365 / Outlook.com (read-only)",
       }),
     );
     await screen.findByRole("heading", {
-      name: "Add Microsoft 365 / Outlook.com source",
+      name: "Add Microsoft 365 / Outlook.com (read-only)",
     });
     await fillGraphIdentity(user);
     await signInToApproval(user, api);
@@ -628,7 +628,7 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
     expect(api.cancelGraphSignIn).not.toHaveBeenCalled();
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("1 Sent folder candidate");
     expect(summary).toHaveTextContent("3 messages");
     const row = screen.getByTestId("folder-row-Sent Items");
@@ -664,12 +664,15 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
       "From address did not match your configured addresses",
     );
     expect(result).toHaveTextContent("No plain, HTML, or attachment content");
-    expect(result).toHaveTextContent("src_graph_0001");
     expect(result).toHaveTextContent("Sent Items");
-    expect(result).toHaveTextContent(
+    expect(result).toHaveTextContent(/read-only/i);
+    const resultDetails = screen.getByTestId("import-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
+    expect(resultDetails).toHaveTextContent("src_graph_0001");
+    expect(resultDetails).toHaveTextContent(
       "data/private/eml/src_graph_0001/import_manifest.jsonl",
     );
-    expect(result).toHaveTextContent(/GET requests only/i);
     for (const secret of [ACCESS_TOKEN, REFRESH_TOKEN, DEVICE_CODE, ACCOUNT]) {
       expectNoSecretInDom(secret);
 
@@ -680,8 +683,12 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Mira Graph");
     expect(list).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
-    expect(list).toHaveTextContent("src_graph_0001");
-    expect(list).toHaveTextContent("Credentials saved");
+    expect(list).toHaveTextContent("Saved");
+    expect(list).toHaveTextContent("Microsoft sign-in");
+    const sourceDetails = screen.getByTestId("source-details-src_graph_0001");
+    expect(sourceDetails).not.toHaveAttribute("open");
+    await user.click(within(sourceDetails).getByText("Show details"));
+    expect(sourceDetails).toHaveTextContent("src_graph_0001");
     expect(
       screen.getByTestId("forget-credentials-src_graph_0001"),
     ).toBeEnabled();
@@ -729,7 +736,7 @@ describe("Microsoft Graph preview, confirmation, import, and result", () => {
     expect(previewAlert).toHaveTextContent("Saved Microsoft sign-in expired");
     expect(previewAlert).toHaveTextContent(/left untouched/i);
     expect(previewAlert).toHaveTextContent(/Sign in with Microsoft again/i);
-    expect(screen.getByLabelText("Source name")).toHaveValue("Mira Graph");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Mira Graph");
     expect(screen.getByLabelText("Client ID (Entra application ID)")).toHaveValue(
       CLIENT_ID,
     );
@@ -779,23 +786,27 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     const card = await screen.findByTestId("source-src_graph_0001");
     expect(
       within(card).getByTestId("credentials-status-src_graph_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
     await user.click(
       within(card).getByRole("button", { name: "Import again" }),
     );
     await screen.findByRole("heading", { name: "Import again" });
 
     expect(screen.queryByLabelText("Client ID (Entra application ID)")).toBeNull();
-    expect(screen.getByText("src_graph_0001")).toBeInTheDocument();
+    const existingDetails = screen.getByTestId("existing-source-details");
+    expect(existingDetails).not.toHaveAttribute("open");
+    expect(existingDetails).toHaveTextContent("src_graph_0001");
+    await user.click(within(existingDetails).getByText("Show details"));
+    expect(existingDetails).toHaveAttribute("open");
     expect(screen.getByTestId("graph-reimport-saved-status")).toHaveTextContent(
-      /refresh token.*reused/i,
+      /Microsoft sign-in.*reused/i,
     );
-    expect(screen.getByLabelText("Source name")).toHaveValue("Mira Graph");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Mira Graph");
     expect(
       screen.getByRole("button", { name: "Sign in with Microsoft again" }),
     ).toBeEnabled();
 
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "Mira Graph Refreshed");
     await user.click(screen.getByRole("button", { name: "Check Sent items" }));
@@ -824,10 +835,10 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     expect(api.addSource).not.toHaveBeenCalled();
     const result = await screen.findByTestId("import-result");
     expect(result).toHaveTextContent(
-      /The previous converted mail was replaced only after this import succeeded/i,
+      /The previous imported mail was replaced only after this import succeeded/i,
     );
     expect(result).toHaveTextContent("src_graph_0001");
-    expect(result).toHaveTextContent(/GET requests only/i);
+    expect(result).toHaveTextContent(/read-only/i);
     expectNoSecretInDom(REFRESH_TOKEN);
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -880,13 +891,13 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     const card = await screen.findByTestId("source-src_graph_0001");
     expect(
       within(card).getByTestId("credentials-status-src_graph_0001"),
-    ).toHaveTextContent("Credentials not saved");
+    ).toHaveTextContent("Not saved");
     await user.click(
       within(card).getByRole("button", { name: "Import again" }),
     );
     await screen.findByRole("heading", { name: "Import again" });
     expect(screen.getByTestId("graph-reimport-saved-status")).toHaveTextContent(
-      /No saved refresh token/i,
+      /No saved Microsoft sign-in/i,
     );
 
     await user.click(screen.getByRole("button", { name: "Check Sent items" }));
@@ -990,9 +1001,9 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     const card = await screen.findByTestId("source-src_graph_0001");
     expect(
       within(card).getByTestId("credentials-status-src_graph_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
     await user.click(
-      within(card).getByRole("button", { name: "Forget credentials" }),
+      within(card).getByRole("button", { name: "Forget Microsoft sign-in" }),
     );
     await waitFor(() =>
       expect(api.forgetSourceCredentials).toHaveBeenCalledWith("src_graph_0001"),
@@ -1000,16 +1011,19 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     await waitFor(() =>
       expect(
         screen.getByTestId("credentials-status-src_graph_0001"),
-      ).toHaveTextContent("Credentials not saved"),
+      ).toHaveTextContent("Not saved"),
     );
     const updated = screen.getByTestId("source-src_graph_0001");
-    expect(updated).toHaveTextContent("src_graph_0001");
     expect(updated).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
     expect(updated).toHaveTextContent("2 imported");
     expect(updated).toHaveTextContent("1 skipped");
-    expect(updated).toHaveTextContent("data/private/eml/src_graph_0001");
+    const updatedDetails = within(updated).getByTestId("source-details-src_graph_0001");
+    expect(updatedDetails).not.toHaveAttribute("open");
+    await user.click(within(updatedDetails).getByText("Show details"));
+    expect(updatedDetails).toHaveTextContent("src_graph_0001");
+    expect(updatedDetails).toHaveTextContent("data/private/eml/src_graph_0001");
     expect(
-      within(updated).queryByRole("button", { name: "Forget credentials" }),
+      within(updated).queryByRole("button", { name: "Forget Microsoft sign-in" }),
     ).toBeNull();
     expect(
       within(updated).getByRole("button", { name: "Import again" }),
@@ -1034,7 +1048,7 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     render(<MailSources api={api} picker={makePicker()} />);
     const card = await screen.findByTestId("source-src_graph_0001");
     await user.click(
-      within(card).getByRole("button", { name: "Forget credentials" }),
+      within(card).getByRole("button", { name: "Forget Microsoft sign-in" }),
     );
     const alert = await within(card).findByTestId("source-error");
     expect(alert).toHaveAttribute("data-error-code", "credential_store_failed");
@@ -1042,9 +1056,9 @@ describe("Microsoft Graph Import again and Forget credentials", () => {
     expect(alert).not.toHaveTextContent(REFRESH_TOKEN);
     expect(
       within(card).getByTestId("credentials-status-src_graph_0001"),
-    ).toHaveTextContent("Credentials saved");
+    ).toHaveTextContent("Saved");
     expect(
-      within(card).getByRole("button", { name: "Forget credentials" }),
+      within(card).getByRole("button", { name: "Forget Microsoft sign-in" }),
     ).toBeEnabled();
     expect(
       within(card).getByRole("button", { name: "Import again" }),

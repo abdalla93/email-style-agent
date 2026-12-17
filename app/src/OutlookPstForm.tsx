@@ -1,5 +1,6 @@
 import type { FormEvent, ReactNode } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert from "./SourceErrorAlert";
 import SourcePathField from "./SourcePathField";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
@@ -22,21 +23,19 @@ interface OutlookPstCopy {
 
 const OUTLOOK_PST_COPY: Record<OutlookPstVariant, OutlookPstCopy> = {
   classic: {
-    eyebrow: "Outlook (classic desktop)",
-    heading: "Add Outlook source",
+    eyebrow: "File export",
+    heading: "Add Outlook (classic desktop)",
     reimportHeading: "Import again",
     intro: (
       <>
         Export Sent Items from classic Outlook first. The App reads your exported file and
-        writes <code>.eml</code> copies into the Private Zone. The original .pst file is not
-        modified.
+        keeps your mail on this PC. The original .pst file is not modified.
       </>
     ),
     reimportIntro: (
       <>
-        Choose a fresh classic Outlook export for this source. Your previous{" "}
-        <code>.eml</code> files stay in place until the new import succeeds; the original .pst
-        file is not modified.
+        Choose a fresh classic Outlook export for this mail import. Your previous imported mail
+        stays in place until the new import succeeds; the original .pst file is not modified.
       </>
     ),
     stepsTitle: "Export Sent Items to a .pst file",
@@ -49,24 +48,22 @@ const OUTLOOK_PST_COPY: Record<OutlookPstVariant, OutlookPstCopy> = {
     pathHint:
       "Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched.",
     reimportPathHint:
-      "Choose a fresh .pst file to fill this field, or type or paste its path. The previous converted mail is replaced only after you confirm and the import succeeds.",
+      "Choose a fresh .pst file to fill this field, or type or paste its path. The previous imported mail is replaced only after you confirm and the import succeeds.",
   },
   new: {
-    eyebrow: "Outlook (new for Windows)",
-    heading: "Add Outlook (new for Windows) source",
+    eyebrow: "File export",
+    heading: "Add Outlook (new for Windows)",
     reimportHeading: "Import again",
     intro: (
       <>
         Export Sent mail from new Outlook first. The App reads your mail-only exported file
-        and writes <code>.eml</code> copies into the Private Zone. The original .pst file is
-        not modified.
+        and keeps your mail on this PC. The original .pst file is not modified.
       </>
     ),
     reimportIntro: (
       <>
-        Choose a fresh new Outlook export for this source. Your previous{" "}
-        <code>.eml</code> files stay in place until the new import succeeds; the original .pst
-        file is not modified.
+        Choose a fresh new Outlook export for this mail import. Your previous imported mail
+        stays in place until the new import succeeds; the original .pst file is not modified.
       </>
     ),
     stepsTitle: "Export mail to a .pst file in new Outlook",
@@ -78,7 +75,7 @@ const OUTLOOK_PST_COPY: Record<OutlookPstVariant, OutlookPstCopy> = {
     pathHint:
       "Choose a .pst file to fill this field, or type or paste its path. The original export is left untouched.",
     reimportPathHint:
-      "Choose a fresh .pst file to fill this field, or type or paste its path. The previous converted mail is replaced only after you confirm and the import succeeds.",
+      "Choose a fresh .pst file to fill this field, or type or paste its path. The previous imported mail is replaced only after you confirm and the import succeeds.",
   },
 };
 
@@ -117,9 +114,16 @@ export default function OutlookPstForm({
         <h2>{reimporting ? copy.reimportHeading : copy.heading}</h2>
         <p>{reimporting ? copy.reimportIntro : copy.intro}</p>
         {reimporting && existingSource ? (
-          <p className="setup-hint">
-            Existing source id <code>{existingSource.sourceId}</code> · {existingSource.typeLabel}
-          </p>
+          <>
+            <p className="setup-hint">
+              Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+            </p>
+            <DetailsDisclosure summary="Show details" testId="existing-source-details">
+              <p>
+                Mail import ID: <code>{existingSource.sourceId}</code>
+              </p>
+            </DetailsDisclosure>
+          </>
         ) : null}
       </header>
 
@@ -134,7 +138,7 @@ export default function OutlookPstForm({
 
       <form className="card outlook-form" onSubmit={handleSubmit} noValidate>
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"

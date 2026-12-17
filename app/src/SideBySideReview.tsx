@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
+import { languageLabel } from "./plainLabels";
 import type { ReviewEmail, ReviewFields } from "./types";
 
 const FIELD_LABELS: Array<{ key: keyof ReviewFields; label: string }> = [
@@ -57,21 +59,21 @@ export default function SideBySideReview({ emails }: SideBySideReviewProps) {
     <section className="card review-section" aria-labelledby="review-side-title" data-testid="side-by-side">
       <div className="review-section-head">
         <div>
-          <p className="eyebrow">Private Zone · in-app only</p>
-          <h2 id="review-side-title">Raw vs redacted review</h2>
+          <p className="eyebrow">Stays on this PC</p>
+          <h2 id="review-side-title">Original and hidden emails</h2>
         </div>
         <span className="review-meta" data-testid="review-email-count">
           {emails.length} {emails.length === 1 ? "email" : "emails"}
         </span>
       </div>
       <p className="review-private-note" data-testid="review-private-note">
-        Raw mail is read from the Private Zone only to display it to you here. It is never written
-        to the Safe Zone, logged, or included in any Composer prompt.
+        Original mail is shown here on this PC only so you can compare it. It is never sent to
+        the AI or saved as hidden text.
       </p>
 
       {emails.length === 0 ? (
         <p className="action-note" data-testid="side-by-side-empty">
-          No parsed emails yet. Run a pilot batch to review raw vs redacted text.
+          No emails to check yet. Run a test on a few emails first.
         </p>
       ) : (
         <>
@@ -86,9 +88,9 @@ export default function SideBySideReview({ emails }: SideBySideReviewProps) {
                 onClick={() => setSelectedIndex(index)}
                 data-testid={`review-email-${index}`}
               >
-                <span className="review-email-id">{email.id}</span>
-                <span className="review-email-lang">{email.language}</span>
-                {email.isHoldout ? <span className="badge">Holdout</span> : null}
+                <span className="review-email-id">Email {index + 1}</span>
+                <span className="review-email-lang">{languageLabel(email.language)}</span>
+                {email.isHoldout ? <span className="badge">Held back</span> : null}
               </button>
             ))}
           </div>
@@ -96,25 +98,32 @@ export default function SideBySideReview({ emails }: SideBySideReviewProps) {
           {selected ? (
             <article className="review-email-detail" data-testid="review-email-detail" data-id={selected.id}>
               <div className="review-email-detail-head">
-                <span className="review-email-id">{selected.id}</span>
-                <span className="review-email-lang">{selected.language}</span>
+                <span className="review-email-id">Email {selectedIndex + 1}</span>
+                <span className="review-email-lang">{languageLabel(selected.language)}</span>
                 {selected.date ? <span className="review-meta">{selected.date.slice(0, 10)}</span> : null}
-                {selected.isHoldout ? <span className="badge">Holdout thread</span> : null}
+                {selected.isHoldout ? <span className="badge">Held-back email</span> : null}
               </div>
               <div className="review-columns">
                 <FieldColumn
-                  title="Raw (Private Zone)"
+                  title="Original (stays on this PC)"
                   variant="raw"
                   fields={selected.raw}
                   testId="raw-panel"
                 />
                 <FieldColumn
-                  title="Redacted (Safe Zone)"
+                  title="Hidden (safe to share with the AI)"
                   variant="redacted"
                   fields={selected.redacted}
                   testId="redacted-panel"
                 />
               </div>
+              <DetailsDisclosure summary="Technical details" testId="review-email-details">
+                <p>
+                  Record ID: <code>{selected.id}</code> · Thread ID:{" "}
+                  <code>{selected.threadId}</code> · Language code:{" "}
+                  <code>{selected.language}</code>
+                </p>
+              </DetailsDisclosure>
             </article>
           ) : null}
         </>

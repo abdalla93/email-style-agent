@@ -81,24 +81,24 @@ impl RecipientsErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so recipient categories cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so finding people you email cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before working with recipient categories.",
-                "Complete the Workspace setup steps, then open Recipients again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before adding people you email.",
+                "Finish setting up your folder, then open People you email again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted learning emails in data/safe/emails_redacted.jsonl yet.",
-                "Run the pilot, approve Checkpoint 1, and finish the full redaction run before inferring recipient categories.",
+                "Try a few emails, approve Review step 1, and process all your mail before finding people you email.",
             ),
             Self::NoRecipients => (
                 "No Recipient Aliases found",
                 "The redacted emails do not carry any Recipient Aliases yet.",
-                "Re-run the pilot/full redaction run, then infer recipient categories again.",
+                "Try a few emails and approve Review step 1 again, then find people you email again.",
             ),
             Self::StateMissing => (
                 "No recipient categories inferred yet",
@@ -107,7 +107,7 @@ impl RecipientsErrorCode {
             ),
             Self::StateInvalid => (
                 "Recipient category state could not be read",
-                "The profile/recipients_state.json file is not valid. Nothing was overwritten.",
+                "The people you email state file is not valid. Nothing was overwritten.",
                 "Fix or remove the state file, then run inference again.",
             ),
             Self::UnknownAlias => (
@@ -132,23 +132,23 @@ impl RecipientsErrorCode {
             ),
             Self::Timeout => (
                 "Recipient categories step timed out",
-                "The pipeline script did not finish in time.",
-                "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
+                "The built-in check did not finish in time.",
+                "Try again. For very large exports, open Troubleshooting to check the bundled helpers.",
             ),
             Self::MalformedOutput => (
-                "Unexpected pipeline output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Unexpected check output",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
                 "Recipient categories step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Recipient category files could not be saved",
                 "The recipient state, Markdown, people notes, or index tags could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }

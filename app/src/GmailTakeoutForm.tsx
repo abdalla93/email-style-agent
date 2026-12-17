@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
 
@@ -24,20 +25,20 @@ interface GmailTakeoutCopy {
 }
 
 const GMAIL_TAKEOUT_COPY: GmailTakeoutCopy = {
-  eyebrow: "Gmail / Google Workspace",
-  heading: "Add Gmail / Google Workspace source",
+  eyebrow: "File export",
+  heading: "Add Gmail / Google Workspace",
   reimportHeading: "Import again",
   intro: (
     <>
       Export your Gmail or Google Workspace mail with Google Takeout first. The App reads
-      your Takeout export and writes <code>.eml</code> copies into the Private Zone. Original{" "}
-      <code>.mbox</code> files and archives are not modified.
+      your Takeout export and keeps your mail on this PC. Original <code>.mbox</code> files
+      and archives are not modified.
     </>
   ),
   reimportIntro: (
     <>
-      Choose a fresh Google Takeout export for this source. Your previous <code>.eml</code>{" "}
-      files stay in place until the new import succeeds; original <code>.mbox</code> files and
+      Choose a fresh Google Takeout export for this mail import. Your previous imported mail
+      stays in place until the new import succeeds; original <code>.mbox</code> files and
       archives are not modified.
     </>
   ),
@@ -50,7 +51,7 @@ const GMAIL_TAKEOUT_COPY: GmailTakeoutCopy = {
   pathHint:
     "Choose a .mbox file, .zip/.tgz archive, or folder, or type or paste paths (one per line). The original export is left untouched.",
   reimportPathHint:
-    "Choose a fresh .mbox file, .zip/.tgz archive, or folder, or type or paste paths (one per line). The previous converted mail is replaced only after you confirm and the import succeeds.",
+    "Choose a fresh .mbox file, .zip/.tgz archive, or folder, or type or paste paths (one per line). The previous imported mail is replaced only after you confirm and the import succeeds.",
 };
 
 export interface GmailTakeoutFormProps extends SourceFormStepProps {}
@@ -122,9 +123,16 @@ export default function GmailTakeoutForm({
         <h2>{reimporting ? GMAIL_TAKEOUT_COPY.reimportHeading : GMAIL_TAKEOUT_COPY.heading}</h2>
         <p>{reimporting ? GMAIL_TAKEOUT_COPY.reimportIntro : GMAIL_TAKEOUT_COPY.intro}</p>
         {reimporting && existingSource ? (
-          <p className="setup-hint">
-            Existing source id <code>{existingSource.sourceId}</code> · {existingSource.typeLabel}
-          </p>
+          <>
+            <p className="setup-hint">
+              Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+            </p>
+            <DetailsDisclosure summary="Show details" testId="existing-source-details">
+              <p>
+                Mail import ID: <code>{existingSource.sourceId}</code>
+              </p>
+            </DetailsDisclosure>
+          </>
         ) : null}
       </header>
 
@@ -139,7 +147,7 @@ export default function GmailTakeoutForm({
 
       <form className="card outlook-form" onSubmit={handleSubmit} noValidate>
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"

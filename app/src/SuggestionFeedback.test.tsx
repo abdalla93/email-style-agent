@@ -181,6 +181,9 @@ describe("SuggestionFeedbackPanel", () => {
     });
     const api = makeApi({ preview: vi.fn(() => pending) });
     const { unmount } = render(<SuggestionFeedbackPanel api={api} />);
+    expect(screen.getByRole("heading", { name: "Feedback on suggested answers" })).toBeInTheDocument();
+    expect(screen.queryByText(/Stage \d/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("feedback-intro-details")).not.toHaveAttribute("open");
     expect(screen.getByTestId("feedback-load")).toBeDisabled();
     await fillAndLoad(user);
     expect(api.preview).toHaveBeenCalledWith("en", "rcpt_client_a", "delivery report timeline");
@@ -324,7 +327,9 @@ describe("SuggestionFeedbackPanel", () => {
     expect(screen.getByTestId("feedback-summary")).toHaveTextContent("rank lowered");
     expect(screen.getByTestId("feedback-changes")).toHaveTextContent("within 5 weeks");
     expect(screen.getByTestId("feedback-changes")).toHaveTextContent("within 2 weeks");
+    expect(screen.getByTestId("feedback-applied-details")).not.toHaveAttribute("open");
     expect(screen.getByTestId("feedback-rejections")).toHaveTextContent("rank lowered");
+    expect(screen.getByTestId("feedback-updated-snapshot")).toHaveTextContent("shown normally");
     // Selection cleared after apply.
     expect(screen.getByTestId("feedback-accept-ans_en_durations_1-0")).toHaveAttribute(
       "aria-pressed",

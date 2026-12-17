@@ -163,14 +163,14 @@ impl ReplyDraftErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::MissingBundle => (
-                "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so Reply drafting cannot run.",
+                "Built-in helpers are missing",
+                "The built-in helpers are missing, so reply drafting cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before drafting a reply.",
-                "Complete the Workspace setup steps, then open Reply again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before replying to an email.",
+                "Finish setting up your folder, then open Reply to an email again.",
             ),
             Self::IntakeMissing => (
                 "No reply intake yet",
@@ -183,49 +183,49 @@ impl ReplyDraftErrorCode {
                 "Run Redact and analyze on the incoming email again, then choose Draft reply.",
             ),
             Self::InvalidRequest => (
-                "Reply Draft Request is incomplete",
+                "Reply Email details are incomplete",
                 "Check the language override and accepted Suggestions, then try again.",
                 "Choose the incoming language (default), English, Arabic, or Mixed and retry.",
             ),
             Self::PromptInvalid => (
                 "Reply prompt could not be built",
-                "The Workspace Reply prompt override could not be rendered for this reply.",
-                "Open the Prompt editor, check the Reply template variables, and reset or fix the override.",
+                "The reply instruction override could not be read for this reply.",
+                "Open AI instructions, check the Reply template variables, and reset or fix the override.",
             ),
             Self::ComposerUnavailable => (
-                "Composer is unavailable",
-                "The writer-only Composer could not start the OpenCode CLI, so no reply Options were written.",
+                "AI service is unavailable",
+                "The AI service could not start OpenCode, so no reply Options were written.",
                 "Check that OpenCode v2.5.1 or newer is installed and on PATH, then try again.",
             ),
             Self::ComposerNotSignedIn => (
                 "Not signed in to OpenCode",
-                "OpenCode is installed, but it is not signed in, so the Composer could not write reply Options.",
+                "OpenCode is installed, but it is not signed in, so the AI service could not write reply Options.",
                 "Run `opencode auth login` in a terminal, then try again.",
             ),
             Self::ComposerLimit => (
                 "Free usage limit reached",
-                "OpenCode's free model usage limit was reached while drafting reply Options.",
-                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+                "The free AI service limit was reached while writing reply Options.",
+                "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
                 "NVIDIA NIM key not saved",
                 "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
-                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerAuthFailed => (
                 "NVIDIA NIM rejected the API key (401)",
                 "The saved NVIDIA NIM key was not accepted.",
-                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Replace the key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerCreditsExhausted => (
                 "NVIDIA NIM credits exhausted (402)",
                 "NVIDIA NIM reported that the account has no credits left.",
-                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+                "Switch to the free built-in AI service, or check your NVIDIA NIM trial credits.",
             ),
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and try again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -235,42 +235,42 @@ impl ReplyDraftErrorCode {
             Self::ComposerNetwork => (
                 "Could not reach NVIDIA NIM",
                 "The network request to NVIDIA NIM failed before a response was received.",
-                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
+                "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::EmptyOutput => (
-                "Empty Composer reply",
-                "The Composer finished without returning any reply Options text.",
+                "Empty AI reply",
+                "The AI service finished without returning any reply Option text.",
                 "Try drafting the reply again.",
             ),
             Self::MalformedOutput => (
-                "Unexpected Composer or check output",
-                "The Composer reply or a pipeline check returned output that could not be read.",
-                "Try again. If it keeps happening, check the Provider in Settings and run Diagnostics.",
+                "Unexpected AI or check output",
+                "The AI reply or a built-in check returned output that could not be read.",
+                "Try again. If it keeps happening, check the AI service in Settings and open Troubleshooting.",
             ),
             Self::InvalidOptions => (
-                "Composer reply did not contain 3 Options",
-                "The Composer reply could not be parsed into exactly three reply Options.",
+                "AI reply did not contain 3 Options",
+                "The AI reply could not be split into exactly three reply Options.",
                 "Try drafting the reply again.",
             ),
             Self::Timeout => (
                 "Reply drafting timed out",
-                "A local pipeline step did not finish in time.",
-                "Try again. If it keeps timing out, check Diagnostics.",
+                "A built-in step did not finish in time.",
+                "Try again. If it keeps timing out, open Troubleshooting.",
             ),
             Self::InvocationFailed => (
                 "Reply drafting could not run",
-                "A pipeline step stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "A built-in step stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::ChecksFailed => (
-                "Voice Check, Fact Check, or Coverage Check could not run",
-                "A deterministic check script stopped before returning results, so no unchecked reply Option was shown.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "Style match, Facts check, or answer coverage could not run",
+                "A built-in check stopped before returning results, so no unchecked reply Option was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
                 "Reply Draft could not be saved",
-                "The reply Draft could not be written to drafts/ or feedback/pending.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The reply Draft could not be saved in your folder.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -625,13 +625,13 @@ fn normalize_accepted(
             if !placeholder_only(&value) && !value.contains('<') && !value.contains('[') {
                 return Err(invalid(
                     "acceptedSuggestions",
-                    "MASKED Suggestions can only be accepted as placeholders.",
+                    "Suggestions shown as hidden details can only be accepted as hidden details.",
                 ));
             }
             if crate::restore::extract_placeholders(&value).is_empty() {
                 return Err(invalid(
                     "acceptedSuggestions",
-                    "MASKED Suggestions can only be accepted as placeholders.",
+                    "Suggestions shown as hidden details can only be accepted as hidden details.",
                 ));
             }
         }
@@ -1493,7 +1493,7 @@ pub fn preview_reply_question_suggestions(
                     note = view.note.or_else(|| {
                         if suggestions.is_empty() {
                             Some(
-                                "No Answer Bank suggestions matched this question; type a custom answer."
+                                "No saved answer suggestions matched this question; type a custom answer."
                                     .to_string(),
                             )
                         } else {

@@ -202,11 +202,17 @@ describe("DraftScreen", () => {
     const api = makeApi();
     render(<DraftScreen api={api} />);
     expect(await screen.findByTestId("draft-empty")).toHaveTextContent("No Drafts yet");
+    expect(screen.getByRole("heading", { level: 1, name: "Write an email" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Email details" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Saved drafts" })).toBeInTheDocument();
+    expect(screen.queryByText(/Stage \d|Safe Zone|Private Zone/)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Email type")).toHaveValue("payment");
     expect(screen.getByLabelText("Language")).toHaveValue("en");
-    expect(screen.getByLabelText("Recipient / relationship")).toHaveValue("");
-    expect(screen.getByLabelText("Context")).toHaveValue("");
+    expect(screen.getByLabelText("Relationship")).toHaveValue("");
+    expect(screen.getByLabelText("What should the email say?")).toHaveValue("");
     expect(screen.getByTestId("draft-list-empty")).toHaveTextContent("No saved Drafts yet");
+    expect(screen.getByTestId("draft-list-empty")).not.toHaveTextContent("drafts/");
+    expect(screen.getByTestId("draft-list-empty")).not.toHaveTextContent("feedback/pending.json");
     expect(screen.getByRole("button", { name: "Generate 3 Options" })).toBeEnabled();
     expect(screen.getByRole("checkbox", { name: /Send context as typed/ })).not.toBeChecked();
   });
@@ -224,9 +230,9 @@ describe("DraftScreen", () => {
     const user = userEvent.setup();
     render(<DraftScreen api={api} />);
     await screen.findByTestId("draft-empty");
-    await user.type(screen.getByLabelText("Recipient / relationship"), "client");
+    await user.type(screen.getByLabelText("Relationship"), "client");
     await user.type(
-      screen.getByLabelText("Context"),
+      screen.getByLabelText("What should the email say?"),
       "Tell the client the invoice is due next week.",
     );
     await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
@@ -239,16 +245,21 @@ describe("DraftScreen", () => {
       acceptedSuggestions: [],
     });
     expect(screen.getByTestId("draft-generating")).toHaveTextContent(
-      "Voice Check and Fact Check",
+      "checking each one for style match and facts",
     );
     expect(screen.getByRole("button", { name: /Generating 3 Options/ })).toBeDisabled();
 
     pending.resolve({ status: "generated", draft, snapshot });
     expect(await screen.findByTestId("draft-options")).toBeInTheDocument();
-    expect(screen.getByTestId("draft-id")).toHaveTextContent(draft.id);
+    const draftIdDetails = screen.getByTestId("draft-summary-details");
+    expect(draftIdDetails).not.toHaveAttribute("open");
+    await user.click(within(draftIdDetails).getByText("Show details"));
+    expect(within(draftIdDetails).getByTestId("draft-id")).toHaveTextContent(draft.id);
     expect(screen.getByTestId("draft-meta-context-mode")).toHaveTextContent(
-      "Auto-redacted locally",
+      "Personal details hidden on this PC",
     );
+    expect(screen.getByTestId("draft-screen")).not.toHaveTextContent("drafts/");
+    expect(screen.getByTestId("draft-screen")).not.toHaveTextContent("feedback/pending.json");
     expect(screen.getByTestId("draft-request-context")).toHaveTextContent("<AMOUNT_1>");
     expect(screen.getByTestId("draft-request-context")).toHaveTextContent("<DATE_1>");
 
@@ -260,12 +271,14 @@ describe("DraftScreen", () => {
       "Short casual note description.",
     );
     expect(within(option1).getByTestId("option-subject-1")).toHaveTextContent("Subject 1");
+    expect(within(option1).getByText("Hidden details")).toBeInTheDocument();
     expect(within(option1).getByTestId("voice-badge-1")).toHaveTextContent(
-      "Voice Check passed",
+      "Style match passed",
     );
     expect(within(option1).getByTestId("fact-badge-1")).toHaveTextContent(
-      "Fact Check passed",
+      "Facts check passed",
     );
+    expect(within(option1).getByRole("button", { name: "Show real details" })).toBeInTheDocument();
     const marks = within(screen.getByTestId("option-body-1")).getAllByTestId(
       "draft-placeholder",
     );
@@ -280,8 +293,14 @@ describe("DraftScreen", () => {
     expect(screen.getByTestId("draft-notes")).toHaveTextContent("extrapolation");
     expect(screen.getByTestId("draft-exemplar-ids")).toHaveTextContent("em_en_pay_0");
     expect(screen.getByTestId("draft-all-checks")).toHaveTextContent("All checks passed");
-    expect(screen.getByTestId("draft-check-summary")).toHaveTextContent("Fix rounds: 0");
-    expect(screen.getByTestId("draft-check-summary")).toHaveTextContent("Composer calls: 1");
+    expect(screen.getByTestId("draft-voice-summary-badge")).toHaveTextContent("Style match passed");
+    expect(screen.getByTestId("draft-fact-summary-badge")).toHaveTextContent("Facts check passed");
+    const checkDetails = screen.getByTestId("draft-check-details");
+    expect(checkDetails).not.toHaveAttribute("open");
+    await user.click(within(screen.getByTestId("draft-checks")).getByText("Technical details"));
+    expect(checkDetails).toHaveAttribute("open");
+    expect(screen.getByTestId("draft-check-summary")).toHaveTextContent("Fix-and-recheck rounds: 0");
+    expect(screen.getByTestId("draft-check-summary")).toHaveTextContent("AI writing runs: 1");
 
     const listItem = screen.getByTestId(`draft-list-item-${draft.id}`);
     expect(listItem).toHaveTextContent("payment · English · client");
@@ -293,8 +312,11 @@ describe("DraftScreen", () => {
     const user = userEvent.setup();
     render(<DraftScreen api={api} />);
     await screen.findByTestId("draft-empty");
-    await user.type(screen.getByLabelText("Recipient / relationship"), "client");
-    await user.type(screen.getByLabelText("Context"), "Literal 5000 EGP due 12 March 2026");
+    await user.type(screen.getByLabelText("Relationship"), "client");
+    await user.type(
+      screen.getByLabelText("What should the email say?"),
+      "Literal 5000 EGP due 12 March 2026",
+    );
     await user.click(screen.getByRole("checkbox", { name: /Send context as typed/ }));
     await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
     expect(api.generate).toHaveBeenCalledWith({
@@ -343,8 +365,10 @@ describe("DraftScreen", () => {
     expect(await screen.findByTestId("draft-request-context")).toHaveTextContent(
       "Old saved context for the vendor.",
     );
-    expect(screen.getByLabelText("Recipient / relationship")).toHaveValue("vendor");
-    expect(screen.getByLabelText("Context")).toHaveValue("Old saved context for the vendor.");
+    expect(screen.getByLabelText("Relationship")).toHaveValue("vendor");
+    expect(screen.getByLabelText("What should the email say?")).toHaveValue(
+      "Old saved context for the vendor.",
+    );
     expect(screen.getByTestId("option-subject-1")).toHaveTextContent("Old subject 1");
     expect(screen.getByTestId("draft-list-item-draft_old")).toHaveAttribute(
       "aria-current",
@@ -352,11 +376,14 @@ describe("DraftScreen", () => {
     );
 
     await user.click(screen.getByTestId("draft-list-item-draft_new"));
-    expect(await screen.findByTestId("draft-id")).toHaveTextContent("draft_new");
+    const newDraftDetails = await screen.findByTestId("draft-summary-details");
+    expect(newDraftDetails).not.toHaveAttribute("open");
+    await user.click(within(newDraftDetails).getByText("Show details"));
+    expect(within(newDraftDetails).getByTestId("draft-id")).toHaveTextContent("draft_new");
     expect(screen.getByTestId("draft-request-context")).toHaveTextContent(
       "Newer saved context for the client.",
     );
-    expect(screen.getByLabelText("Recipient / relationship")).toHaveValue("client");
+    expect(screen.getByLabelText("Relationship")).toHaveValue("client");
     expect(screen.getByTestId("draft-list-item-draft_new")).toHaveAttribute(
       "aria-current",
       "true",
@@ -409,17 +436,19 @@ describe("DraftScreen", () => {
       "Unresolved after 2 fix round(s)",
     );
     expect(screen.getByTestId("draft-fact-summary-badge")).toHaveTextContent(
-      "Fact Check failed",
+      "Facts check failed",
     );
-    expect(screen.getByTestId("fact-badge-2")).toHaveTextContent("Fact Check failed");
-    expect(screen.getByTestId("fact-badge-1")).toHaveTextContent("Fact Check passed");
+    expect(screen.getByTestId("fact-badge-2")).toHaveTextContent("Facts check failed");
+    expect(screen.getByTestId("fact-badge-1")).toHaveTextContent("Facts check passed");
     expect(screen.getByTestId("fact-issues-2")).toHaveTextContent("replaced with [DATE_1]");
     expect(screen.getByTestId("option-body-2")).toHaveTextContent("[DATE_1]");
     expect(screen.getByTestId("draft-fact-replacements")).toHaveTextContent(
       "Option 2: untraced date replaced with [DATE_1]",
     );
     expect(screen.queryByTestId("draft-all-checks")).not.toBeInTheDocument();
-    expect(screen.getByTestId("draft-check-summary")).toHaveTextContent("Fix rounds: 2");
+    expect(screen.getByTestId("draft-check-summary")).toHaveTextContent(
+      "Fix-and-recheck rounds: 2",
+    );
   });
 
   it("shows validation, failure, and request error states", async () => {
@@ -449,7 +478,10 @@ describe("DraftScreen", () => {
     expect(await screen.findByTestId("draft-invalid")).toHaveTextContent(
       "context: Describe what the email should say.",
     );
-    expect(screen.getByLabelText("Context")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("What should the email say?")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
 
     await user.click(generateButton);
     const failure = await screen.findByTestId("draft-error");
@@ -492,8 +524,11 @@ describe("DraftScreen", () => {
     const user = userEvent.setup();
     render(<DraftScreen api={api} />);
     await screen.findByTestId("draft-empty");
-    await user.type(screen.getByLabelText("Recipient / relationship"), "client");
-    await user.type(screen.getByLabelText("Context"), "Tell the client the invoice is due.");
+    await user.type(screen.getByLabelText("Relationship"), "client");
+    await user.type(
+      screen.getByLabelText("What should the email say?"),
+      "Tell the client the invoice is due.",
+    );
     await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
     await screen.findByTestId("draft-error");
     const switchButton = screen.getByRole("button", {
@@ -525,12 +560,15 @@ describe("DraftScreen", () => {
     const user = userEvent.setup();
     render(<DraftScreen api={api} />);
     await screen.findByTestId("draft-empty");
-    await user.type(screen.getByLabelText("Recipient / relationship"), "client");
-    await user.type(screen.getByLabelText("Context"), "Tell the client the invoice is due.");
+    await user.type(screen.getByLabelText("Relationship"), "client");
+    await user.type(
+      screen.getByLabelText("What should the email say?"),
+      "Tell the client the invoice is due.",
+    );
     await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
     await screen.findByTestId("draft-error");
     expect(
-      screen.getByRole("button", { name: "Switch to free OpenCode profile" }),
+      screen.getByRole("button", { name: "Switch to free built-in AI service" }),
     ).toBeInTheDocument();
   });
 
@@ -586,8 +624,8 @@ describe("DraftScreen", () => {
       />,
     );
     await screen.findByTestId("draft-empty");
-    await user.type(screen.getByLabelText("Recipient / relationship"), "rcpt_client_a");
-    await user.type(screen.getByLabelText("Context"), "Reply about the new quote");
+    await user.type(screen.getByLabelText("Relationship"), "rcpt_client_a");
+    await user.type(screen.getByLabelText("What should the email say?"), "Reply about the new quote");
     await user.click(screen.getByRole("button", { name: "Accept suggestion seam" }));
     await user.click(screen.getByRole("button", { name: "Generate 3 Options" }));
     expect(seen[seen.length - 1]).toMatchObject({
@@ -633,8 +671,7 @@ describe("App Draft navigation", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("Model provider");
-    await user.click(screen.getByRole("button", { name: "Draft" }));
+    await user.click(await screen.findByRole("button", { name: "Write an email" }));
     expect(await screen.findByTestId("draft-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("draft-options")).toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("get_draft_snapshot");
