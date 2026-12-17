@@ -78,36 +78,36 @@ impl AnswerBankErrorCode {
         match self {
             Self::MissingBundle => (
                 "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so the Answer Bank cannot run.",
+                "The bundled helpers are missing, so Saved answers cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before working with the Answer Bank.",
-                "Complete the Workspace setup steps, then open Answer bank again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before reviewing saved answers.",
+                "Finish setting up your folder, then open Saved answers again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted learning emails in data/safe/emails_redacted.jsonl yet.",
-                "Run the pilot, approve Checkpoint 1, and finish the full redaction run before extracting the Answer Bank.",
+                "Try a few emails, approve Review step 1, and process all your mail before reviewing saved answers.",
             ),
             Self::StateMissing => (
-                "No Answer Bank entries yet",
-                "Run extraction first to create profile/answer_bank.jsonl.",
-                "Choose Extract Answer Bank on the Answer bank screen.",
+                "No saved answers yet",
+                "Extract saved answers first.",
+                "Choose Extract answers on the Saved answers screen.",
             ),
             Self::StateInvalid => (
-                "Answer Bank files could not be read",
-                "The Answer Bank file is not valid. Nothing was overwritten.",
-                "Fix or remove profile/answer_bank.jsonl, then extract again.",
+                "Saved answers could not be read",
+                "The saved answers file is not valid. Nothing was overwritten.",
+                "Fix or remove the saved answers file, then extract again.",
             ),
             Self::UnknownEntry => (
-                "Answer Bank entry not found",
-                "That Answer Bank entry id is not in the current bank.",
-                "Reload the Answer bank screen and try again.",
+                "Saved answer not found",
+                "That saved answer is not in your list.",
+                "Reload Saved answers and try again.",
             ),
             Self::InvalidSensitivity => (
-                "Invalid Sensitivity Class",
+                "Invalid privacy handling",
                 "Only LOW and MASKED can be assigned from the class editor.",
                 "Choose LOW or MASKED. NEVER STORE material is always excluded.",
             ),
@@ -132,24 +132,24 @@ impl AnswerBankErrorCode {
                 "Use k=5 or a smaller positive number.",
             ),
             Self::Timeout => (
-                "Answer Bank step timed out",
+                "Saved answers step timed out",
                 "The pipeline script did not finish in time.",
                 "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
             ),
             Self::MalformedOutput => (
-                "Unexpected Answer Bank output",
+                "Unexpected saved answers output",
                 "The pipeline script returned output that could not be read. No raw mail was displayed.",
                 "Run Diagnostics to verify the bundled pipeline, then try again.",
             ),
             Self::InvocationFailed => (
-                "Answer Bank step could not run",
+                "Saved answers step could not run",
                 "The pipeline stopped before returning a usable result.",
                 "Open Diagnostics to verify the bundled Python pipeline, then try again.",
             ),
             Self::StoreFailed => (
-                "Answer Bank files could not be saved",
-                "The Answer Bank, state, or private facts file could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Saved answers could not be saved",
+                "The saved answers or private details file could not be saved.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -703,13 +703,13 @@ pub fn get_answer_bank_snapshot(workspace: &Path) -> AnswerBankSnapshot {
             }
             if invalid_lines > 0 {
                 problem = Some(format!(
-                    "{invalid_lines} Answer Bank line(s) could not be read. Nothing was overwritten."
+                    "{invalid_lines} saved answers line(s) could not be read. Nothing was overwritten."
                 ));
             }
         }
         Err(err) if err.kind() == ErrorKind::NotFound => {}
         Err(_) => {
-            problem = Some("The Answer Bank file could not be read.".to_string());
+            problem = Some("The saved answers file could not be read.".to_string());
         }
     }
 
@@ -726,7 +726,7 @@ pub fn get_answer_bank_snapshot(workspace: &Path) -> AnswerBankSnapshot {
             Err(_) => {
                 if problem.is_none() {
                     problem = Some(
-                        "The Answer Bank state file could not be read. Run extraction again."
+                        "The saved answers state file could not be read. Extract saved answers again."
                             .to_string(),
                     );
                 }

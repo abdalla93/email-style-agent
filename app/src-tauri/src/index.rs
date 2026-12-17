@@ -227,14 +227,14 @@ impl IndexErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before using the hybrid index.",
-                "Complete the Workspace setup steps, then open Index again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before setting up search.",
+                "Finish setting up your folder, then open Search again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted emails in data/safe yet, so there is nothing to index.",
-                "Run the pilot and approve Checkpoint 1 to create the Safe Zone redacted datasets first.",
+                "Try a few emails and approve Review step 1 to prepare your emails first.",
             ),
             Self::InvalidModel => (
                 "Unknown embedding model",
@@ -278,7 +278,7 @@ impl IndexErrorCode {
             ),
             Self::CacheDirInvalid => (
                 "Model cache folder is not allowed",
-                "The model cache must be a folder outside the Workspace and the repository.",
+                "The search add-on cache must be a folder outside your folder and this app.",
                 "Set EMAIL_STYLE_AGENT_MODEL_CACHE to a cache folder outside the repo, for example H:\\work\\email-target\\model-cache.",
             ),
             Self::Timeout => (
@@ -298,8 +298,8 @@ impl IndexErrorCode {
             ),
             Self::StoreFailed => (
                 "Embedding choice could not be saved",
-                "The embedding approval record could not be written to profile/embeddings.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The search add-on choice could not be saved in your folder.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }

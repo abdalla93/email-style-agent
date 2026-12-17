@@ -154,13 +154,13 @@ impl PilotErrorCode {
         match self {
             Self::MissingBundle => (
                 "Bundled Python pipeline is missing",
-                "The bundled Python interpreter, required wheels, or pipeline scripts are missing, so the pilot cannot run.",
+                "The bundled helpers are missing, so Try a few emails cannot run.",
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before running the pilot.",
-                "Complete the Workspace setup steps, then run the pilot again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before trying a few emails.",
+                "Finish setting up your folder, then try a few emails again.",
             ),
             Self::NoEmails => (
                 "No imported mail found",
@@ -168,34 +168,34 @@ impl PilotErrorCode {
                 "Open Mail sources, add your Outlook (classic desktop) source, and import the Sent Items folder first.",
             ),
             Self::SetupMissing | Self::SetupInvalid => (
-                "Workspace setup is incomplete",
-                "The Workspace has no readable sending-address setup, so the pilot cannot build the name map.",
-                "Finish Workspace setup with your display names and sending addresses, then run the pilot again.",
+                "Folder setup is incomplete",
+                "Your folder has no readable sending addresses, so Try a few emails cannot check names.",
+                "Finish setting up your folder with your display names and sending addresses, then try a few emails again.",
             ),
             Self::TestsFailed => (
                 "Pipeline tests failed",
-                "The pipeline test suite did not pass, so the pilot was not run.",
-                "Open Diagnostics to see the failed test ids, fix the pipeline, then run the pilot again.",
+                "The built-in checks did not pass, so Try a few emails did not run.",
+                "Open Troubleshooting to see the failed checks, fix the problem, then try a few emails again.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
-                "The Safe Zone audit found residual private values. The pilot is blocked until the audit reports 0 hits.",
-                "Review the Private Zone side-by-side file and unredacted candidates, add names to names.txt, and run the pilot again.",
+                "Privacy check still found private details",
+                "The privacy check still found private details, so Try a few emails is paused until the check is clean.",
+                "Review the side-by-side comparison and names to check, add any missing names, then try a few emails again.",
             ),
             Self::Timeout => (
-                "Pilot timed out",
-                "The pilot pipeline did not finish in time.",
+                "Try a few emails timed out",
+                "Checking a few emails did not finish in time.",
                 "Try again. For very large exports, import a smaller Sent Items PST first.",
             ),
             Self::MalformedOutput => (
-                "Unexpected pilot output",
-                "The pilot script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try the pilot again.",
+                "Unexpected result from Try a few emails",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try a few emails again.",
             ),
             Self::InvocationFailed => (
-                "Pilot could not run",
-                "The pipeline stopped before returning a pilot report.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try the pilot again.",
+                "Try a few emails could not run",
+                "The check stopped before returning a report.",
+                "Open Troubleshooting to check the bundled helpers, then try a few emails again.",
             ),
         }
     }
@@ -279,14 +279,14 @@ fn run_error_outcome(error: RunError) -> PilotOutcome {
     match error {
         RunError::Timeout { seconds } => failure_with_message(
             PilotErrorCode::Timeout,
-            format!("The pilot pipeline did not finish within {seconds} seconds."),
+            format!("Try a few emails did not finish within {seconds} seconds."),
         ),
         RunError::Invocation(_) => failure_without_detail(PilotErrorCode::InvocationFailed),
         RunError::Malformed(detail) => {
             let message = if detail.is_empty() {
-                "The pilot script returned output that could not be read.".to_string()
+                "The check returned output that could not be read.".to_string()
             } else {
-                format!("The pilot script returned unexpected output ({detail}).")
+                format!("The check returned unexpected output ({detail}).")
             };
             failure_with_message(PilotErrorCode::MalformedOutput, message)
         }
@@ -295,9 +295,9 @@ fn run_error_outcome(error: RunError) -> PilotOutcome {
 
 fn parse_last_json_line(stdout: &str) -> Result<serde_json::Value, String> {
     let Some(line) = stdout.lines().rev().find(|line| !line.trim().is_empty()) else {
-        return Err("The pilot script returned no output.".to_string());
+        return Err("The check returned no output.".to_string());
     };
-    serde_json::from_str(line).map_err(|_| "The pilot script returned invalid output.".to_string())
+    serde_json::from_str(line).map_err(|_| "The check returned invalid output.".to_string())
 }
 
 fn script_error_failure(value: &serde_json::Value, code_text: &str) -> PilotOutcome {
@@ -312,7 +312,7 @@ fn script_error_failure(value: &serde_json::Value, code_text: &str) -> PilotOutc
             failure_with_message(
                 code,
                 format!(
-                    "The Safe Zone audit found {hits} residual private match(es). The pilot is blocked until the audit reports 0 hits."
+                    "The privacy check found private details ({hits} match(es)). Try a few emails is paused until the check is clean."
                 ),
             )
         }
@@ -328,7 +328,7 @@ fn parse_pilot_script_output(
     if output.timed_out {
         return failure_with_message(
             PilotErrorCode::Timeout,
-            format!("The pilot pipeline did not finish within {seconds} seconds."),
+            format!("Try a few emails did not finish within {seconds} seconds."),
         );
     }
     let parsed = parse_last_json_line(&output.stdout);
@@ -349,7 +349,7 @@ fn parse_pilot_script_output(
                 if let Some(line) = output.safe_failure_line() {
                     return failure_with_message(
                         PilotErrorCode::InvocationFailed,
-                        format!("The pilot pipeline stopped ({line})."),
+                        format!("The check stopped ({line})."),
                     );
                 }
                 return failure_without_detail(PilotErrorCode::InvocationFailed);
@@ -359,7 +359,7 @@ fn parse_pilot_script_output(
                 Err(_) => {
                     return failure_with_message(
                         PilotErrorCode::MalformedOutput,
-                        "The pilot script returned an unreadable report.".to_string(),
+                        "The check returned an unreadable report.".to_string(),
                     );
                 }
             };
@@ -367,7 +367,7 @@ fn parse_pilot_script_output(
                 return failure_with_message(
                     PilotErrorCode::AuditHits,
                     format!(
-                        "The Safe Zone audit found {} residual private match(es). The pilot is blocked until the audit reports 0 hits.",
+                        "The privacy check found private details ({} match(es)). Try a few emails is paused until the check is clean.",
                         raw.audit.hits
                     ),
                 );
@@ -398,7 +398,7 @@ fn parse_pilot_script_output(
                 if let Some(line) = output.safe_failure_line() {
                     return failure_with_message(
                         PilotErrorCode::InvocationFailed,
-                        format!("The pilot pipeline stopped ({line})."),
+                        format!("The check stopped ({line})."),
                     );
                 }
                 return failure_without_detail(PilotErrorCode::InvocationFailed);
@@ -442,7 +442,7 @@ pub fn run_pilot(
         return failure_with_message(
             PilotErrorCode::TestsFailed,
             format!(
-                "The pipeline test suite did not pass ({} passed, {} failed, {} skipped). The pilot was not run.",
+                "The built-in checks did not pass ({} passed, {} failed, {} skipped). Try a few emails did not run.",
                 tests.passed, tests.failed, tests.skipped
             ),
         );
@@ -593,7 +593,8 @@ mod tests {
         {
             PilotOutcome::Failure { code, message, .. } => {
                 assert_eq!(code, PilotErrorCode::AuditHits);
-                assert!(message.contains("3 residual"));
+                assert!(message.contains("private details"));
+                assert!(message.contains("3 match"));
             }
             other => panic!("expected Failure, got {other:?}"),
         }

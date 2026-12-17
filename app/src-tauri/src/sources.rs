@@ -107,7 +107,7 @@ pub const SOURCE_TYPE_CATALOG: [SourceTypeDescriptor; 8] = [
         id: PROVIDER_OUTLOOK_PST,
         label: "Outlook (classic desktop)",
         prefix: "outlook",
-        description: "Export Sent Items to a .pst file, then convert Sent mail to .eml files in your Private Zone.",
+        description: "Export Sent Items to a .pst file, then convert Sent mail to .eml files on this PC.",
         available: true,
         availability_note: None,
         network: false,
@@ -587,14 +587,14 @@ impl SourceErrorCode {
                 "Inspect the export again and choose from the listed entries.",
             ),
             Self::SetupMissing | Self::SetupInvalid => (
-                "Workspace setup is incomplete",
-                "The Workspace has no readable sending-address setup, so Sent mail cannot be verified.",
-                "Finish Workspace setup with your sending addresses, then try again.",
+                "Folder setup is incomplete",
+                "Your folder has no readable sending addresses, so sent mail cannot be verified.",
+                "Finish setting up your folder with your sending addresses, then try again.",
             ),
             Self::NoConfiguredAddresses => (
                 "No sending addresses configured",
-                "Workspace setup has no sending addresses, so Sent mail cannot be verified.",
-                "Add your sending addresses in Workspace setup, then try again.",
+                "Your folder has no sending addresses, so Sent mail cannot be verified.",
+                "Add your sending addresses in your folder setup, then try again.",
             ),
             Self::NoFoldersSelected => (
                 "No folders selected",
@@ -618,7 +618,7 @@ impl SourceErrorCode {
             ),
             Self::UnknownSource => (
                 "Source not found",
-                "This source is not recorded in the Workspace.",
+                "This mail import is not recorded in your folder.",
                 "Add the Outlook source again from Mail sources.",
             ),
             Self::UnsupportedSourceType => (
@@ -648,13 +648,13 @@ impl SourceErrorCode {
             ),
             Self::StoreFailed => (
                 "Source list could not be saved",
-                "The Workspace source list (data/safe/sources.json) could not be written. Your previous converted mail was kept.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The mail import list could not be saved. Your previous converted mail was kept.",
+                "Check that your folder is writable, then try again.",
             ),
             Self::ReplaceFailed => (
                 "Converted mail could not be replaced",
-                "The new export could not be swapped into the Private Zone. Your previous converted mail was kept.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The new export could not be saved on this PC. Your previous converted mail was kept.",
+                "Check that your folder is writable, then try again.",
             ),
             Self::InvalidLabel => (
                 "Source name is invalid",
@@ -663,8 +663,8 @@ impl SourceErrorCode {
             ),
             Self::SourcesStoreCorrupt => (
                 "Source list could not be read",
-                "The Workspace source list (data/safe/sources.json) is unreadable or has an unsupported schema.",
-                "Restore data/safe/sources.json from backup or choose another Workspace.",
+                "The mail import list is unreadable or has an unsupported format.",
+                "Fix the mail import list or choose another folder.",
             ),
             Self::AuthFailed => (
                 "IMAP sign-in was rejected",
@@ -708,8 +708,8 @@ impl SourceErrorCode {
             ),
             Self::ProfileMissing => (
                 "Connection profile is missing",
-                "This Network Source has no saved connection profile in the Private Zone.",
-                "Add the Source again with its mail server details; existing converted mail stays in the Private Zone.",
+                "This connected mailbox has no saved sign-in details on this PC.",
+                "Add this mail import again with its mail server details; existing converted mail stays on this PC.",
             ),
             Self::ProfileInvalid => (
                 "Connection profile is unreadable",
@@ -718,8 +718,8 @@ impl SourceErrorCode {
             ),
             Self::ProfileWriteFailed => (
                 "Connection profile could not be saved",
-                "The connection profile could not be written to the Private Zone. No converted mail was replaced.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The connection details could not be saved on this PC. No converted mail was replaced.",
+                "Check that your folder is writable, then try again.",
             ),
             Self::NotNetworkSource => (
                 "Not a Network Source",
@@ -856,8 +856,8 @@ impl SourceErrorCode {
                 ),
                 Self::ProfileMissing => (
                     "Sign-in profile is missing",
-                    "This Microsoft 365 / Outlook.com source has no saved client ID and account profile in the Private Zone.",
-                    "Add the Source again; existing converted mail stays in the Private Zone.",
+                    "This Microsoft 365 / Outlook.com connection has no saved sign-in details on this PC.",
+                    "Add this mail import again; existing converted mail stays on this PC.",
                 ),
                 Self::ProfileInvalid => (
                     "Sign-in profile is unreadable",
@@ -866,8 +866,8 @@ impl SourceErrorCode {
                 ),
                 Self::ProfileWriteFailed => (
                     "Sign-in profile could not be saved",
-                    "The client ID and account profile could not be written to the Private Zone. No converted mail was replaced.",
-                    "Check that the Workspace folder is writable, then sign in again.",
+                    "The sign-in details could not be saved on this PC. No converted mail was replaced.",
+                    "Check that your folder is writable, then sign in again.",
                 ),
                 Self::NoSentCandidates => (
                     "Sent Items folder not found",
@@ -952,8 +952,8 @@ impl SourceErrorCode {
                 ),
                 Self::AdapterFailed => (
                     "Thunderbird import failed",
-                    "The Thunderbird Adapter could not complete. The original Thunderbird profile was not modified.",
-                    "Close Thunderbird, check the profile folder or mbox file and try again, or run Diagnostics.",
+                    "The Thunderbird import could not finish. Your original Thunderbird profile was not changed.",
+                    "Close Thunderbird, check the profile folder or mbox file and try again, or open Troubleshooting.",
                 ),
                 Self::Timeout => (
                     "Thunderbird Adapter timed out",
@@ -1908,7 +1908,7 @@ pub fn add_source(workspace: &Path, now: &str, source_type: &str, label: &str) -
     }
     if !workspace.join("profile").join("setup_state.json").is_file() {
         return AddSourceOutcome::Failed {
-            message: "This Workspace is not set up yet. Finish Workspace setup before adding a mail source."
+            message: "This Workspace is not set up yet. Finish setting up your folder before adding a mail source."
                 .to_string(),
         };
     }

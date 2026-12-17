@@ -99,7 +99,7 @@ pub fn free_model_profile() -> FreeModelProfile {
         agent: WRITER_AGENT_ID.to_string(),
         price_note: "$0 while free (limited time)".to_string(),
         context_note: "200K context · zero-retention provider".to_string(),
-        summary: "DeepSeek V4.1 Flash 1017 through the OpenCode CLI using your stored OpenCode sign-in. Writer-only with all tools denied. No API key needed.".to_string(),
+        summary: "Free built-in AI service. Writes text only and needs no API key.".to_string(),
         is_default: true,
     }
 }
@@ -468,7 +468,7 @@ fn free_limit_failure(detail: Option<String>) -> FreeModelTestOutcome {
         code: FreeModelErrorCode::FreeLimit,
         title: "Free usage limit reached".to_string(),
         message: "OpenCode's free model usage limit was reached (HTTP 429).".to_string(),
-        hint: Some("Switch to the NVIDIA NIM fallback profile in Settings, or wait for the free limit to reset and try again.".to_string()),
+        hint: Some("Switch to the NVIDIA NIM fallback AI service in Settings, or wait for the free limit to reset and try again.".to_string()),
         can_switch_to_fallback: true,
         can_switch_to_free: false,
         detail,
@@ -505,8 +505,7 @@ fn invocation_failed(detail: Option<String>) -> FreeModelTestOutcome {
         title: "OpenCode test failed".to_string(),
         message: "OpenCode exited before returning a reply.".to_string(),
         hint: Some(
-            "Check the OpenCode CLI in a terminal (`opencode --version`) and try the test again."
-                .to_string(),
+            "Check that OpenCode is installed and up to date, then try the test again.".to_string(),
         ),
         can_switch_to_fallback: false,
         can_switch_to_free: false,

@@ -248,9 +248,9 @@ impl SuggestionFeedbackErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before recording suggestion feedback.",
-                "Complete the Workspace setup steps, then open the feedback panel again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before recording suggestion feedback.",
+                "Finish setting up your folder, then open the feedback panel again.",
             ),
             Self::InvalidLanguage => (
                 "Invalid language",
@@ -268,13 +268,13 @@ impl SuggestionFeedbackErrorCode {
                 "Reload the suggestions and choose valid feedback.",
             ),
             Self::AnswerBankMissing => (
-                "No Answer Bank entries yet",
-                "Extract the Answer Bank on the Answer bank screen before recording suggestion feedback.",
-                "Open Answer bank, choose Extract Answer Bank, then try again.",
+                "No saved answers yet",
+                "Extract saved answers on the Saved answers screen before recording suggestion feedback.",
+                "Open Saved answers, choose Extract answers, then try again.",
             ),
             Self::UnknownEntry => (
-                "Answer Bank entry not found",
-                "That Answer Bank entry id is not in the current bank.",
+                "Saved answer not found",
+                "That saved answer is not in your list.",
                 "Reload the suggestions and try again.",
             ),
             Self::Timeout => (
@@ -294,8 +294,8 @@ impl SuggestionFeedbackErrorCode {
             ),
             Self::StoreFailed => (
                 "Suggestion feedback could not be saved",
-                "The Answer Bank, state, facts, snapshot, or CHANGELOG could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Saved answers, preferences, or history could not be saved.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -761,7 +761,7 @@ pub fn record_suggestion_feedback(
     {
         return failure_with_message(
             SuggestionFeedbackErrorCode::StoreFailed,
-            "The suggestion feedback input could not be prepared in the Private Zone.".to_string(),
+            "The suggestion feedback input could not be prepared on this PC.".to_string(),
         );
     }
     let args: Vec<OsString> = vec![

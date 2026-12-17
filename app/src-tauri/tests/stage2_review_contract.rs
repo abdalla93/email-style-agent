@@ -745,8 +745,8 @@ fn approval_gate_blocks_audit_hits_and_missing_preconditions_without_leaking() {
         REVIEW_TIMEOUT,
     ));
     assert_eq!(code, ReviewErrorCode::AuditHits);
-    assert!(title.to_lowercase().contains("audit"));
-    assert!(message.contains("residual"));
+    assert!(title.to_lowercase().contains("privacy check"));
+    assert!(message.to_lowercase().contains("private details"));
     assert!(!hint.is_empty());
     let combined = format!("{title} {message} {hint}");
     assert!(!combined.contains(leaked_email));

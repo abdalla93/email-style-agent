@@ -86,19 +86,19 @@ impl RecipientsErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before working with recipient categories.",
-                "Complete the Workspace setup steps, then open Recipients again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before adding people you email.",
+                "Finish setting up your folder, then open People you email again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted learning emails in data/safe/emails_redacted.jsonl yet.",
-                "Run the pilot, approve Checkpoint 1, and finish the full redaction run before inferring recipient categories.",
+                "Try a few emails, approve Review step 1, and process all your mail before finding people you email.",
             ),
             Self::NoRecipients => (
                 "No Recipient Aliases found",
                 "The redacted emails do not carry any Recipient Aliases yet.",
-                "Re-run the pilot/full redaction run, then infer recipient categories again.",
+                "Try a few emails and approve Review step 1 again, then find people you email again.",
             ),
             Self::StateMissing => (
                 "No recipient categories inferred yet",
@@ -107,7 +107,7 @@ impl RecipientsErrorCode {
             ),
             Self::StateInvalid => (
                 "Recipient category state could not be read",
-                "The profile/recipients_state.json file is not valid. Nothing was overwritten.",
+                "The people you email state file is not valid. Nothing was overwritten.",
                 "Fix or remove the state file, then run inference again.",
             ),
             Self::UnknownAlias => (
@@ -148,7 +148,7 @@ impl RecipientsErrorCode {
             Self::StoreFailed => (
                 "Recipient category files could not be saved",
                 "The recipient state, Markdown, people notes, or index tags could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }

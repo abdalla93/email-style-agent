@@ -373,7 +373,7 @@ fn run_nim_call(
             title: "NVIDIA NIM request timed out".to_string(),
             message: "NVIDIA NIM did not respond before the request timed out.".to_string(),
             hint: Some(
-                "Check your internet connection and try again. The free OpenCode profile is still available if NIM stays unreachable."
+                "Check your internet connection and try again. The free built-in AI service is still available if NVIDIA NIM stays unreachable."
                     .to_string(),
             ),
             can_switch_to_free: false,
@@ -385,7 +385,7 @@ fn run_nim_call(
             message: "The network request to NVIDIA NIM failed before a response was received."
                 .to_string(),
             hint: Some(
-                "Check your internet connection and try again, or switch back to the free OpenCode profile."
+                "Check your internet connection and try again, or switch back to the free built-in AI service."
                     .to_string(),
             ),
             can_switch_to_free: false,
@@ -417,7 +417,7 @@ fn evaluate_response(response: &HttpResponse, api_key: &str) -> NimTestOutcome {
             message: "The saved NVIDIA NIM key was not accepted (HTTP 401 unauthorized)."
                 .to_string(),
             hint: Some(
-                "Replace the key in the NVIDIA NIM profile settings with a valid nvapi- key, save it, and test again."
+                "Replace the key in the NVIDIA NIM AI service settings with a valid nvapi- key, save it, and test again."
                     .to_string(),
             ),
             can_switch_to_free: false,
@@ -429,7 +429,7 @@ fn evaluate_response(response: &HttpResponse, api_key: &str) -> NimTestOutcome {
             message: "NVIDIA NIM reported that the account has no credits left (HTTP 402 payment required)."
                 .to_string(),
             hint: Some(
-                "Switch to the free OpenCode profile in Settings to keep drafting, or check your NVIDIA NIM trial credits."
+                "Switch to the free built-in AI service in Settings to keep drafting, or check your NVIDIA NIM trial credits."
                     .to_string(),
             ),
             can_switch_to_free: true,
@@ -441,7 +441,7 @@ fn evaluate_response(response: &HttpResponse, api_key: &str) -> NimTestOutcome {
             message: "NVIDIA NIM is rate limiting requests right now (HTTP 429 too many requests)."
                 .to_string(),
             hint: Some(
-                "Switch to the free OpenCode profile in Settings, or wait a moment and test again (the NIM trial allows about 40 requests per minute)."
+                "Switch to the free built-in AI service in Settings, or wait a moment and test again (the NIM trial allows about 40 requests per minute)."
                     .to_string(),
             ),
             can_switch_to_free: true,
@@ -554,7 +554,7 @@ fn missing_key_failure() -> NimFailure {
         title: "NVIDIA NIM key not saved".to_string(),
         message: "No NVIDIA NIM API key is stored in Windows Credential Manager yet.".to_string(),
         hint: Some(
-            "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and test again."
+            "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and test again."
                 .to_string(),
         ),
         can_switch_to_free: false,

@@ -168,9 +168,9 @@ impl ReplyDraftErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before drafting a reply.",
-                "Complete the Workspace setup steps, then open Reply again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before replying to an email.",
+                "Finish setting up your folder, then open Reply to an email again.",
             ),
             Self::IntakeMissing => (
                 "No reply intake yet",
@@ -183,13 +183,13 @@ impl ReplyDraftErrorCode {
                 "Run Redact and analyze on the incoming email again, then choose Draft reply.",
             ),
             Self::InvalidRequest => (
-                "Reply Draft Request is incomplete",
+                "Reply Email details are incomplete",
                 "Check the language override and accepted Suggestions, then try again.",
                 "Choose the incoming language (default), English, Arabic, or Mixed and retry.",
             ),
             Self::PromptInvalid => (
                 "Reply prompt could not be built",
-                "The Workspace Reply prompt override could not be rendered for this reply.",
+                "The reply instruction override could not be read for this reply.",
                 "Open the Prompt editor, check the Reply template variables, and reset or fix the override.",
             ),
             Self::ComposerUnavailable => (
@@ -205,22 +205,22 @@ impl ReplyDraftErrorCode {
             Self::ComposerLimit => (
                 "Free usage limit reached",
                 "OpenCode's free model usage limit was reached while drafting reply Options.",
-                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+                "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
                 "NVIDIA NIM key not saved",
                 "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
-                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerAuthFailed => (
                 "NVIDIA NIM rejected the API key (401)",
                 "The saved NVIDIA NIM key was not accepted.",
-                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Replace the key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerCreditsExhausted => (
                 "NVIDIA NIM credits exhausted (402)",
                 "NVIDIA NIM reported that the account has no credits left.",
-                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+                "Switch to the free built-in AI service, or check your NVIDIA NIM trial credits.",
             ),
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
@@ -235,7 +235,7 @@ impl ReplyDraftErrorCode {
             Self::ComposerNetwork => (
                 "Could not reach NVIDIA NIM",
                 "The network request to NVIDIA NIM failed before a response was received.",
-                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
+                "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::EmptyOutput => (
                 "Empty Composer reply",
@@ -270,7 +270,7 @@ impl ReplyDraftErrorCode {
             Self::StoreFailed => (
                 "Reply Draft could not be saved",
                 "The reply Draft could not be written to drafts/ or feedback/pending.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -625,13 +625,13 @@ fn normalize_accepted(
             if !placeholder_only(&value) && !value.contains('<') && !value.contains('[') {
                 return Err(invalid(
                     "acceptedSuggestions",
-                    "MASKED Suggestions can only be accepted as placeholders.",
+                    "Suggestions shown as hidden details can only be accepted as hidden details.",
                 ));
             }
             if crate::restore::extract_placeholders(&value).is_empty() {
                 return Err(invalid(
                     "acceptedSuggestions",
-                    "MASKED Suggestions can only be accepted as placeholders.",
+                    "Suggestions shown as hidden details can only be accepted as hidden details.",
                 ));
             }
         }
@@ -1493,7 +1493,7 @@ pub fn preview_reply_question_suggestions(
                     note = view.note.or_else(|| {
                         if suggestions.is_empty() {
                             Some(
-                                "No Answer Bank suggestions matched this question; type a custom answer."
+                                "No saved answer suggestions matched this question; type a custom answer."
                                     .to_string(),
                             )
                         } else {
@@ -1757,14 +1757,14 @@ pub fn generate_reply_draft(
     );
     match retrieval.status.as_str() {
         "no_index" => notes.push(
-            "No Safe Zone index is built yet; continuing without retrieved exemplars.".to_string(),
+            "No search index is built yet; continuing without past email examples.".to_string(),
         ),
         "unavailable" => notes.push(format!(
-            "Exemplar retrieval was unavailable ({}); continuing without exemplars.",
+            "Past email examples were unavailable ({}); continuing without them.",
             retrieval.reason.as_deref().unwrap_or("unknown")
         )),
         "empty" => notes.push(
-            "No same-language exemplars matched this reply type and incoming tone; continuing with the Style Profile."
+            "No same-language past email examples matched this reply type and tone; continuing with your writing style."
                 .to_string(),
         ),
         _ => {}

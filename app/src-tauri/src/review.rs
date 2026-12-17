@@ -90,9 +90,9 @@ impl ReviewErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before reviewing redaction.",
-                "Complete the Workspace setup steps, then open the review screen again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before checking what's hidden.",
+                "Finish setting up your folder, then open Check what's hidden again.",
             ),
             Self::NoEmails => (
                 "No imported mail found",
@@ -100,18 +100,18 @@ impl ReviewErrorCode {
                 "Open Mail sources, add your Outlook (classic desktop) source, and import the Sent Items folder first.",
             ),
             Self::SetupMissing | Self::SetupInvalid => (
-                "Workspace setup is incomplete",
+                "Folder setup is incomplete",
                 "The Workspace has no readable sending-address setup, so email cannot be parsed for review.",
-                "Finish Workspace setup with your display names and sending addresses, then try again.",
+                "Finish setting up your folder with your display names and sending addresses, then try again.",
             ),
             Self::PilotRequired => (
-                "Run the pilot first",
-                "No pilot redaction data exists yet, so there is nothing to review or approve.",
-                "Open Pilot, run a pilot batch, then return to the review screen.",
+                "Try a few emails first",
+                "No test run exists yet, so there is nothing to review or approve.",
+                "Open Try a few emails, run a test on a few emails, then return to Check what's hidden.",
             ),
             Self::AlreadyApproved => (
-                "Checkpoint 1 already passed",
-                "Checkpoint 1 was already approved and the full run is recorded for this Workspace.",
+                "Review step 1 already passed",
+                "Review step 1 was already approved and all your mail is processed for this folder.",
                 "Review the full-run summary below; name-map edits are frozen after approval.",
             ),
             Self::InvalidName => (
@@ -121,43 +121,43 @@ impl ReviewErrorCode {
             ),
             Self::TestsFailed => (
                 "Pipeline tests failed",
-                "The pipeline test suite did not pass, so approval is blocked and the full run was not started.",
-                "Open Diagnostics to see the failed test ids, fix the pipeline, then return to Checkpoint 1.",
+                "The built-in checks did not pass, so approval is paused and processing all your mail was not started.",
+                "Open Troubleshooting to see the failed checks, fix the problem, then return to Review step 1.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
-                "The Safe Zone audit found residual private values. Approval and the full run are blocked until the audit reports 0 hits.",
-                "Review the side-by-side viewer and unknown-name candidates, add names to the map, and re-run redaction.",
+                "Privacy check still found private details",
+                "The privacy check found private details. Approval and processing all your mail are blocked until the check is clean.",
+                "Review the side-by-side comparison and names to check, add any missing names, then try hiding personal details again.",
             ),
             Self::Timeout => (
-                "Pipeline step timed out",
-                "The pipeline script did not finish in time.",
-                "Try again. For very large exports, check that the pipeline is healthy in Diagnostics.",
+                "Checking took too long",
+                "The check did not finish in time.",
+                "Try again. For very large exports, open Troubleshooting to check the bundled helpers.",
             ),
             Self::MalformedOutput => (
-                "Unexpected pipeline output",
-                "The pipeline script returned output that could not be read. No raw mail was displayed.",
-                "Run Diagnostics to verify the bundled pipeline, then try again.",
+                "Unexpected result",
+                "The check returned output that could not be read. No raw mail was shown.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::InvocationFailed => (
-                "Pipeline step could not run",
-                "The pipeline stopped before returning a usable result.",
-                "Open Diagnostics to verify the bundled Python pipeline, then try again.",
+                "The check could not run",
+                "The check stopped before returning a usable result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::RedactionFailed => (
-                "Redaction re-run failed",
-                "The redaction script could not re-run over the parsed pilot data.",
-                "Run the pilot again to rebuild parsed data, then retry the redaction re-run.",
+                "Hiding personal details failed",
+                "The App could not hide details again in the test run.",
+                "Try a few emails again to rebuild the data, then retry hiding personal details.",
             ),
             Self::AuditFailed => (
-                "Redaction audit could not run",
-                "The audit script stopped before reporting a result.",
-                "Open Diagnostics to verify the bundled pipeline, then retry.",
+                "Privacy check could not run",
+                "The privacy check stopped before reporting a result.",
+                "Open Troubleshooting to check the bundled helpers, then try again.",
             ),
             Self::StoreFailed => (
-                "Checkpoint outcome could not be saved",
-                "The Checkpoint 1 record could not be written to profile/checkpoint1.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Review step could not be saved",
+                "The Review step 1 record could not be saved in your folder.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -532,7 +532,7 @@ pub fn get_review_snapshot(workspace: &Path) -> ReviewOutcome {
         Ok(snapshot) => ReviewOutcome::Ready { snapshot },
         Err(code) => review_failure_with_message(
             code,
-            "A stored review or pilot report could not be read. Re-run the pilot to rebuild it."
+            "Stored review data or a test run report could not be read. Try a few emails again to rebuild it."
                 .to_string(),
         ),
     }
@@ -684,7 +684,7 @@ fn run_review_script(
             }
             Err(review_failure_with_message(
                 ReviewErrorCode::MalformedOutput,
-                "The pipeline script returned output that could not be read. No raw mail was displayed."
+                "The check returned output that could not be read. No raw mail was shown."
                     .to_string(),
             ))
         }
@@ -931,7 +931,7 @@ pub fn approve_checkpoint1(
         return checkpoint_failure_with_message(
             ReviewErrorCode::AuditHits,
             format!(
-                "The Safe Zone audit found {pre_hits} residual private match(es). Approval is blocked until the audit reports 0 hits."
+                "The privacy check found private details ({pre_hits} match(es)). Approval is blocked until the check is clean."
             ),
         );
     }
@@ -1003,7 +1003,7 @@ pub fn approve_checkpoint1(
                 checkpoint_failure_with_message(
                     ReviewErrorCode::AuditHits,
                     format!(
-                        "The Safe Zone audit found {hits} residual private match(es) after the full run. Both redacted datasets must audit at 0 hits."
+                        "The privacy check found private details ({hits} match(es)) after processing all your mail. Both email sets must pass the privacy check."
                     ),
                 )
             }
@@ -1044,7 +1044,7 @@ pub fn approve_checkpoint1(
         return checkpoint_failure_with_message(
             ReviewErrorCode::AuditHits,
             format!(
-                "The Safe Zone audit found {} residual private match(es) after the full run. Both redacted datasets must audit at 0 hits.",
+                "The privacy check found private details ({} match(es)) after processing all your mail. Both email sets must pass the privacy check.",
                 report.audit.hits
             ),
         );

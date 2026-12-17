@@ -219,9 +219,7 @@ pub fn free_provider_profile() -> ProviderProfile {
         runtime: "OpenCode CLI".to_string(),
         price_note: "$0 while free".to_string(),
         context_note: "200K context · zero-retention provider".to_string(),
-        summary: format!(
-            "Free DeepSeek V4.1 Flash through the OpenCode CLI using your stored OpenCode sign-in. Writer-only ({WRITER_AGENT_ID}) with all tools denied; no API key needed."
-        ),
+        summary: format!("Free built-in AI service. Writes text only and needs no API key."),
         is_default: true,
         is_fallback: false,
         requires_api_key: false,
@@ -238,7 +236,7 @@ pub fn nim_provider_profile() -> ProviderProfile {
         price_note: "Free trial credits (~1,000 credits · 40 RPM)".to_string(),
         context_note: "DeepSeek V4.1 Flash · OpenAI-compatible API".to_string(),
         summary: format!(
-            "Fallback DeepSeek V4.1 Flash called directly at {NIM_ENDPOINT_URL} with a nvapi- key stored in Windows Credential Manager."
+            "Optional fallback AI service with your own NVIDIA NIM API key saved in Windows Credential Manager."
         ),
         is_default: false,
         is_fallback: true,

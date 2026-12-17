@@ -102,14 +102,14 @@ impl EmailTypesErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before analyzing email types.",
-                "Complete the Workspace setup steps, then open Email types again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before sorting your email types.",
+                "Finish setting up your folder, then open Email types again.",
             ),
             Self::NoEmails => (
-                "No redacted Safe Zone emails found",
+                "No processed emails ready yet",
                 "There are no redacted learning emails in data/safe/emails_redacted.jsonl yet.",
-                "Run the pilot, approve Checkpoint 1, and finish the full redaction run before analyzing email types.",
+                "Try a few emails, approve Review step 1, and process all your mail before sorting your email types.",
             ),
             Self::StateMissing => (
                 "No email types analyzed yet",
@@ -118,7 +118,7 @@ impl EmailTypesErrorCode {
             ),
             Self::StateInvalid => (
                 "Email types state could not be read",
-                "The profile/email_types_state.json file is not valid. Nothing was overwritten.",
+                "The email types state file is not valid. Nothing was overwritten.",
                 "Fix or remove the state file, then run email types analysis again.",
             ),
             Self::InvalidLabels => (
@@ -144,27 +144,27 @@ impl EmailTypesErrorCode {
             Self::ComposerLimit => (
                 "Free usage limit reached",
                 "OpenCode's free model usage limit was reached while labeling email types.",
-                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+                "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
                 "NVIDIA NIM key not saved",
                 "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
-                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and run email types analysis again.",
+                "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerAuthFailed => (
                 "NVIDIA NIM rejected the API key (401)",
                 "The saved NVIDIA NIM key was not accepted.",
-                "Replace the key in the NVIDIA NIM profile settings, save it, and run email types analysis again.",
+                "Replace the key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerCreditsExhausted => (
                 "NVIDIA NIM credits exhausted (402)",
                 "NVIDIA NIM reported that the account has no credits left.",
-                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+                "Switch to the free built-in AI service, or check your NVIDIA NIM trial credits.",
             ),
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
                 "NVIDIA NIM is rate limiting requests right now.",
-                "Wait a moment and run email types analysis again, or switch to the free OpenCode profile.",
+                "Wait a moment and try again, or switch to the free built-in AI service.",
             ),
             Self::ComposerTimeout => (
                 "NVIDIA NIM request timed out",
@@ -174,7 +174,7 @@ impl EmailTypesErrorCode {
             Self::ComposerNetwork => (
                 "Could not reach NVIDIA NIM",
                 "The network request to NVIDIA NIM failed before a response was received.",
-                "Check your internet connection and run email types analysis again, or switch back to the free OpenCode profile.",
+                "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::Timeout => (
                 "Email types analysis timed out",
@@ -194,7 +194,7 @@ impl EmailTypesErrorCode {
             Self::StoreFailed => (
                 "Email types files could not be saved",
                 "The type files, weights, avoid phrases, signatures, or state could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }

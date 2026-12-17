@@ -123,9 +123,9 @@ impl LearningErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before using Pick, Edit, or Final.",
-                "Complete the Workspace setup steps, then open Draft or Reply again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before choosing or changing a draft.",
+                "Finish setting up your folder, then open Write an email or Reply to an email again.",
             ),
             Self::InvalidRequest => (
                 "Learning request is incomplete",
@@ -144,21 +144,21 @@ impl LearningErrorCode {
             ),
             Self::WeightsMissing => (
                 "Variation weights are missing",
-                "profile/weights.json does not exist yet, so the Pick weight update could not run.",
-                "Run Email types analysis first to create profile/weights.json, then try Pick again.",
+                "Email type patterns are not saved yet, so choosing an option could not be remembered.",
+                "Sort your email types first, then choose an option again.",
             ),
             Self::WeightsInvalid => (
                 "Variation weights could not be read",
-                "profile/weights.json is not valid. Nothing was overwritten.",
-                "Fix or remove profile/weights.json and run Email types analysis again.",
+                "The email type pattern data is not valid. Nothing was overwritten.",
+                "Fix or remove the pattern data and sort your email types again.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
-                "Local redaction left private values in the learning text, so nothing was written to feedback or the Safe Zone.",
-                "Review your private name map and placeholder settings, then try again.",
+                "Privacy check still found private details",
+                "Hiding personal details left private values in the learning text, so nothing was saved to feedback.",
+                "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::IndexInvalid => (
-                "Safe Zone index could not be updated",
+                "The search index could not be updated",
                 "The promoted Final could not be written into data/safe/index.sqlite.",
                 "Rebuild the index on the Index screen, then try Final again.",
             ),
@@ -179,8 +179,8 @@ impl LearningErrorCode {
             ),
             Self::StoreFailed => (
                 "Learning state could not be saved",
-                "The learning logs, snapshot, CHANGELOG, or profile files could not be written.",
-                "Check that the Workspace folder is writable, then try again.",
+                "The learning logs, restore point, history, or writing style files could not be saved.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -674,7 +674,7 @@ fn run_action(
     {
         return failure_with_message(
             LearningErrorCode::StoreFailed,
-            "The learning input could not be prepared in the Private Zone.".to_string(),
+            "The learning input could not be prepared on this PC.".to_string(),
         );
     }
     let args: Vec<OsString> = vec![

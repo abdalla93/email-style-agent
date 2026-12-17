@@ -377,18 +377,18 @@ impl DraftErrorCode {
                 VENDOR_HINT,
             ),
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before creating a Draft.",
-                "Complete the Workspace setup steps, then open Draft again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before writing an email.",
+                "Finish setting up your folder, then open Write an email again.",
             ),
             Self::InvalidRequest => (
-                "Draft Request is incomplete",
+                "Email details are incomplete",
                 "Fill in email type, language, recipient/relationship, and context before generating.",
                 "Check the highlighted field and try again.",
             ),
             Self::PromptInvalid => (
                 "Draft prompt could not be built",
-                "The Workspace Draft prompt override could not be rendered for this request.",
+                "The draft instruction override could not be read for this request.",
                 "Open the Prompt editor, check the Draft template variables, and reset or fix the override.",
             ),
             Self::RedactionFailed => (
@@ -397,9 +397,9 @@ impl DraftErrorCode {
                 "Open Diagnostics to verify the bundled pipeline, then try again, or turn on send as typed for the context.",
             ),
             Self::AuditHits => (
-                "Redaction audit found residual private data",
+                "Privacy check still found private details",
                 "Context redaction left private values in the prompt text, so nothing was sent to the Composer.",
-                "Review your private name map and placeholder settings, then try again.",
+                "Review your names list and hidden-detail settings, then try again.",
             ),
             Self::ComposerUnavailable => (
                 "Composer is unavailable",
@@ -414,22 +414,22 @@ impl DraftErrorCode {
             Self::ComposerLimit => (
                 "Free usage limit reached",
                 "OpenCode's free model usage limit was reached while drafting Options.",
-                "Switch to the NVIDIA NIM fallback profile with one click, or wait for the free limit to reset and try again.",
+                "Switch to the NVIDIA NIM fallback AI service with one click, or wait for the free limit to reset and try again.",
             ),
             Self::ComposerKeyMissing => (
                 "NVIDIA NIM key not saved",
                 "No NVIDIA NIM API key is stored in Windows Credential Manager yet.",
-                "Paste your nvapi- key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Paste your nvapi- key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerAuthFailed => (
                 "NVIDIA NIM rejected the API key (401)",
                 "The saved NVIDIA NIM key was not accepted.",
-                "Replace the key in the NVIDIA NIM profile settings, save it, and try again.",
+                "Replace the key in the NVIDIA NIM AI service settings, save it, and try again.",
             ),
             Self::ComposerCreditsExhausted => (
                 "NVIDIA NIM credits exhausted (402)",
                 "NVIDIA NIM reported that the account has no credits left.",
-                "Switch to the free OpenCode profile, or check your NVIDIA NIM trial credits.",
+                "Switch to the free built-in AI service, or check your NVIDIA NIM trial credits.",
             ),
             Self::ComposerRateLimited => (
                 "NVIDIA NIM rate limit reached (429)",
@@ -444,7 +444,7 @@ impl DraftErrorCode {
             Self::ComposerNetwork => (
                 "Could not reach NVIDIA NIM",
                 "The network request to NVIDIA NIM failed before a response was received.",
-                "Check your internet connection and try again, or switch back to the free OpenCode profile.",
+                "Check your internet connection and try again, or switch back to the free built-in AI service.",
             ),
             Self::EmptyOutput => (
                 "Empty Composer reply",
@@ -479,7 +479,7 @@ impl DraftErrorCode {
             Self::StoreFailed => (
                 "Draft could not be saved",
                 "The Draft could not be written to drafts/ or feedback/pending.json.",
-                "Check that the Workspace folder is writable, then try again.",
+                "Check that your folder is writable, then try again.",
             ),
         }
     }
@@ -1257,7 +1257,7 @@ pub(crate) fn build_variation_plan(
                 index: index + 1,
                 variation_id: None,
                 label: "Extrapolation".to_string(),
-                description: "Extrapolation from the Style Profile; no observed Variations exist for this type and language.".to_string(),
+                description: "Based on your writing style; no past patterns exist yet for this type and language.".to_string(),
                 skeleton: None,
                 length_p10: None,
                 length_p90: None,
@@ -1454,8 +1454,8 @@ pub(crate) fn assemble_safe_zone_context(input: &SafeZoneContextInput<'_>) -> St
     }
     let exemplars_text = if input.retrieval_context.trim().is_empty() {
         match input.retrieval_status {
-            "no_index" => "No Safe Zone index is built yet; no exemplars were retrieved. Rely on the Style Profile and request.".to_string(),
-            "unavailable" => "Exemplar retrieval was unavailable; continue without retrieved exemplars.".to_string(),
+            "no_index" => "No search index is built yet; no past email examples were retrieved. Rely on your writing style and the email details.".to_string(),
+            "unavailable" => "Past email examples were unavailable; continue without them.".to_string(),
             _ => "No same-language exemplars matched this type/recipient; continue with the Style Profile and request.".to_string(),
         }
     } else {
@@ -1727,7 +1727,7 @@ fn run_redact_field(
     fs::create_dir_all(&private_dir).map_err(|_| {
         failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The Private Zone drafts folder could not be created.".to_string(),
+            "Your hidden drafts folder could not be created.".to_string(),
         )
     })?;
     let input_path = private_dir.join(format!("{draft_id}.redact-input.json"));
@@ -1755,7 +1755,7 @@ fn run_redact_field(
         let _ = fs::remove_file(&input_path);
         return Err(failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The typed context could not be stored in the Private Zone for local redaction."
+            "The typed details could not be saved on this PC for hiding personal details."
                 .to_string(),
         ));
     }
@@ -1875,7 +1875,7 @@ fn redact_model_text(
     fs::create_dir_all(&private_dir).map_err(|_| {
         failure_with_message(
             DraftErrorCode::StoreFailed,
-            "The Private Zone drafts folder could not be created.".to_string(),
+            "Your hidden drafts folder could not be created.".to_string(),
         )
     })?;
     let input_path = private_dir.join(format!(
@@ -3252,10 +3252,10 @@ pub fn generate_draft(
     );
     match retrieval.status.as_str() {
         "no_index" => notes.push(
-            "No Safe Zone index is built yet; continuing without retrieved exemplars.".to_string(),
+            "No search index is built yet; continuing without past email examples.".to_string(),
         ),
         "unavailable" => notes.push(format!(
-            "Exemplar retrieval was unavailable ({}); continuing without exemplars.",
+            "Past email examples were unavailable ({}); continuing without them.",
             retrieval.reason.as_deref().unwrap_or("unknown")
         )),
         "empty" => notes.push(

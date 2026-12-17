@@ -207,9 +207,9 @@ impl RestoreErrorCode {
     pub fn presentation(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::WorkspaceMissing => (
-                "Workspace not ready",
-                "Finish Workspace setup before using Restore.",
-                "Complete the Workspace setup steps, then open the Draft and try Restore again.",
+                "Your folder isn't ready yet",
+                "Finish setting up your folder before using Restore.",
+                "Finish setting up your folder, then open Write an email and try Show real details again.",
             ),
             Self::InvalidDraftId => (
                 "Invalid Draft id",
@@ -228,28 +228,28 @@ impl RestoreErrorCode {
             ),
             Self::InvalidOption => (
                 "Option not found",
-                "The selected Option does not exist in this Draft.",
+                "The selected option does not exist in this Draft.",
                 "Close Restore, reopen the Draft, and choose Option 1, 2, or 3.",
             ),
             Self::InvalidSelection => (
                 "That Restore choice is not available",
-                "Restore only accepts values listed for this placeholder and this Recipient Alias, or leaving the placeholder intact.",
-                "Pick a listed candidate for this recipient, or leave the placeholder to fill manually.",
+                "Show real details only accepts values listed for this hidden detail and this recipient, or leaving the hidden detail intact.",
+                "Pick a listed candidate for this recipient, or leave the hidden detail to fill manually.",
             ),
             Self::PrivateDataInvalid => (
-                "Private Restore data could not be read",
+                "Hidden details could not be read",
                 "data/private/facts.json or data/private/maps/placeholder_map.json is not valid JSON. Nothing was changed.",
-                "Fix or restore those Private Zone files, then try Restore again. The Draft itself is untouched.",
+                "Fix or restore those hidden-data files, then try Show real details again. The Draft itself is untouched.",
             ),
             Self::ClipboardFailed => (
                 "Clipboard copy failed",
                 "Windows did not accept the restored text on the clipboard.",
-                "Try Copy again, or Save the restored text to the Private Zone and copy it from there.",
+                "Try Copy again, or Save the restored text on this PC and copy it from there.",
             ),
             Self::SaveFailed => (
                 "Restored text could not be saved",
                 "The restored text could not be written to data/private/restored/.",
-                "Check that the Workspace folder is writable, then try Save again.",
+                "Check that your folder is writable, then try Save again.",
             ),
         }
     }
@@ -966,8 +966,8 @@ fn fact_candidates(
             .to_string();
         let topic = topics.get(entry_id).cloned();
         let entry_label = match &topic {
-            Some(topic) => format!("Answer Bank {topic} ({entry_id})"),
-            None => format!("Answer Bank entry {entry_id}"),
+            Some(topic) => format!("Saved answer {topic} ({entry_id})"),
+            None => format!("Saved answer {entry_id}"),
         };
         let mut provenance = if count > 0 {
             format!("{entry_label} — used {count}× with this recipient")
@@ -1043,7 +1043,7 @@ fn placeholder_map_candidates(
                 source: "own_name".to_string(),
                 entry_id: None,
                 topic: None,
-                provenance: "Your own name from the Private Zone placeholder mapping".to_string(),
+                provenance: "Your own name from the hidden details on this PC".to_string(),
             });
         }
         return result;
@@ -1304,7 +1304,7 @@ pub fn get_restore_snapshot(workspace: &Path, draft_id: &str) -> RestoreSnapshot
         );
     }
     if options.iter().all(|option| option.placeholders.is_empty()) {
-        notes.push("This Draft has no unresolved Placeholders.".to_string());
+        notes.push("This Draft has no remaining hidden details.".to_string());
     }
     let has_manual_fill = options
         .iter()

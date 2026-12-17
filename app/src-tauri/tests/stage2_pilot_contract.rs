@@ -425,12 +425,12 @@ fn residual_safe_zone_value_blocks_pilot_with_audit_error_and_no_leak() {
         PILOT_TIMEOUT,
     ));
     assert_eq!(code, PilotErrorCode::AuditHits);
-    assert!(title.to_lowercase().contains("audit"));
-    assert!(message.contains("residual"));
+    assert!(title.to_lowercase().contains("privacy check"));
+    assert!(message.to_lowercase().contains("private details"));
     assert!(!hint.is_empty());
     let combined = format!("{title} {message} {hint}");
     assert!(!combined.contains(leaked_email));
     assert!(!combined.contains(leaked_date));
     // Local artifact paths are referenced in the hint, not raw content.
-    assert!(combined.contains("Private Zone") || combined.contains("side-by-side"));
+    assert!(combined.contains("side-by-side comparison"));
 }

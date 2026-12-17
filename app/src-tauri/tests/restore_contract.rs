@@ -641,7 +641,7 @@ fn same_alias_candidates_with_provenance_preview_copy_save_and_no_composer_or_sa
         .expect("alpha person candidate");
     assert!(!candidate.provenance.is_empty());
     assert!(
-        candidate.provenance.contains("Answer Bank"),
+        candidate.provenance.contains("Saved answer"),
         "{}",
         candidate.provenance
     );
@@ -679,7 +679,7 @@ fn same_alias_candidates_with_provenance_preview_copy_save_and_no_composer_or_sa
             .iter()
             .any(|candidate| candidate.value == ALPHA_AMOUNT_REAL
                 && candidate.source == "draft_request"
-                && candidate.provenance.contains("Answer Bank"))
+                && candidate.provenance.contains("Saved answer"))
     );
     let date_alpha = placeholder("<DATE_1>");
     assert!(
