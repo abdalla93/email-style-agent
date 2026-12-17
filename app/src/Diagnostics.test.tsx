@@ -322,8 +322,7 @@ describe("Diagnostics pipeline screen", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    expect(await screen.findByText("Model provider")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Diagnostics" }));
+    await user.click(await screen.findByRole("button", { name: "Troubleshooting" }));
 
     expect(await screen.findByTestId("diagnostics-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("bundle-ready")).toHaveTextContent(

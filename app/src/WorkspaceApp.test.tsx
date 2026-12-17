@@ -166,11 +166,10 @@ describe("App Workspace setup gate", () => {
 
     await user.click(screen.getByRole("button", { name: "Open Workspace" }));
 
-    expect(
-      await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("get-started-screen")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-setup")).toBeNull();
     const status = screen.getByTestId("workspace-status");
+    expect(status).toHaveTextContent("Your folder");
     expect(status).toHaveTextContent(WORKSPACE);
     expect(status).toHaveTextContent("EmailWorkspace");
   });
@@ -196,7 +195,7 @@ describe("App Workspace setup gate", () => {
     expect(screen.queryByText("OpenCode Free — DeepSeek V4.1 Flash")).toBeNull();
   });
 
-  it("reopens directly into Settings for a completed Workspace and shows it in the sidebar", async () => {
+  it("reopens directly into Get started for a completed Workspace and shows the folder in the sidebar", async () => {
     const completed = snapshot({
       state: state({
         stage: "complete",
@@ -213,14 +212,14 @@ describe("App Workspace setup gate", () => {
 
     render(<App />);
 
-    expect(
-      await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("get-started-screen")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-setup")).toBeNull();
+    expect(screen.getByTestId("workspace-status")).toHaveTextContent("Your folder");
     expect(screen.getByTestId("workspace-status")).toHaveTextContent(WORKSPACE);
   });
 
   it("keeps Settings available with a non-blocking note when the snapshot cannot load", async () => {
+    const user = userEvent.setup();
     mockCommands({
       get_free_model_profile: () => profile,
       get_setup_snapshot: () => {
@@ -229,6 +228,7 @@ describe("App Workspace setup gate", () => {
     });
 
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
 
     expect(
       await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),

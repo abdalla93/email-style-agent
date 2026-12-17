@@ -672,8 +672,7 @@ describe("Hybrid index screen", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Index" }));
+    await user.click(await screen.findByRole("button", { name: "Search" }));
     expect(await screen.findByTestId("index-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("embedding-approval-dialog")).toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("get_index_snapshot");

@@ -297,8 +297,7 @@ describe("Pilot report UI", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Pilot" }));
+    await user.click(await screen.findByRole("button", { name: "Try a few emails" }));
     expect(await screen.findByTestId("pilot-screen")).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalledWith("run_pilot");
 
@@ -314,6 +313,11 @@ describe("Pilot report UI", () => {
           "get_setup_snapshot",
           "get_provider_profiles",
           "get_prompt_workspace",
+          "get_sources",
+          "get_redaction_review",
+          "get_index_snapshot",
+          "get_analysis_snapshot",
+          "get_draft_snapshot",
           "run_pilot",
         ].includes(command),
       ),

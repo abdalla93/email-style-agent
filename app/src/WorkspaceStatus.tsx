@@ -11,12 +11,12 @@ export function WorkspaceStatus({ snapshot }: { snapshot: SetupSnapshot }) {
 
   return (
     <div className="workspace-status" data-testid="workspace-status">
-      <p className="nav-label">Active Workspace</p>
+      <p className="nav-label">Your folder</p>
       <p className="workspace-status-name">{name}</p>
       <p className="workspace-status-path" title={path}>
         {path}
       </p>
-      <p className="workspace-status-meta">Detected OS: {snapshot.os.label}</p>
+      <p className="workspace-status-meta">{snapshot.os.label}</p>
     </div>
   );
 }

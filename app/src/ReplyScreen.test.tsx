@@ -487,8 +487,7 @@ describe("ReplyScreen", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    const replyButtons = screen.getAllByRole("button", { name: "Reply" });
+    const replyButtons = await screen.findAllByRole("button", { name: "Reply to an email" });
     expect(replyButtons).toHaveLength(1);
     await user.click(replyButtons[0]);
     expect(await screen.findByTestId("reply-screen")).toBeInTheDocument();

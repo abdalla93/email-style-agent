@@ -833,8 +833,7 @@ describe("App Draft suggestions wiring", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("Model provider");
-    await user.click(screen.getByRole("button", { name: "Draft" }));
+    await user.click(await screen.findByRole("button", { name: "Write an email" }));
     expect(await screen.findByTestId("draft-screen")).toBeInTheDocument();
     expect(screen.getByTestId("suggestion-picker")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Recipient / relationship"), "rcpt_client_a");

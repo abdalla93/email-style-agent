@@ -6,9 +6,12 @@ import { FREE_MODEL_TEST_PROMPT, getFreeModelProfile, testFreeModel } from "./ap
 import Diagnostics from "./Diagnostics";
 import DraftScreen from "./DraftScreen";
 import EmailTypesScreen from "./EmailTypesScreen";
+import GetStarted from "./GetStarted";
 import IndexScreen from "./IndexScreen";
 import LessonsScreen from "./LessonsScreen";
 import MailSources from "./MailSources";
+import { DEFAULT_SECTION, NAV_GROUPS } from "./navigation";
+import type { AppSection } from "./navigation";
 import PilotReport from "./PilotReport";
 import PromptEditor from "./PromptEditor";
 import ProviderProfilesPanel from "./ProviderProfiles";
@@ -23,7 +26,24 @@ import { WorkspaceStatus } from "./WorkspaceStatus";
 import { tauriWorkspaceApi } from "./workspaceApi";
 import "./App.css";
 
-const UPCOMING_SECTIONS = ["Dashboard"];
+function WorkspaceRequired({
+  title,
+  note,
+  testId,
+}: {
+  title: string;
+  note: string;
+  testId: string;
+}) {
+  return (
+    <section className="card sources-empty" data-testid={testId}>
+      <div className="sources-empty-copy">
+        <h2>{title}</h2>
+        <p>{note}</p>
+      </div>
+    </section>
+  );
+}
 
 function formatCost(costUsd: number): string {
   if (costUsd === 0) {
@@ -163,21 +183,7 @@ function App() {
   const [workspace, setWorkspace] = useState<SetupSnapshot | null>(null);
   const [workspaceResolved, setWorkspaceResolved] = useState(false);
   const [workspaceLoadError, setWorkspaceLoadError] = useState(false);
-  const [section, setSection] = useState<
-    | "settings"
-    | "sources"
-    | "pilot"
-    | "review"
-    | "index"
-    | "analysis"
-    | "recipients"
-    | "types"
-    | "answerbank"
-    | "lessons"
-    | "draft"
-    | "reply"
-    | "diagnostics"
-  >("settings");
+  const [section, setSection] = useState<AppSection>(DEFAULT_SECTION);
 
   useEffect(() => {
     let active = true;
@@ -259,173 +265,27 @@ function App() {
         </div>
 
         <nav className="side-nav" aria-label="Sections">
-          <p className="nav-label">Workspace</p>
-          <ul>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "sources" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "sources" ? "page" : undefined}
-                onClick={() => setSection("sources")}
-              >
-                Mail sources
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "pilot" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "pilot" ? "page" : undefined}
-                onClick={() => setSection("pilot")}
-              >
-                Pilot
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "review" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "review" ? "page" : undefined}
-                onClick={() => setSection("review")}
-              >
-                Redaction review
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "index" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "index" ? "page" : undefined}
-                onClick={() => setSection("index")}
-              >
-                Index
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "analysis" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "analysis" ? "page" : undefined}
-                onClick={() => setSection("analysis")}
-              >
-                Analyze
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "recipients" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "recipients" ? "page" : undefined}
-                onClick={() => setSection("recipients")}
-              >
-                Recipients
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "types" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "types" ? "page" : undefined}
-                onClick={() => setSection("types")}
-              >
-                Email types
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "answerbank" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "answerbank" ? "page" : undefined}
-                onClick={() => setSection("answerbank")}
-              >
-                Answer bank
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "lessons" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "lessons" ? "page" : undefined}
-                onClick={() => setSection("lessons")}
-              >
-                Lessons
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "draft" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "draft" ? "page" : undefined}
-                onClick={() => setSection("draft")}
-              >
-                Draft
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "reply" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "reply" ? "page" : undefined}
-                onClick={() => setSection("reply")}
-              >
-                Reply
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "settings" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "settings" ? "page" : undefined}
-                onClick={() => setSection("settings")}
-              >
-                Settings
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className={`nav-item nav-button${
-                  section === "diagnostics" ? " nav-item-current" : ""
-                }`}
-                aria-current={section === "diagnostics" ? "page" : undefined}
-                onClick={() => setSection("diagnostics")}
-              >
-                Diagnostics
-              </button>
-            </li>
-            {UPCOMING_SECTIONS.map((item) => (
-              <li key={item}>
-                <span className="nav-item nav-item-upcoming" aria-disabled="true">
-                  {item}
-                  <span className="nav-soon">Soon</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          {NAV_GROUPS.map((group) => (
+            <div className="nav-group" key={group.id}>
+              {group.label ? <p className="nav-label">{group.label}</p> : null}
+              <ul>
+                {group.items.map((item) => (
+                  <li key={item.section}>
+                    <button
+                      type="button"
+                      className={`nav-item nav-button${
+                        section === item.section ? " nav-item-current" : ""
+                      }`}
+                      aria-current={section === item.section ? "page" : undefined}
+                      onClick={() => setSection(item.section)}
+                    >
+                      {item.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
 
         {workspace?.setupComplete ? <WorkspaceStatus snapshot={workspace} /> : null}
@@ -436,104 +296,105 @@ function App() {
       </aside>
 
       <main className="content">
-        {section === "sources" ? (
+        {section === "getstarted" ? (
+          workspace?.setupComplete ? (
+            <GetStarted onNavigate={setSection} />
+          ) : (
+            <WorkspaceRequired
+              title="Get started"
+              note="Finish setting up your folder first."
+              testId="getstarted-workspace-required"
+            />
+          )
+        ) : section === "sources" ? (
           workspace?.setupComplete ? (
             <MailSources />
           ) : (
-            <section className="card sources-empty" data-testid="sources-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Mail sources</h2>
-                <p>Finish Workspace setup before adding a mail source.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Your mail"
+              note="Finish setting up your folder before adding mail."
+              testId="sources-workspace-required"
+            />
           )
         ) : section === "pilot" ? (
           workspace?.setupComplete ? (
             <PilotReport />
           ) : (
-            <section className="card sources-empty" data-testid="pilot-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Pilot redaction</h2>
-                <p>Finish Workspace setup before running the pilot.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Try a few emails"
+              note="Finish setting up your folder before trying a few emails."
+              testId="pilot-workspace-required"
+            />
           )
         ) : section === "review" ? (
           workspace?.setupComplete ? (
             <RedactionReview />
           ) : (
-            <section className="card sources-empty" data-testid="review-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Redaction review</h2>
-                <p>Finish Workspace setup before reviewing redaction.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Check what's hidden"
+              note="Finish setting up your folder before checking what's hidden."
+              testId="review-workspace-required"
+            />
           )
         ) : section === "index" ? (
           workspace?.setupComplete ? (
             <IndexScreen />
           ) : (
-            <section className="card sources-empty" data-testid="index-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Hybrid index</h2>
-                <p>Finish Workspace setup before building the index.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Search"
+              note="Finish setting up your folder before setting up search."
+              testId="index-workspace-required"
+            />
           )
         ) : section === "analysis" ? (
           workspace?.setupComplete ? (
             <AnalysisScreen />
           ) : (
-            <section className="card sources-empty" data-testid="analysis-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Analyze</h2>
-                <p>Finish Workspace setup before running analysis.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Writing style"
+              note="Finish setting up your folder before learning your writing style."
+              testId="analysis-workspace-required"
+            />
           )
         ) : section === "recipients" ? (
           workspace?.setupComplete ? (
             <RecipientsScreen />
           ) : (
-            <section className="card sources-empty" data-testid="recipients-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Recipients</h2>
-                <p>Finish Workspace setup before working with recipient categories.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="People you email"
+              note="Finish setting up your folder before adding people you email."
+              testId="recipients-workspace-required"
+            />
           )
         ) : section === "types" ? (
           workspace?.setupComplete ? (
             <EmailTypesScreen />
           ) : (
-            <section className="card sources-empty" data-testid="types-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Email types</h2>
-                <p>Finish Workspace setup before analyzing email types.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Email types"
+              note="Finish setting up your folder before sorting your email types."
+              testId="types-workspace-required"
+            />
           )
         ) : section === "answerbank" ? (
           workspace?.setupComplete ? (
             <AnswerBankScreen />
           ) : (
-            <section className="card sources-empty" data-testid="answer-bank-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Answer Bank</h2>
-                <p>Finish Workspace setup before extracting the Answer Bank.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Saved answers"
+              note="Finish setting up your folder before reviewing saved answers."
+              testId="answer-bank-workspace-required"
+            />
           )
         ) : section === "lessons" ? (
           workspace?.setupComplete ? (
             <LessonsScreen />
           ) : (
-            <section className="card sources-empty" data-testid="lessons-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Lessons</h2>
-                <p>Finish Workspace setup before reviewing Lessons.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="What I've learned"
+              note="Finish setting up your folder before reviewing what you've learned."
+              testId="lessons-workspace-required"
+            />
           )
         ) : section === "draft" ? (
           workspace?.setupComplete ? (
@@ -541,26 +402,34 @@ function App() {
               renderSuggestions={(seam) => <SuggestionPicker seam={seam} />}
             />
           ) : (
-            <section className="card sources-empty" data-testid="draft-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Draft</h2>
-                <p>Finish Workspace setup before writing a Draft.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Write an email"
+              note="Finish setting up your folder before writing an email."
+              testId="draft-workspace-required"
+            />
           )
         ) : section === "reply" ? (
           workspace?.setupComplete ? (
             <ReplyScreen />
           ) : (
-            <section className="card sources-empty" data-testid="reply-workspace-required">
-              <div className="sources-empty-copy">
-                <h2>Reply</h2>
-                <p>Finish Workspace setup before using Reply.</p>
-              </div>
-            </section>
+            <WorkspaceRequired
+              title="Reply to an email"
+              note="Finish setting up your folder before replying to an email."
+              testId="reply-workspace-required"
+            />
           )
         ) : section === "diagnostics" ? (
           <Diagnostics />
+        ) : section === "aiinstructions" ? (
+          workspace?.setupComplete ? (
+            <PromptEditor />
+          ) : (
+            <WorkspaceRequired
+              title="AI instructions"
+              note="Finish setting up your folder before editing AI instructions."
+              testId="aiinstructions-workspace-required"
+            />
+          )
         ) : (
           <>
         {workspaceLoadError ? (
@@ -678,9 +547,6 @@ function App() {
             <p className="failure-message">{requestError}</p>
           </section>
         ) : null}
-
-
-        {workspace?.setupComplete ? <PromptEditor /> : null}
           </>
         )}
       </main>

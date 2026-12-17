@@ -701,8 +701,7 @@ describe("App Lessons navigation", () => {
       return Promise.reject(new Error(`unexpected command: ${command}`));
     }) as typeof invoke);
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Lessons" }));
+    await user.click(await screen.findByRole("button", { name: "What I've learned" }));
     expect(await screen.findByTestId("lessons-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("lesson-rule-lesson_20261215T120000Z")).toHaveTextContent(
       "Always use 'Thanks,' as the sign-off.",

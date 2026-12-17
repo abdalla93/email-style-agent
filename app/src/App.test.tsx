@@ -104,9 +104,14 @@ function queueInvoke(testResponse: FreeModelTestOutcome | Promise<FreeModelTestO
   }) as typeof invoke);
 }
 
+async function openSettings(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(await screen.findByRole("button", { name: "Settings" }));
+}
+
 async function renderAndTest(): Promise<void> {
   const user = userEvent.setup();
   render(<App />);
+  await openSettings(user);
   const button = await screen.findByRole("button", { name: "Test free model" });
   expect(button).toBeEnabled();
   await user.click(button);
@@ -119,8 +124,10 @@ beforeEach(() => {
 describe("Settings free OpenCode profile", () => {
   it("shows the default free OpenCode profile and test action, with no credential entry", async () => {
     queueInvoke(success);
+    const user = userEvent.setup();
 
     render(<App />);
+    await openSettings(user);
 
     expect(
       await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash"),

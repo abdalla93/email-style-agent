@@ -193,7 +193,9 @@ function installMock(options: MockOptions = {}) {
 }
 
 async function renderPanel() {
+  const user = userEvent.setup();
   render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Settings" }));
   return screen.findByTestId("provider-profiles");
 }
 
@@ -436,6 +438,7 @@ describe("Settings Provider profiles", () => {
     const user = userEvent.setup();
 
     render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
     const testFreeButton = await screen.findByRole("button", { name: "Test free model" });
     await user.click(testFreeButton);
 

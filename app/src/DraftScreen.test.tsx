@@ -633,8 +633,7 @@ describe("App Draft navigation", () => {
     }) as typeof invoke);
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("Model provider");
-    await user.click(screen.getByRole("button", { name: "Draft" }));
+    await user.click(await screen.findByRole("button", { name: "Write an email" }));
     expect(await screen.findByTestId("draft-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("draft-options")).toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("get_draft_snapshot");

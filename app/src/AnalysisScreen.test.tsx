@@ -773,8 +773,7 @@ describe("App Analyze navigation", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
-    await user.click(screen.getByRole("button", { name: "Analyze" }));
+    await user.click(await screen.findByRole("button", { name: "Writing style" }));
 
     expect(await screen.findByTestId("analysis-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("analysis-dashboard")).toBeInTheDocument();

@@ -661,8 +661,7 @@ describe("App Answer bank navigation", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByText("Model provider");
-    await user.click(screen.getByRole("button", { name: "Answer bank" }));
+    await user.click(await screen.findByRole("button", { name: "Saved answers" }));
 
     expect(await screen.findByTestId("answer-bank-screen")).toBeInTheDocument();
     expect(await screen.findByTestId("answer-bank-table")).toBeInTheDocument();

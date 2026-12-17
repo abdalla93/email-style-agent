@@ -76,9 +76,8 @@ describe("App Mail sources navigation", () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByText("OpenCode Free — DeepSeek V4.1 Flash");
 
-    await user.click(screen.getByRole("button", { name: "Mail sources" }));
+    await user.click(await screen.findByRole("button", { name: "Your mail" }));
 
     expect(await screen.findByTestId("sources-empty")).toHaveTextContent(
       /No mail sources yet/i,
