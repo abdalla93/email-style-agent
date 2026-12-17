@@ -315,6 +315,8 @@ describe("EmailTypesScreen", () => {
     render(<EmailTypesScreen api={api} />);
 
     expect(await screen.findByTestId("email-types-screen")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Email types");
+    expect(screen.queryByText(/Stage \d|Safe Zone only|Private Zone/i)).not.toBeInTheDocument();
     expect(screen.getByTestId("email-types-last-run")).toHaveTextContent(NOW);
 
     const payEn = screen.getByTestId("email-type-row-payment-en");
@@ -327,12 +329,16 @@ describe("EmailTypesScreen", () => {
       "variation-payment__en__short-formal-formal-s-prose",
     );
     expect(variation).toHaveTextContent("Short formal question, formal sign-off");
-    expect(variation).toHaveTextContent("share 62.5% · 5");
+    expect(variation).toHaveTextContent("Used in 62.5% of emails · 5");
     expect(variation).toHaveTextContent(/Description:/);
     expect(variation).toHaveTextContent(/plain prose/);
-    expect(variation).toHaveTextContent(/Skeleton:/);
+    expect(variation).toHaveTextContent(/Outline:/);
     expect(variation).toHaveTextContent(/Dear <PERSON>/);
-    expect(variation).toHaveTextContent(/Length range \(p10–p90\): 18–27.5 words/);
+    expect(variation).toHaveTextContent(/Typical length: 18–27.5 words/);
+    const patternDetails = within(variation).getByTestId(
+      "pattern-details-payment__en__short-formal-formal-s-prose",
+    );
+    expect(patternDetails).not.toHaveAttribute("open");
     expect(variation).toHaveTextContent(/Example ids: em_en_pay_03, em_en_pay_04/);
     expect(payEn).toHaveTextContent(/When you use it:/);
 
@@ -345,11 +351,14 @@ describe("EmailTypesScreen", () => {
     const schedEn = screen.getByTestId("email-type-row-scheduling-en");
     expect(schedEn).toHaveTextContent("7 of 15");
     expect(within(schedEn).getByTestId("email-types-thin-scheduling-en")).toHaveTextContent(
-      /Thin \(<8 emails\)/,
+      /Limited data \(<8 emails\)/,
     );
 
-    // Weights summary.
+    // Pattern frequency summary keeps file details behind a disclosure.
     const weights = screen.getByTestId("email-types-weights");
+    expect(weights).toHaveTextContent("How often you use each pattern");
+    const weightsDetails = screen.getByTestId("email-types-weights-details");
+    expect(weightsDetails).not.toHaveAttribute("open");
     expect(weights).toHaveTextContent("profile/weights.json");
     expect(weights).toHaveTextContent(/schema 1/);
     expect(weights).toHaveTextContent(/min share 10%/);
@@ -361,8 +370,10 @@ describe("EmailTypesScreen", () => {
     expect(screen.getByTestId("weight-row-payment-en-payment__en__medium-formal-formal-q-list"))
       .toHaveTextContent("37.5%");
 
-    // Avoid phrases seeded minus used, with removed list.
+    // Phrases to avoid seeded minus used, with removed list.
     const avoid = screen.getByTestId("email-types-avoid");
+    expect(avoid).toHaveTextContent("Phrases to avoid");
+    expect(screen.getByTestId("email-types-avoid-details")).not.toHaveAttribute("open");
     expect(avoid).toHaveTextContent("profile/avoid_phrases.txt");
     expect(screen.getByTestId("email-types-avoid-list")).toHaveTextContent(
       "I hope this message finds you well",
@@ -381,9 +392,11 @@ describe("EmailTypesScreen", () => {
     expect(screen.getByTestId("signature-template-ar").textContent).toBe(
       "مع التحية،\n<ME>\n<ORG_1>",
     );
+    expect(screen.getByTestId("signature-details-en")).not.toHaveAttribute("open");
     expect(screen.getByTestId("email-types-reply-map")).toHaveTextContent(
       "reply_payment → payment",
     );
+    expect(screen.getByTestId("email-types-reply-map-details")).not.toHaveAttribute("open");
   });
 
   it("shows the empty state, runs analysis with the optional Composer toggle, and updates", async () => {
@@ -574,13 +587,13 @@ describe("EmailTypesScreen", () => {
     };
     render(<EmailTypesScreen api={api} />);
     expect(await screen.findByTestId("signature-empty-en")).toHaveTextContent(
-      /nothing was generated/,
+      /nothing was made up/,
     );
     expect(screen.queryByTestId("signature-template-en")).not.toBeInTheDocument();
     expect(screen.getByTestId("signature-template-ar").textContent).toBe(
       "مع التحية،\n<ME>",
     );
-    expect(screen.getByTestId("signature-ar")).toHaveTextContent(/redacted locally/);
+    expect(screen.getByTestId("signature-ar")).toHaveTextContent(/personal details hidden/);
   });
 
   it("shows a load error with retry recovery and loading state", async () => {

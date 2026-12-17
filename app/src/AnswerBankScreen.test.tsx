@@ -372,7 +372,7 @@ beforeEach(() => {
 });
 
 describe("AnswerBankScreen", () => {
-  it("shows topics with counts, language, sensitivity classes, values/provenance, and Checkpoint 2 summary", async () => {
+  it("shows topics with counts, language, privacy handling, values/history, and Review step 2 summary", async () => {
     const api: AnswerBankApi = {
       getSnapshot: vi.fn().mockResolvedValue(makeSnapshot()),
       extract: vi.fn(),
@@ -382,42 +382,54 @@ describe("AnswerBankScreen", () => {
     render(<AnswerBankScreen api={api} />);
 
     expect(await screen.findByTestId("answer-bank-table")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Saved answers");
+    expect(screen.queryByText(/Stage \d|Safe Zone|Private Zone/i)).not.toBeInTheDocument();
 
     const lowRow = screen.getByTestId("answer-bank-row-ans_en_durations_1111111111");
     expect(within(lowRow).getByText("Durations")).toBeInTheDocument();
     expect(within(lowRow).getByText("English")).toBeInTheDocument();
-    expect(within(lowRow).getAllByText("LOW").length).toBeGreaterThan(0);
+    expect(within(lowRow).getAllByText("Show normally").length).toBeGreaterThan(0);
     expect(within(lowRow).getByText("within 3 weeks")).toBeInTheDocument();
     expect(within(lowRow).getByText(/2×/)).toBeInTheDocument();
     expect(within(lowRow).getByText(/rcpt_client_a/)).toBeInTheDocument();
     expect(within(lowRow).getByText(/src_outlook_0001/)).toBeInTheDocument();
     expect(within(lowRow).getByText(/First: 2026-09-10/)).toBeInTheDocument();
-    expect(within(lowRow).getByText(/Values live in the Safe Zone/)).toBeInTheDocument();
+    expect(within(lowRow).getByText(/Shown normally/)).toBeInTheDocument();
+    expect(
+      screen.getByTestId("entry-provenance-ans_en_durations_1111111111"),
+    ).not.toHaveAttribute("open");
+    expect(screen.getByTestId("entry-details-ans_en_durations_1111111111")).not.toHaveAttribute(
+      "open",
+    );
 
     const maskedRow = screen.getByTestId("answer-bank-row-ans_en_quotes_prices_2222222222");
     expect(within(maskedRow).getByText("Quotes / prices")).toBeInTheDocument();
-    expect(within(maskedRow).getAllByText("MASKED").length).toBeGreaterThan(0);
+    expect(within(maskedRow).getAllByText("Show as hidden detail").length).toBeGreaterThan(0);
     expect(within(maskedRow).getByText("<AMOUNT_1>")).toBeInTheDocument();
     expect(
-      within(maskedRow).getByText(/Placeholders only — real values stay in private facts/),
+      within(maskedRow).getByText(/Shown as hidden detail — real values stay on this PC/),
     ).toBeInTheDocument();
 
     const summary = screen.getByTestId("checkpoint2-summary");
+    expect(within(summary).getByText("Review step 2: Saved answers")).toBeInTheDocument();
     const summaryLow = within(summary).getByTestId(
       "checkpoint2-row-ans_en_durations_1111111111",
     );
     expect(within(summaryLow).getByText("Durations")).toBeInTheDocument();
     expect(within(summaryLow).getByText("2")).toBeInTheDocument();
-    expect(within(summaryLow).getByText("LOW")).toBeInTheDocument();
+    expect(within(summaryLow).getByText("Show normally")).toBeInTheDocument();
+    expect(within(summaryLow).getByTestId("checkpoint2-details-ans_en_durations_1111111111"))
+      .not.toHaveAttribute("open");
     const summaryMasked = within(summary).getByTestId(
       "checkpoint2-row-ans_en_quotes_prices_2222222222",
     );
     expect(within(summaryMasked).getByText("Quotes / prices")).toBeInTheDocument();
     expect(within(summaryMasked).getByText("1")).toBeInTheDocument();
-    expect(within(summaryMasked).getByText("MASKED")).toBeInTheDocument();
+    expect(within(summaryMasked).getByText("Show as hidden detail")).toBeInTheDocument();
     expect(within(summary).getByText("Arabic")).toBeInTheDocument();
 
-    expect(screen.getByTestId("answer-bank-policy")).toHaveTextContent("NEVER STORE");
+    expect(screen.getByTestId("answer-bank-policy")).toHaveTextContent("Privacy handling");
+    expect(screen.getByTestId("answer-bank-policy")).toHaveTextContent("Never save");
     expect(screen.getByTestId("answer-bank-policy")).toHaveTextContent("IBAN");
     expect(screen.getByTestId("answer-bank-updated")).toHaveTextContent(NOW);
   });
@@ -434,14 +446,16 @@ describe("AnswerBankScreen", () => {
     render(<AnswerBankScreen api={api} />);
 
     expect(await screen.findByTestId("answer-bank-empty")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Extract Answer Bank" }));
+    await user.click(screen.getByRole("button", { name: "Find saved answers" }));
 
     await waitFor(() => expect(api.extract).toHaveBeenCalledTimes(1));
     expect(await screen.findByTestId("answer-bank-table")).toBeInTheDocument();
     expect(screen.getByTestId("answer-bank-result")).toHaveTextContent(
-      "Extracted 3 entries (2 LOW, 1 MASKED; 2 NEVER STORE clause(s) skipped).",
+      "Saved 3 answers (2 shown normally, 1 shown as hidden detail; 2 never-save clause(s) skipped).",
     );
-    expect(screen.getByRole("button", { name: "Re-extract Answer Bank" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Find saved answers again" }),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("answer-bank-empty")).not.toBeInTheDocument();
   });
 
@@ -465,7 +479,7 @@ describe("AnswerBankScreen", () => {
     render(<AnswerBankScreen api={api} />);
     await screen.findByTestId("answer-bank-empty");
 
-    const button = screen.getByRole("button", { name: "Extract Answer Bank" });
+    const button = screen.getByRole("button", { name: "Find saved answers" });
     await user.click(button);
     const error = await screen.findByTestId("answer-bank-error");
     expect(error).toHaveAttribute("data-error-code", "no_emails");
@@ -502,16 +516,16 @@ describe("AnswerBankScreen", () => {
       ),
     );
     expect(await screen.findByTestId("answer-bank-result")).toHaveTextContent(
-      "Moved ans_en_durations_1111111111 to MASKED · 2 private fact(s) written.",
+      "Privacy handling changed to Show as hidden detail · 2 real detail(s) saved on this PC.",
     );
     const row = screen.getByTestId("answer-bank-row-ans_en_durations_1111111111");
-    expect(within(row).getAllByText("MASKED").length).toBeGreaterThan(0);
+    expect(within(row).getAllByText("Show as hidden detail").length).toBeGreaterThan(0);
     expect(within(row).getByText("<MASKED_1>")).toBeInTheDocument();
     expect(within(row).queryByText("within 3 weeks")).not.toBeInTheDocument();
     expect(within(row).getByText("Changed by you")).toBeInTheDocument();
     expect(
       within(screen.getByTestId("checkpoint2-row-ans_en_durations_1111111111")).getByText(
-        "MASKED",
+        "Show as hidden detail",
       ),
     ).toBeInTheDocument();
   });
@@ -541,7 +555,7 @@ describe("AnswerBankScreen", () => {
     expect(error).toHaveAttribute("data-error-code", "unknown_entry");
     expect(error).toHaveTextContent("Answer Bank entry not found");
     const row = screen.getByTestId("answer-bank-row-ans_en_durations_1111111111");
-    expect(within(row).getAllByText("LOW").length).toBeGreaterThan(0);
+    expect(within(row).getAllByText("Show normally").length).toBeGreaterThan(0);
     expect(within(row).getByText("within 3 weeks")).toBeInTheDocument();
   });
 
@@ -568,17 +582,23 @@ describe("AnswerBankScreen", () => {
       ),
     );
     expect(await screen.findByTestId("suggestion-result")).toHaveTextContent(
-      "2 suggestion(s) for rcpt_client_a in English · 2 candidate(s)",
+      "2 suggested answer(s) in English",
     );
+    const suggestionDetails = screen.getByTestId("suggestion-result-details");
+    expect(suggestionDetails).not.toHaveAttribute("open");
+    expect(screen.getByTestId("suggestion-result")).toHaveTextContent("rcpt_client_a");
+    expect(screen.getByTestId("suggestion-result")).toHaveTextContent("2 candidate(s)");
     const crossCard = screen.getByTestId("suggestion-ans_en_policies_4444444444");
     expect(within(crossCard).getByText("from other recipients")).toBeInTheDocument();
     expect(crossCard).toHaveTextContent("Our policy is no refunds after delivery.");
     expect(
       within(crossCard).getByText(/hidden for other recipients/),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("suggestion-details-ans_en_policies_4444444444"))
+      .not.toHaveAttribute("open");
     const maskedCard = screen.getByTestId("suggestion-ans_en_durations_1111111111");
     expect(within(maskedCard).getByText("same recipient")).toBeInTheDocument();
-    expect(within(maskedCard).getAllByText("MASKED").length).toBeGreaterThan(0);
+    expect(within(maskedCard).getAllByText("Show as hidden detail").length).toBeGreaterThan(0);
     expect(within(maskedCard).getByText("<AMOUNT_1>")).toBeInTheDocument();
     expect(within(maskedCard).getAllByText("may be outdated").length).toBeGreaterThan(0);
     expect(

@@ -152,7 +152,9 @@ describe("LessonsScreen", () => {
         }),
       ),
     );
-    expect(await screen.findByTestId("lessons-empty")).toHaveTextContent("No lasting Lessons yet");
+    expect(await screen.findByTestId("lessons-empty")).toHaveTextContent(
+      "No learned preferences yet",
+    );
     expect(screen.getByTestId("lessons-pending-empty")).toBeInTheDocument();
     expect(screen.getByTestId("lessons-log-empty")).toBeInTheDocument();
     unmount();
@@ -271,16 +273,23 @@ describe("LessonsScreen", () => {
     expect(await screen.findByTestId("lesson-rule-text-lesson_20261215T120000Z")).toHaveTextContent(
       "Always use 'Thanks,' as the sign-off.",
     );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("What I've learned");
+    expect(screen.getByRole("heading", { name: "Learned preferences" })).toBeInTheDocument();
+    expect(screen.queryByText(/Stage \d|Safe Zone only|Private Zone/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("lesson-rule-details-lesson_20261215T120000Z")).not.toHaveAttribute(
+      "open",
+    );
     expect(screen.getByTestId("lesson-rule-provenance-lesson_20261215T120000Z")).toHaveTextContent(
       "edit_20261215T120000Z",
     );
     expect(screen.getByTestId("lesson-rule-provenance-lesson_20261215T120000Z")).toHaveTextContent(
-      "explicit always/never/from now on",
+      "you said always, never, or from now on",
     );
     expect(screen.getByTestId("lesson-rule-supersedes-lesson_20261215T120000Z")).toHaveTextContent(
-      "newer Lesson wins",
+      "newer learned preference wins",
     );
     expect(screen.getByTestId("lesson-log-0")).toHaveTextContent("rule_added");
+    expect(screen.getByTestId("lesson-log-details-0")).not.toHaveAttribute("open");
 
     // Pending prompt: decline is the log-only/no-op path.
     expect(
@@ -643,7 +652,7 @@ describe("LearningPanel Lesson prompt", () => {
       "Always use 'Thanks,' as the sign-off.",
     );
     expect(screen.getByTestId("learning-lesson-conflict")).toHaveTextContent(
-      "Newer Lesson wins",
+      "Newer learned preference wins",
     );
     expect(screen.queryByTestId("learning-lesson-prompt")).toBeNull();
   });

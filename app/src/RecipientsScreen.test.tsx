@@ -251,7 +251,10 @@ describe("RecipientsScreen", () => {
     render(<RecipientsScreen api={api} />);
 
     expect(await screen.findByTestId("recipients-screen")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("People you email");
+    expect(screen.queryByText(/Stage \d|Safe Zone only/)).not.toBeInTheDocument();
     const managerCard = screen.getByTestId("recipient-category-manager");
+    expect(within(managerCard).getByText("Relationship")).toBeInTheDocument();
     expect(within(managerCard).getByText("manager")).toBeInTheDocument();
     expect(within(managerCard).getByText("confidence high")).toBeInTheDocument();
     expect(within(managerCard).getByTestId("category-evidence-manager")).toHaveTextContent(
@@ -268,7 +271,8 @@ describe("RecipientsScreen", () => {
 
     const managerAlias = screen.getByTestId("recipient-alias-rcpt_b2gcsrquiz");
     expect(within(managerAlias).getByText("rcpt_b2gcsrquiz")).toBeInTheDocument();
-    expect(managerAlias).toHaveTextContent(/6 email\(s\) · inferred manager/);
+    expect(managerAlias).toHaveTextContent(/6 email\(s\) · suggested relationship: manager/);
+    expect(screen.getByTestId("alias-details-rcpt_b2gcsrquiz")).not.toHaveAttribute("open");
     const notes = within(managerAlias).getByTestId("recipient-notes-rcpt_b2gcsrquiz");
     expect(notes).toHaveTextContent(/Language/);
     expect(notes).toHaveTextContent(/Register/);
@@ -314,14 +318,14 @@ describe("RecipientsScreen", () => {
     await screen.findByTestId("recipient-category-manager");
 
     await user.click(
-      screen.getByRole("button", { name: "Confirm category manager" }),
+      screen.getByRole("button", { name: "Confirm relationship manager" }),
     );
     await waitFor(() => expect(confirmCategory).toHaveBeenCalledWith("manager"));
     expect(await screen.findByTestId("category-confirmed-manager")).toHaveTextContent(
       "confirmed",
     );
     expect(
-      screen.getByRole("button", { name: "Confirm category manager" }),
+      screen.getByRole("button", { name: "Confirm relationship manager" }),
     ).toBeDisabled();
   });
 
@@ -351,7 +355,7 @@ describe("RecipientsScreen", () => {
     render(<RecipientsScreen api={api} />);
     await screen.findByTestId("recipient-category-manager");
 
-    await user.click(screen.getByRole("button", { name: "Rename category manager" }));
+    await user.click(screen.getByRole("button", { name: "Rename relationship manager" }));
     const input = screen.getByLabelText("New name for manager");
     await user.clear(input);
     await user.type(input, "boss");
@@ -362,11 +366,11 @@ describe("RecipientsScreen", () => {
     expect(screen.queryByTestId("recipient-category-manager")).not.toBeInTheDocument();
     expect(screen.getByTestId("recipients-markdown")).toHaveTextContent("## boss");
     const alias = screen.getByTestId("recipient-alias-rcpt_b2gcsrquiz");
-    expect(within(alias).getByLabelText("Category for rcpt_b2gcsrquiz")).toHaveValue("boss");
-    // The reserved unknown category cannot be renamed.
+    expect(within(alias).getByLabelText("Relationship for rcpt_b2gcsrquiz")).toHaveValue("boss");
+    // The reserved unknown relationship cannot be renamed.
     const unknownCard = screen.getByTestId("recipient-category-unknown");
     expect(
-      within(unknownCard).queryByRole("button", { name: "Rename category unknown" }),
+      within(unknownCard).queryByRole("button", { name: "Rename relationship unknown" }),
     ).not.toBeInTheDocument();
   });
 
@@ -392,7 +396,7 @@ describe("RecipientsScreen", () => {
       assignCategory,
     };
     render(<RecipientsScreen api={api} />);
-    const select = await screen.findByLabelText("Category for rcpt_kvrxvmteqt");
+    const select = await screen.findByLabelText("Relationship for rcpt_kvrxvmteqt");
     expect(select).toHaveValue("friend");
 
     await user.selectOptions(select, "client");
@@ -422,9 +426,9 @@ describe("RecipientsScreen", () => {
     render(<RecipientsScreen api={api} />);
 
     expect(await screen.findByTestId("recipients-empty")).toHaveTextContent(
-      /No recipient categories yet/,
+      /No relationships yet/,
     );
-    await user.click(screen.getByRole("button", { name: "Infer categories" }));
+    await user.click(screen.getByRole("button", { name: "Infer relationships" }));
     await waitFor(() => expect(infer).toHaveBeenCalledTimes(1));
     expect(await screen.findByTestId("recipient-category-manager")).toBeInTheDocument();
     expect(screen.queryByTestId("recipients-empty")).not.toBeInTheDocument();
@@ -461,7 +465,7 @@ describe("RecipientsScreen", () => {
     render(<RecipientsScreen api={api} />);
     await screen.findByTestId("recipient-category-manager");
 
-    const inferButton = screen.getByRole("button", { name: "Infer categories" });
+    const inferButton = screen.getByRole("button", { name: "Infer relationships" });
     await user.click(inferButton);
     expect(screen.getByRole("button", { name: /Inferring/ })).toBeDisabled();
     resolveInfer?.(failure);
@@ -472,7 +476,7 @@ describe("RecipientsScreen", () => {
       /Choose a different name/,
     );
 
-    await user.click(screen.getByRole("button", { name: "Rename category manager" }));
+    await user.click(screen.getByRole("button", { name: "Rename relationship manager" }));
     await user.type(screen.getByLabelText("New name for manager"), "-x");
     await user.click(screen.getByRole("button", { name: "Save new name for manager" }));
     expect(await screen.findByTestId("recipients-request-error")).toHaveTextContent(

@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriLessonsApi } from "./lessonsApi";
 import type { LessonsApi } from "./lessonsApi";
 import type {
@@ -32,8 +33,8 @@ export interface RememberPreferencePromptProps {
 
 /**
  * The "Should I remember this as a general preference?" confirmation flow.
- * Accept turns the proposed pattern into a lasting Lesson in profile/lessons.md;
- * decline/Keep as log only is the explicit log-only path (lessons.md unchanged).
+ * Accept turns the proposed pattern into a learned preference in profile/lessons.md;
+ * decline/Don't save as a preference is the explicit log-only path (lessons.md unchanged).
  */
 export default function RememberPreferencePrompt({
   question,
@@ -91,17 +92,19 @@ export default function RememberPreferencePrompt({
       data-testid={`${testIdPrefix}`}
       aria-label="General preference confirmation"
     >
-      <p className="eyebrow">Lesson confirmation</p>
+      <p className="eyebrow">Learned preference</p>
       <h3 className="lesson-question" data-testid={`${testIdPrefix}-question`}>
         {question.question || "Should I remember this as a general preference?"}
       </h3>
       <p className="lesson-proposed" dir="auto" data-testid={`${testIdPrefix}-proposed`}>
-        Proposed Lesson: <strong>{question.proposedRule}</strong>
+        Proposed learned preference: <strong>{question.proposedRule}</strong>
       </p>
-      <p className="lesson-muted">
-        {question.kind} · {question.lang} · {question.mode} · {question.occurrences} occurrence(s)
-        · source edit <code>{question.editId}</code>
-      </p>
+      <DetailsDisclosure summary="Technical details" testId={`${testIdPrefix}-details`}>
+        <p className="lesson-muted">
+          {question.kind} · {question.lang} · {question.mode} · {question.occurrences}{" "}
+          occurrence(s) · source change <code>{question.editId}</code>
+        </p>
+      </DetailsDisclosure>
       {!resolved ? (
         <div className="profile-actions lesson-prompt-actions">
           <button
@@ -122,7 +125,7 @@ export default function RememberPreferencePrompt({
             aria-busy={busy === "decline"}
             onClick={() => void handleDecision("decline")}
           >
-            {busy === "decline" ? "Saving log only…" : "Keep as log only"}
+            {busy === "decline" ? "Saving…" : "Don't save as a preference"}
           </button>
         </div>
       ) : null}

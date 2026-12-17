@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriLearningApi } from "./learningApi";
 import type { LearningApi } from "./learningApi";
 import type { LessonsApi } from "./lessonsApi";
@@ -225,8 +226,8 @@ export default function LearningPanel({
     <section className="card learning-panel" data-testid="learning-panel">
       <div className="learning-head">
         <div>
-          <p className="eyebrow">Stage 8 · Learning</p>
-          <h2>Pick, Edit, and Final</h2>
+          <p className="eyebrow">Your feedback</p>
+          <h2>Choose, edit, and finalize</h2>
         </div>
         <div className="learning-badges">
           <span className="learning-badge" data-testid="learning-mode">
@@ -238,14 +239,21 @@ export default function LearningPanel({
         </div>
       </div>
       <p className="learning-muted">
-        Pick logs the choice and updates Variation weights; Edit diffs your change and keeps the
-        raw pair only in the Private Zone; Final redacts locally and promotes the redacted text as
-        <code> approved_draft</code> (capped at 40% in retrieval). Every change snapshots
-        <code> profile/history/</code> first and appends <code>profile/CHANGELOG.md</code>.
+        Choosing an option updates how often you use each pattern. Your changes are compared with
+        the original and stored on this PC. Final text has personal details hidden and can become a
+        past email example.
       </p>
+      <DetailsDisclosure summary="Technical details" testId="learning-intro-details">
+        <p className="learning-muted">
+          Choice updates pattern weights; your changes keep the original wording on this PC only
+          and save a copy with hidden details; final text is promoted as{" "}
+          <code>approved_draft</code> (capped at 40% in search). Every change saves a restore point
+          in <code>profile/history/</code> and appends <code>profile/CHANGELOG.md</code>.
+        </p>
+      </DetailsDisclosure>
 
       <div className="learning-section" data-testid="learning-pick-section">
-        <h3>Pick 1/2/3</h3>
+        <h3>Chosen option</h3>
         <div className="learning-pick-row">
           {options.map((option) => (
             <button
@@ -259,23 +267,23 @@ export default function LearningPanel({
               disabled={busy}
               onClick={() => void handlePick(option.index)}
             >
-              Pick {option.index} — {optionLabel(option)}
+              Choose {option.index} — {optionLabel(option)}
             </button>
           ))}
         </div>
         {pickedIndex !== null ? (
           <p className="learning-muted" data-testid="learning-picked">
-            Picked Option {pickedIndex}
-            {currentFinal.edited ? "" : " · Final currently uses this Option unless edited below."}
+            Chosen: Option {pickedIndex}
+            {currentFinal.edited ? "" : " · Final text uses this option unless you edit it below."}
           </p>
         ) : null}
       </div>
 
       <div className="learning-section" data-testid="learning-edit-section">
-        <h3>Edit</h3>
+        <h3>Your changes</h3>
         <div className="learning-form-row">
           <label className="learning-field" htmlFor="learning-edit-option">
-            <span>Edit Option</span>
+            <span>Option to edit</span>
             <select
               id="learning-edit-option"
               data-testid="learning-edit-option"
@@ -291,7 +299,7 @@ export default function LearningPanel({
             </select>
           </label>
           <label className="learning-field" htmlFor="learning-edit-subject">
-            <span>Edit subject</span>
+            <span>Subject</span>
             <input
               id="learning-edit-subject"
               data-testid="learning-edit-subject"
@@ -304,7 +312,7 @@ export default function LearningPanel({
           </label>
         </div>
         <label className="learning-field" htmlFor="learning-edit-body">
-          <span>Edit body</span>
+          <span>Body</span>
           <textarea
             id="learning-edit-body"
             data-testid="learning-edit-body"
@@ -316,7 +324,7 @@ export default function LearningPanel({
           />
         </label>
         <label className="learning-field" htmlFor="learning-critique">
-          <span>Critique (optional)</span>
+          <span>What should change? (optional)</span>
           <textarea
             id="learning-critique"
             data-testid="learning-critique"
@@ -328,7 +336,7 @@ export default function LearningPanel({
             onChange={(event) => setCritique(event.target.value)}
           />
           <span className="learning-muted">
-            Criticized or removed phrases feed <code>profile/avoid_phrases.txt</code>.
+            Phrases you remove or ask to avoid are added to the phrases to avoid list.
           </span>
         </label>
         <div className="profile-actions">
@@ -340,14 +348,14 @@ export default function LearningPanel({
             aria-busy={busyAction === "edit"}
             onClick={() => void handleApplyEdit()}
           >
-            {busyAction === "edit" ? "Applying edit…" : "Apply edit"}
+            {busyAction === "edit" ? "Saving your changes…" : "Save your changes"}
           </button>
         </div>
 
         {editResult ? (
           <div className="learning-edit-result" data-testid="learning-edit-result">
             <div className="learning-field-block">
-              <span className="learning-field-label">New version (redacted)</span>
+              <span className="learning-field-label">Updated version</span>
               <div className="learning-new-version" data-testid="learning-new-version">
                 <p className="learning-subject" dir="auto" data-testid="learning-new-subject">
                   {editResult.final.subject}
@@ -357,13 +365,19 @@ export default function LearningPanel({
                 </pre>
               </div>
               <p className="learning-muted">
-                Raw pair saved only in the Private Zone (
-                <code data-testid="learning-private-path">{editResult.privatePath}</code>);
-                redacted copy in <code>{editResult.feedbackPath}</code>.
+                Your original wording stays on this PC only; a copy with personal details hidden is
+                kept for learning.
               </p>
+              <DetailsDisclosure summary="Technical details" testId="learning-edit-details">
+                <p className="learning-muted">
+                  Original saved on this PC only (
+                  <code data-testid="learning-private-path">{editResult.privatePath}</code>);
+                  hidden-detail copy in <code>{editResult.feedbackPath}</code>.
+                </p>
+              </DetailsDisclosure>
             </div>
             <div className="learning-diff" data-testid="learning-diff">
-              <p className="learning-field-label">Draft → Final diff</p>
+              <p className="learning-field-label">What changed</p>
               <p data-testid="learning-diff-length">
                 Length: {editResult.diff.originalWords} → {editResult.diff.finalWords} words (
                 {formatDelta(editResult.diff.wordDelta)})
@@ -395,7 +409,7 @@ export default function LearningPanel({
         ) : null}
         {avoidedAdded.length > 0 ? (
           <p className="learning-avoid" data-testid="learning-avoid-added">
-            Added to avoid list: {avoidedAdded.join(" · ")}
+            Added to phrases to avoid: {avoidedAdded.join(" · ")}
           </p>
         ) : null}
         {lastResult?.lesson ? (
@@ -408,17 +422,23 @@ export default function LearningPanel({
               {lastResult.lesson.summary}
             </p>
             {lastResult.lesson.rule ? (
-              <p className="learning-lesson-rule" data-testid="learning-lesson-rule">
-                Lesson: <strong>{lastResult.lesson.rule.text}</strong> · provenance: edit{" "}
-                <code>{lastResult.lesson.rule.provenance.editId}</code> (
-                {lastResult.lesson.rule.provenance.mode}) ·{" "}
-                {lastResult.lesson.rule.provenance.reason}
-              </p>
+              <>
+                <p className="learning-lesson-rule" data-testid="learning-lesson-rule">
+                  Learned preference: <strong>{lastResult.lesson.rule.text}</strong>
+                </p>
+                <DetailsDisclosure summary="Technical details" testId="learning-lesson-details">
+                  <p className="learning-muted">
+                    From your change <code>{lastResult.lesson.rule.provenance.editId}</code> (
+                    {lastResult.lesson.rule.provenance.mode}) · reason{" "}
+                    {lastResult.lesson.rule.provenance.reason}
+                  </p>
+                </DetailsDisclosure>
+              </>
             ) : null}
             {lastResult.lesson.conflict && lastResult.lesson.conflict.superseded.length > 0 ? (
               <p className="learning-lesson-conflict" data-testid="learning-lesson-conflict">
-                Newer Lesson wins over {lastResult.lesson.conflict.superseded.length} older
-                conflicting Lesson(s); noted in profile/CHANGELOG.md.
+                Newer learned preference wins over {lastResult.lesson.conflict.superseded.length}{" "}
+                older conflicting preference(s).
               </p>
             ) : null}
             {lastResult.lesson.pendingQuestion ? (
@@ -433,10 +453,10 @@ export default function LearningPanel({
       </div>
 
       <div className="learning-section" data-testid="learning-final-section">
-        <h3>Final</h3>
+        <h3>Final text</h3>
         <p className="learning-muted" data-testid="learning-final-source">
-          Final source: Option {currentFinal.optionIndex}
-          {currentFinal.edited ? " (edited version)" : " (as chosen)"}.
+          Final text comes from Option {currentFinal.optionIndex}
+          {currentFinal.edited ? " (with your changes)" : " (your chosen option)"}.
         </p>
         <div className="profile-actions">
           <button
@@ -447,34 +467,44 @@ export default function LearningPanel({
             aria-busy={busyAction === "final"}
             onClick={() => void handleFinalize()}
           >
-            {busyAction === "final" ? "Redacting and promoting Final…" : "Approve as Final"}
+            {busyAction === "final" ? "Saving final text…" : "Save as final text"}
           </button>
         </div>
         {finalResult ? (
           <div className="learning-final-result" data-testid="learning-final-result">
             <p>
-              Final <code data-testid="learning-final-id">{finalResult.finalId}</code>{" "}
-              {finalResult.promoted ? "promoted" : "saved"} as{" "}
-              <code data-testid="learning-final-source-badge">{finalResult.source}</code>
-              {finalResult.promoted ? ` in index (${finalResult.indexId})` : ""}.
+              Final text {finalResult.promoted ? "saved and added as a past email example." : "saved."}
             </p>
+            <DetailsDisclosure summary="Technical details" testId="learning-final-details">
+              <p>
+                Final <code data-testid="learning-final-id">{finalResult.finalId}</code>{" "}
+                {finalResult.promoted ? "promoted" : "saved"} as{" "}
+                <code data-testid="learning-final-source-badge">{finalResult.source}</code>
+                {finalResult.promoted ? ` in index (${finalResult.indexId})` : ""}.
+              </p>
+              <p className="learning-muted">
+                Retrieval caps approved drafts at {Math.round(finalResult.capFraction * 100)}% ·
+                Raw final only on this PC (<code>{finalResult.privatePath}</code>).
+              </p>
+            </DetailsDisclosure>
             <div className="learning-new-version" data-testid="learning-final-version">
               <p className="learning-subject" dir="auto">
                 {finalResult.subject}
               </p>
               <pre dir="auto">{finalResult.body}</pre>
             </div>
-            <p className="learning-muted">
-              Retrieval caps approved drafts at {Math.round(finalResult.capFraction * 100)}% · Raw
-              final only in Private Zone (<code>{finalResult.privatePath}</code>).
-            </p>
           </div>
         ) : null}
       </div>
 
       {busyAction ? (
         <p className="learning-busy" role="status" data-testid="learning-busy">
-          <span className="spinner" aria-hidden="true" /> Saving {busyAction}…
+          <span className="spinner" aria-hidden="true" />{" "}
+          {busyAction === "final"
+            ? "Saving final text…"
+            : busyAction === "edit"
+              ? "Saving your changes…"
+              : "Saving your choice…"}
         </p>
       ) : null}
 
@@ -488,7 +518,7 @@ export default function LearningPanel({
           <div className="result-heading">
             <span className="status-mark status-mark-failure" aria-hidden="true" />
             <div>
-              <p className="eyebrow">Learning action failed</p>
+              <p className="eyebrow">Could not save your feedback</p>
               <h2>{failure.title}</h2>
             </div>
           </div>
@@ -520,13 +550,13 @@ export default function LearningPanel({
           {weights?.updated ? (
             <div className="learning-weights" data-testid="learning-weights">
               <p className="learning-field-label">
-                Variation weights (min share {Math.round(weights.minShare * 100)}%)
+                Pattern weights (min share {Math.round(weights.minShare * 100)}%)
               </p>
               <ul>
                 {weights.changes.map((change) => (
                   <li key={change.variationId} data-testid={`learning-weight-${change.variationId}`}>
                     {change.label}: {formatWeight(change.before)} → {formatWeight(change.after)} ·{" "}
-                    {change.picks} pick(s)
+                    {change.picks} choice(s)
                   </li>
                 ))}
               </ul>
@@ -534,13 +564,13 @@ export default function LearningPanel({
           ) : null}
           {weights?.categoryPreference ? (
             <p className="learning-preference" data-testid="learning-category-preference">
-              Category preference: <strong>{weights.categoryPreference.category}</strong> prefers{" "}
-              <strong>{weights.categoryPreference.label}</strong> (
-              {weights.categoryPreference.streak} consistent picks).
+              Relationship preference: <strong>{weights.categoryPreference.category}</strong>{" "}
+              prefers <strong>{weights.categoryPreference.label}</strong> (
+              {weights.categoryPreference.streak} consistent choices).
             </p>
           ) : null}
           <p className="learning-muted" data-testid="learning-snapshot">
-            Snapshot: <code>{lastResult.snapshotPath}</code> · Changelog:{" "}
+            Restore point: <code>{lastResult.snapshotPath}</code> · Change log:{" "}
             <code>{lastResult.changelogPath}</code>
           </p>
         </section>

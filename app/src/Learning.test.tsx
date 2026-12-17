@@ -332,9 +332,12 @@ describe("LearningPanel (ticket 19)", () => {
     render(<DraftScreen api={draftApi} learningApi={learningApi} />);
 
     await waitFor(() => expect(screen.getByTestId("learning-panel")).toBeInTheDocument());
-    expect(screen.getByTestId("learning-pick-1")).toHaveTextContent("Pick 1");
-    expect(screen.getByTestId("learning-pick-2")).toHaveTextContent("Pick 2");
-    expect(screen.getByTestId("learning-pick-3")).toHaveTextContent("Pick 3");
+    expect(screen.getByTestId("learning-pick-1")).toHaveTextContent("Choose 1");
+    expect(screen.getByTestId("learning-pick-2")).toHaveTextContent("Choose 2");
+    expect(screen.getByTestId("learning-pick-3")).toHaveTextContent("Choose 3");
+    expect(screen.getByRole("heading", { name: "Choose, edit, and finalize" })).toBeInTheDocument();
+    expect(screen.queryByText(/Stage \d/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("learning-intro-details")).not.toHaveAttribute("open");
     expect(screen.getByTestId("learning-edit-body")).toHaveValue(makeOption(1).body);
 
     await user.click(screen.getByTestId("learning-pick-2"));
@@ -346,10 +349,11 @@ describe("LearningPanel (ticket 19)", () => {
     expect(summary).toHaveTextContent("Picked Option 2");
     expect(summary.textContent).not.toContain("\n");
     expect(screen.getByTestId("learning-weights")).toHaveTextContent("0.300 → 0.650");
-    expect(screen.getByTestId("learning-picked")).toHaveTextContent("Picked Option 2");
+    expect(screen.getByTestId("learning-picked")).toHaveTextContent("Chosen: Option 2");
     expect(screen.getByTestId("learning-snapshot")).toHaveTextContent(
       "profile/history/20261215T120000Z",
     );
+    expect(screen.getByTestId("learning-snapshot")).toHaveTextContent("Restore point");
     // Picking Option 2 moves the edit form + Final source to Option 2.
     expect(screen.getByTestId("learning-edit-body")).toHaveValue(makeOption(2).body);
     expect(screen.getByTestId("learning-final-source")).toHaveTextContent("Option 2");
@@ -396,6 +400,7 @@ describe("LearningPanel (ticket 19)", () => {
     expect(screen.getByTestId("learning-private-path")).toHaveTextContent(
       "data/private/edits/",
     );
+    expect(screen.getByTestId("learning-edit-details")).not.toHaveAttribute("open");
     expect(screen.getByTestId("learning-summary")).toHaveTextContent("Edited Option 1");
   });
 
@@ -414,7 +419,7 @@ describe("LearningPanel (ticket 19)", () => {
     await user.click(screen.getByTestId("learning-edit-apply"));
     await screen.findByTestId("learning-edit-result");
     expect(screen.getByTestId("learning-final-source")).toHaveTextContent(
-      "Option 1 (edited version)",
+      "Option 1 (with your changes)",
     );
 
     await user.click(screen.getByTestId("learning-final"));
@@ -470,7 +475,7 @@ describe("LearningPanel (ticket 19)", () => {
     render(<LearningPanel draft={makeDraft("draft")} api={learningApi} />);
 
     await user.click(screen.getByTestId("learning-pick-1"));
-    expect(screen.getByTestId("learning-busy")).toHaveTextContent("Saving pick");
+    expect(screen.getByTestId("learning-busy")).toHaveTextContent("Saving your choice");
     expect(screen.getByTestId("learning-pick-1")).toBeDisabled();
     expect(screen.getByTestId("learning-edit-apply")).toBeDisabled();
     expect(screen.getByTestId("learning-final")).toBeDisabled();

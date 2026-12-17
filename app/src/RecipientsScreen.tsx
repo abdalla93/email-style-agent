@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriRecipientsApi } from "./recipientsApi";
 import type { RecipientsApi } from "./recipientsApi";
 import type {
@@ -70,8 +71,7 @@ function AliasRow({
         <div>
           <code className="recipients-alias-id">{entry.alias}</code>
           <p className="recipients-meta">
-            {entry.emailCount} email(s) · inferred {entry.inferredCategory} · domain type{" "}
-            {entry.domainType}
+            {entry.emailCount} email(s) · suggested relationship: {entry.inferredCategory}
           </p>
         </div>
         <div className="recipients-badges">
@@ -84,10 +84,10 @@ function AliasRow({
       </div>
 
       <div className="recipients-assign">
-        <label htmlFor={`alias-category-${entry.alias}`}>Category for {entry.alias}</label>
+        <label htmlFor={`alias-category-${entry.alias}`}>Relationship for {entry.alias}</label>
         <select
           id={`alias-category-${entry.alias}`}
-          aria-label={`Category for ${entry.alias}`}
+          aria-label={`Relationship for ${entry.alias}`}
           value={entry.category}
           disabled={busy}
           onChange={(event) => onAssign(entry.alias, event.target.value)}
@@ -98,8 +98,12 @@ function AliasRow({
             </option>
           ))}
         </select>
-        <span className="recipients-muted">source: {entry.source}</span>
       </div>
+      <DetailsDisclosure summary="Technical details" testId={`alias-details-${entry.alias}`}>
+        <p className="recipients-muted">
+          Source: {entry.source} · domain type: {entry.domainType}
+        </p>
+      </DetailsDisclosure>
 
       {entry.evidence.length > 0 ? (
         <ul className="recipients-evidence" data-testid={`alias-evidence-${entry.alias}`}>
@@ -143,7 +147,7 @@ function AliasRow({
           </>
         ) : (
           <p className="recipients-muted">
-            No person notes yet. Run inference to generate notes from this Recipient Alias
+            No notes yet. Run Infer relationships to create notes from this person&apos;s email
             history.
           </p>
         )}
@@ -190,7 +194,7 @@ function CategoryCard({
     >
       <div className="recipients-card-head">
         <div>
-          <p className="eyebrow">Recipient Category</p>
+          <p className="eyebrow">Relationship</p>
           <h2>{category.label}</h2>
         </div>
         <div className="recipients-badges">
@@ -208,7 +212,7 @@ function CategoryCard({
       </div>
 
       <p className="recipients-meta">
-        {category.aliasCount} Recipient Alias(es) · {category.emailCount} email(s)
+        {category.aliasCount} person(s) · {category.emailCount} email(s)
       </p>
 
       <ul className="recipients-evidence" data-testid={`category-evidence-${category.label}`}>
@@ -221,7 +225,7 @@ function CategoryCard({
         <button
           type="button"
           className="secondary-button"
-          aria-label={`Confirm category ${category.label}`}
+          aria-label={`Confirm relationship ${category.label}`}
           disabled={busy || category.confirmed}
           onClick={() => onConfirm(category.label)}
         >
@@ -263,7 +267,7 @@ function CategoryCard({
             <button
               type="button"
               className="secondary-button"
-              aria-label={`Rename category ${category.label}`}
+              aria-label={`Rename relationship ${category.label}`}
               disabled={busy}
               onClick={() => {
                 setValue(category.label);
@@ -353,7 +357,7 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
       <div className="recipients-screen" data-testid="recipients-screen">
         <div className="setup-loading" role="status" data-testid="recipients-loading">
           <span className="spinner" aria-hidden="true" />
-          <p>Loading recipient categories…</p>
+          <p>Loading people you email…</p>
         </div>
       </div>
     );
@@ -367,9 +371,9 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
           role="alert"
           data-testid="recipients-load-error"
         >
-          <h2>Recipients screen could not load</h2>
+          <h2>People you email screen could not load</h2>
           <p className="failure-message">
-            {loadError ?? "The recipient categories snapshot is unavailable."}
+            {loadError ?? "Relationships are unavailable right now."}
           </p>
           <div className="profile-actions">
             <button
@@ -390,12 +394,12 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
   return (
     <div className="recipients-screen" data-testid="recipients-screen">
       <header className="page-header">
-        <p className="eyebrow">Stage 4 · Safe Zone only</p>
-        <h1>Recipients</h1>
+        <p className="eyebrow">Your writing</p>
+        <h1>People you email</h1>
         <p className="page-lede">
-          Infer Recipient Categories from counts, tone, and domain type (never names), confirm or
-          rename categories, and review per-Recipient-Alias notes. Only aliases, categories,
-          aggregate evidence, and notes are stored — names and addresses stay in the Private Zone.
+          Group the people you email by relationship — manager, client, vendor, and so on — so
+          drafts can match how you write to each group. Names and email addresses stay on this PC;
+          only aliases and short notes are shown here.
         </p>
       </header>
 
@@ -408,8 +412,8 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
       <section className="card recipients-section" aria-labelledby="recipients-run-title">
         <div className="recipients-card-head">
           <div>
-            <p className="eyebrow">Recipient Categories + People Notes</p>
-            <h2 id="recipients-run-title">Infer categories</h2>
+            <p className="eyebrow">Relationships and notes</p>
+            <h2 id="recipients-run-title">Infer relationships</h2>
           </div>
           {snapshot.updatedAt ? (
             <span className="recipients-badge recipients-badge-off" data-testid="recipients-last-run">
@@ -418,10 +422,9 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
           ) : null}
         </div>
         <p className="action-note">
-          Writes canonical category state, regenerates <code>{snapshot.markdownPath}</code>, tags
-          index rows, and produces per-alias notes in <code>{snapshot.peoplePath}</code>. History
-          under 3 emails is marked unknown/thin rather than guessed. Re-running inference keeps
-          your renames, confirmations, and alias assignments.
+          Suggest a relationship for each person you email and write a short note about how you
+          write to them. History under 3 emails is marked unknown rather than guessed. Running this
+          again keeps your renames, confirmations, and assignments.
         </p>
         <div className="profile-actions">
           <button
@@ -437,13 +440,17 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
                 Inferring…
               </>
             ) : (
-              "Infer categories"
+              "Infer relationships"
             )}
           </button>
-          <p className="action-note">
-            State: <code>{snapshot.statePath}</code>
-          </p>
         </div>
+        <DetailsDisclosure summary="Show details" testId="recipients-run-details">
+          <p className="action-note">
+            State: <code>{snapshot.statePath}</code> · style notes:{" "}
+            <code>{snapshot.markdownPath}</code> · people notes:{" "}
+            <code>{snapshot.peoplePath}</code>. Rebuilds tag index rows with the relationship.
+          </p>
+        </DetailsDisclosure>
 
         {requestError ? (
           <section
@@ -451,7 +458,7 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
             role="alert"
             data-testid="recipients-request-error"
           >
-            <h2>Recipients action could not run</h2>
+            <h2>Could not update relationships</h2>
             <p className="failure-message">{requestError}</p>
           </section>
         ) : null}
@@ -466,7 +473,7 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
             <div className="result-heading">
               <span className="status-mark status-mark-failure" aria-hidden="true" />
               <div>
-                <p className="eyebrow">Recipients failed</p>
+                <p className="eyebrow">Relationships failed</p>
                 <h2>{outcome.title}</h2>
               </div>
             </div>
@@ -481,10 +488,10 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
 
       {!hasData ? (
         <section className="card recipients-empty" data-testid="recipients-empty">
-          <h2>No recipient categories yet</h2>
+          <h2>No relationships yet</h2>
           <p>
-            Choose Infer categories to derive Recipient Categories from the redacted Safe Zone
-            emails and generate per-alias people notes. Nothing is guessed when history is thin.
+            Choose Infer relationships to group the people you email and write a short note for
+            each one. Nothing is guessed when there are too few emails.
           </p>
         </section>
       ) : (
@@ -496,10 +503,10 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
           >
             <div className="recipients-section-heading">
               <p className="eyebrow">Confirm or rename</p>
-              <h2 id="recipient-categories-title">Categories</h2>
+              <h2 id="recipient-categories-title">Relationships</h2>
               <p className="action-note">
-                {snapshot.totalAliases} Recipient Alias(es) · {snapshot.totalEmails} email(s) ·
-                renames update <code>{snapshot.markdownPath}</code> and index tags persistently.
+                {snapshot.totalAliases} person(s) · {snapshot.totalEmails} email(s) · renaming a
+                relationship applies to your notes and drafts.
               </p>
             </div>
             {snapshot.categories.map((category) => (
@@ -519,8 +526,8 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
             data-testid="recipient-aliases"
           >
             <div className="recipients-section-heading">
-              <p className="eyebrow">Aliases only · no names or addresses</p>
-              <h2 id="recipient-aliases-title">Recipient Aliases and notes</h2>
+              <p className="eyebrow">Names and addresses stay on this PC</p>
+              <h2 id="recipient-aliases-title">People and notes</h2>
             </div>
             {snapshot.aliases.map((entry) => (
               <AliasRow
@@ -540,8 +547,8 @@ export default function RecipientsScreen({ api = tauriRecipientsApi }: Recipient
               data-testid="recipients-markdown-section"
             >
               <div className="recipients-section-heading">
-                <p className="eyebrow">Style shifts per category</p>
-                <h2 id="recipients-markdown-title">recipients.md</h2>
+                <p className="eyebrow">How your style changes by relationship</p>
+                <h2 id="recipients-markdown-title">Style by relationship</h2>
               </div>
               <pre className="recipients-markdown" dir="auto" data-testid="recipients-markdown">
                 {snapshot.markdown}

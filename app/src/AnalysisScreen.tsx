@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriAnalysisApi } from "./analysisApi";
 import type { AnalysisApi } from "./analysisApi";
 import type {
@@ -55,12 +56,12 @@ function languageName(language: string): string {
 
 function stateLabel(bucket: StatsLanguageBucket): string {
   if (bucket.thinState === "too_thin") {
-    return "Too thin (<40 emails)";
+    return "Not enough emails yet (under 40)";
   }
   if (bucket.thinState === "thin") {
-    return "Thin data (<150 emails)";
+    return "Limited data (under 150 emails)";
   }
-  return "Enough data (150+ emails)";
+  return "Enough emails (150 or more)";
 }
 
 function stateBadgeClass(bucket: StatsLanguageBucket): string {
@@ -165,7 +166,7 @@ function ArabicHabits({ habits }: { habits: StatsArabicHabits }) {
       <h3 id="arabic-habits-title">Arabic script habits</h3>
       <div className="analysis-habits-grid">
         <div className="analysis-habit" data-testid="habits-digits">
-          <h4>Digit system</h4>
+          <h4>Number style</h4>
           <p>
             Dominant: <strong>{habits.digits.dominant}</strong>
           </p>
@@ -290,10 +291,8 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
     <article className="card analysis-stats-card" data-testid={`stats-card-${language}`}>
       <div className="analysis-card-head">
         <div>
-          <p className="eyebrow">Deterministic stats</p>
-          <h2>
-            {languageName(language)} ({language})
-          </h2>
+          <p className="eyebrow">Your email habits</p>
+          <h2>{languageName(language)}</h2>
         </div>
         <span
           className={stateBadgeClass(bucket)}
@@ -315,7 +314,7 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
           </dd>
         </div>
         <div>
-          <dt>Word count</dt>
+          <dt>Words per email</dt>
           <dd data-testid={`stats-words-${language}`}>
             {percentileLine(bucket.length.wordCount)}
           </dd>
@@ -325,10 +324,10 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
           <dd>{percentileLine(bucket.length.paragraphCount)}</dd>
         </div>
         <div>
-          <dt>Question rate</dt>
+          <dt>Questions asked</dt>
           <dd data-testid={`stats-question-rate-${language}`}>
             {formatPercent(bucket.questions.rate)} ({bucket.questions.emailsWithQuestion} emails ·{" "}
-            {bucket.questions.questionMarks} marks)
+            {bucket.questions.questionMarks} question marks)
           </dd>
         </div>
         <div>
@@ -346,7 +345,9 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
           data-testid={`thin-warning-${language}`}
         >
           <p className="field-label">
-            {bucket.tooThin ? "Too thin for a full profile" : "Thin data"}
+            {bucket.tooThin
+              ? "Not enough emails for a full writing style"
+              : "Limited data"}
           </p>
           <ul className="analysis-warning-list">
             {bucket.notes.map((note) => (
@@ -361,7 +362,7 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
           className="analysis-warning analysis-warning-soft"
           data-testid={`noise-warning-${language}`}
         >
-          <p className="field-label">Small-sample noise flagged</p>
+          <p className="field-label">Short emails may skew these numbers</p>
           <p>
             {bucket.noise.shortEmails} of {bucket.emailCount} email(s) are under{" "}
             {bucket.noise.shortEmailThresholdWords} words. {bucket.noise.notes.join(" ")}
@@ -369,8 +370,7 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
         </section>
       ) : (
         <p className="action-note" data-testid={`noise-clean-${language}`}>
-          No small-sample noise: every email is at least {bucket.noise.shortEmailThresholdWords}{" "}
-          words.
+          Every email is at least {bucket.noise.shortEmailThresholdWords} words long.
         </p>
       )}
 
@@ -402,29 +402,32 @@ function StatsLanguageCard({ bucket }: { bucket: StatsLanguageBucket }) {
           <PunctuationSummary bucket={bucket} />
         </div>
         <div className="analysis-subsection" data-testid={`stats-recency-${language}`}>
-          <h3>Recency weighted</h3>
-          <p className="action-note">
-            Half-life {recency.halfLifeDays} days · weighted at {recency.now}
-          </p>
+          <h3>Recent emails count more</h3>
+          <p className="action-note">Emails from recent months weigh more than older ones.</p>
+          <DetailsDisclosure summary="Technical details" testId={`stats-recency-details-${language}`}>
+            <p className="action-note">
+              Half-life {recency.halfLifeDays} days · weighted at {recency.now}
+            </p>
+          </DetailsDisclosure>
           <dl className="analysis-recency-grid">
             <div>
-              <dt>Weighted mean words</dt>
+              <dt>Average words, recent first</dt>
               <dd>{formatNumber(recency.meanWords, 1)}</dd>
             </div>
             <div>
-              <dt>Weighted question rate</dt>
+              <dt>Question rate, recent first</dt>
               <dd>{formatPercent(recency.questionRate)}</dd>
             </div>
             <div>
-              <dt>Recent 12-month weight share</dt>
+              <dt>Share from the last 12 months</dt>
               <dd>{formatPercent(recency.recent12MonthsShare)}</dd>
             </div>
             <div>
-              <dt>Top weighted greeting</dt>
+              <dt>Top greeting, recent first</dt>
               <dd dir="auto">{recency.topGreeting ?? "—"}</dd>
             </div>
             <div>
-              <dt>Top weighted sign-off</dt>
+              <dt>Top sign-off, recent first</dt>
               <dd dir="auto">{recency.topSignoff ?? "—"}</dd>
             </div>
           </dl>
@@ -449,7 +452,7 @@ function ProfileCard({ view }: { view: AnalysisLanguageView }) {
     <article className="card analysis-profile-card" data-testid={`profile-card-${language}`}>
       <div className="analysis-card-head">
         <div>
-          <p className="eyebrow">Style Profile</p>
+          <p className="eyebrow">Writing style</p>
           <h2>
             {view.label} ({language})
           </h2>
@@ -473,7 +476,11 @@ function ProfileCard({ view }: { view: AnalysisLanguageView }) {
             }`}
             data-testid={`profile-state-${language}`}
           >
-            {view.profileBuilt ? "Profile built" : view.tooThin ? "No full profile" : "Not built"}
+            {view.profileBuilt
+              ? "Writing style ready"
+              : view.tooThin
+                ? "No full writing style yet"
+                : "Not built yet"}
           </span>
         </div>
       </div>
@@ -489,31 +496,41 @@ function ProfileCard({ view }: { view: AnalysisLanguageView }) {
           className="analysis-warning analysis-warning-danger"
           data-testid={`too-thin-${language}`}
         >
-          <p className="field-label">Too thin for a full Style Profile</p>
+          <p className="field-label">Not enough emails for a full writing style</p>
           <p>{view.thinMessage}</p>
           {view.defaultsNote ? (
             <p data-testid={`defaults-note-${language}`}>{view.defaultsNote}</p>
           ) : null}
           {view.feedbackPath ? (
-            <p className="action-note">
-              Feedback path: <code>{view.feedbackPath}</code>
-            </p>
+            <DetailsDisclosure
+              summary="Technical details"
+              testId={`feedback-path-details-${language}`}
+            >
+              <p className="action-note">
+                Feedback path: <code>{view.feedbackPath}</code>
+              </p>
+            </DetailsDisclosure>
           ) : null}
         </section>
       ) : view.thin ? (
         <section className="analysis-warning" data-testid={`profile-thin-${language}`}>
-          <p className="field-label">Thin data warning</p>
+          <p className="field-label">Limited data</p>
           <p>{view.thinMessage}</p>
         </section>
       ) : null}
 
       {view.profileBuilt && view.profileMarkdown ? (
         <>
-          <p className="action-note" data-testid={`profile-meta-${language}`}>
-            <code>{view.profilePath}</code> · {view.sampleCount ?? 0} sampled emails · mode{" "}
-            {view.mode ?? "full"}
-            {view.generatedAt ? ` · generated ${view.generatedAt}` : ""}
+          <p className="action-note">
+            Based on {view.sampleCount ?? 0} sampled email(s).
           </p>
+          <DetailsDisclosure summary="Show details" testId={`profile-details-${language}`}>
+            <p className="action-note" data-testid={`profile-meta-${language}`}>
+              <code>{view.profilePath}</code> · {view.sampleCount ?? 0} sampled emails · mode{" "}
+              {view.mode ?? "full"}
+              {view.generatedAt ? ` · generated ${view.generatedAt}` : ""}
+            </p>
+          </DetailsDisclosure>
           <pre
             className="analysis-profile-markdown"
             dir="auto"
@@ -524,7 +541,7 @@ function ProfileCard({ view }: { view: AnalysisLanguageView }) {
         </>
       ) : !view.tooThin ? (
         <p className="action-note" data-testid={`profile-empty-${language}`}>
-          No Style Profile built yet. Run analysis to build the {view.label} Style Profile.
+          No writing style yet. Run analysis to learn your {view.label} writing style.
         </p>
       ) : null}
     </article>
@@ -594,7 +611,7 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
       <div className="analysis-screen" data-testid="analysis-screen">
         <div className="setup-loading" role="status" data-testid="analysis-loading">
           <span className="spinner" aria-hidden="true" />
-          <p>Loading analysis…</p>
+          <p>Loading writing style…</p>
         </div>
       </div>
     );
@@ -608,8 +625,10 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
           role="alert"
           data-testid="analysis-load-error"
         >
-          <h2>Analyze screen could not load</h2>
-          <p className="failure-message">{loadError ?? "The analysis snapshot is unavailable."}</p>
+          <h2>Writing style screen could not load</h2>
+          <p className="failure-message">
+            {loadError ?? "Your writing style is unavailable right now."}
+          </p>
           <div className="profile-actions">
             <button
               type="button"
@@ -633,13 +652,12 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
   return (
     <div className="analysis-screen" data-testid="analysis-screen">
       <header className="page-header">
-        <p className="eyebrow">Stage 4 · Safe Zone only</p>
-        <h1>Analyze</h1>
+        <p className="eyebrow">Your writing</p>
+        <h1>Writing style</h1>
         <p className="page-lede">
-          Compute deterministic stats aggregates per language, including Arabic script habits, and
-          ask the Composer for separate English and Arabic Style Profiles from redacted Safe Zone
-          samples. Languages are never mixed, and only aggregates are written to{" "}
-          <code>data/safe/stats/</code>.
+          Learn how you write in English and Arabic: greetings, length, tone, and habits. Your
+          writing style is built from past emails with personal details hidden, and each language
+          is learned separately.
         </p>
       </header>
 
@@ -652,20 +670,20 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
       <section className="card analysis-section" aria-labelledby="analysis-run-title">
         <div className="analysis-card-head">
           <div>
-            <p className="eyebrow">Stats + Style Profiles</p>
+            <p className="eyebrow">Email stats + writing style</p>
             <h2 id="analysis-run-title">Run analysis</h2>
           </div>
           {snapshot.generatedAt ? (
             <span className="analysis-badge analysis-badge-off" data-testid="analysis-last-run">
-              Last run {snapshot.mode ?? "full"} · seed {snapshot.seed ?? "—"}
+              Last run {snapshot.mode ?? "full"}
             </span>
           ) : null}
         </div>
         <p className="action-note">
-          Full analysis samples ~150 redacted emails per language; Quick builds a provisional
-          profile from ~40 emails per language. With fewer than 150 emails a language is marked
-          thin, and with fewer than 40 emails no full Style Profile is built (sensible defaults
-          apply and the app learns mainly from feedback). The sample is seeded and reproducible.
+          Full analysis looks at about 150 past emails per language; Quick builds a provisional
+          style from about 40 emails per language. With fewer than 150 emails a language is marked
+          limited, and with fewer than 40 emails no full writing style is built — sensible defaults
+          apply and the app learns mainly from your feedback.
         </p>
         <div className="analysis-form">
           <div className="analysis-field">
@@ -680,7 +698,7 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
             </select>
           </div>
           <div className="analysis-field">
-            <label htmlFor="analysis-seed">Seed (optional, for reproducible sampling)</label>
+            <label htmlFor="analysis-seed">Sample seed (optional)</label>
             <input
               id="analysis-seed"
               type="number"
@@ -707,10 +725,15 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
               "Run analysis"
             )}
           </button>
+        </div>
+        <DetailsDisclosure summary="Show details" testId="analysis-run-details">
           <p className="action-note">
             Stats path: <code>{snapshot.statsPath}</code>
+            {snapshot.generatedAt
+              ? ` · last run mode ${snapshot.mode ?? "full"} · seed ${snapshot.seed ?? "—"} · sampled reproducibly`
+              : ""}
           </p>
-        </div>
+        </DetailsDisclosure>
 
         {requestError ? (
           <section
@@ -733,7 +756,7 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
             <div className="result-heading">
               <span className="status-mark status-mark-failure" aria-hidden="true" />
               <div>
-                <p className="eyebrow">Analysis failed</p>
+                <p className="eyebrow">Writing style failed</p>
                 <h2>{outcome.title}</h2>
               </div>
             </div>
@@ -748,7 +771,7 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
             >
               <p className="field-label">
                 {outcome.canSwitchToFallback || outcome.canSwitchToFree
-                  ? "Switch profile"
+                  ? "Switch AI service"
                   : "What to do next"}
               </p>
               <p>{outcome.hint}</p>
@@ -774,24 +797,27 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
             role="status"
             data-testid="analysis-result"
           >
-            <h3>Analysis complete</h3>
-            <p className="action-note">
-              Mode <code>{outcome.result.mode}</code> · seed <code>{outcome.result.seed}</code> ·{" "}
-              {outcome.result.composerCalls} Composer call(s) · profiles written:{" "}
-              {outcome.result.profilesWritten.length > 0
-                ? outcome.result.profilesWritten.join(", ")
-                : "none"}
-            </p>
+            <h3>Writing style updated</h3>
+            <p className="action-note">Your email stats and writing styles are ready.</p>
+            <DetailsDisclosure summary="Technical details" testId="analysis-result-details">
+              <p className="action-note">
+                Mode <code>{outcome.result.mode}</code> · seed <code>{outcome.result.seed}</code> ·{" "}
+                {outcome.result.composerCalls} Composer call(s) · profiles written:{" "}
+                {outcome.result.profilesWritten.length > 0
+                  ? outcome.result.profilesWritten.join(", ")
+                  : "none"}
+              </p>
+            </DetailsDisclosure>
           </section>
         ) : null}
       </section>
 
       {!snapshot.hasStats || !stats ? (
         <section className="card analysis-empty" data-testid="analysis-empty">
-          <h2>No analysis yet</h2>
+          <h2>No writing style yet</h2>
           <p>
-            Run analysis to compute deterministic stats aggregates for English and Arabic and build
-            their Style Profiles from redacted Safe Zone samples. No Private Zone file is read.
+            Run analysis to learn your English and Arabic writing styles from past emails with
+            personal details hidden. Your original emails are never sent to the AI.
           </p>
         </section>
       ) : (
@@ -802,13 +828,18 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
             data-testid="analysis-dashboard"
           >
             <div className="analysis-section-heading">
-              <p className="eyebrow">Aggregates only · Safe Zone</p>
-              <h2 id="analysis-dashboard-title">Stats dashboard</h2>
+              <p className="eyebrow">Combined numbers only</p>
+              <h2 id="analysis-dashboard-title">Email stats</h2>
               <p className="action-note">
-                Generated {stats.generatedAt} · seed {stats.seed} · mode {stats.mode} · holdout
-                excluded · read medians and ranges; emails under {stats.thresholds.shortEmailWords}{" "}
-                words are small-sample noise.
+                Based on your past emails; held-back emails are excluded. Emails under{" "}
+                {stats.thresholds.shortEmailWords} words are counted as very short.
               </p>
+              <DetailsDisclosure summary="Technical details" testId="analysis-stats-details">
+                <p className="action-note">
+                  Generated {stats.generatedAt} · seed {stats.seed} · mode {stats.mode} · holdout
+                  excluded.
+                </p>
+              </DetailsDisclosure>
             </div>
             {statsLanguages.map((language) => (
               <StatsLanguageCard key={language} bucket={stats.languages[language]} />
@@ -822,10 +853,10 @@ export default function AnalysisScreen({ api = tauriAnalysisApi }: AnalysisScree
           >
             <div className="analysis-section-heading">
               <p className="eyebrow">One language at a time</p>
-              <h2 id="analysis-profiles-title">Style Profiles</h2>
+              <h2 id="analysis-profiles-title">Your writing styles</h2>
               <p className="action-note">
-                English and Arabic Style Profiles are generated and viewed separately; the other
-                language&apos;s files are never loaded into a prompt or profile.
+                English and Arabic writing styles are learned and shown separately; the other
+                language&apos;s files are never used for a draft or for the other language.
               </p>
             </div>
             {profileViews.map((view) => (

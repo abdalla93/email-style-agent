@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriAnswerBankApi } from "./answerBankApi";
 import type { AnswerBankApi } from "./answerBankApi";
 import SuggestionFeedbackPanel from "./SuggestionFeedbackPanel";
@@ -41,6 +42,19 @@ function sensitivityClass(sensitivity: string): string {
     : "answer-bank-badge answer-bank-badge-low";
 }
 
+function privacyHandlingLabel(sensitivity: string): string {
+  if (sensitivity === "LOW") {
+    return "Show normally";
+  }
+  if (sensitivity === "MASKED") {
+    return "Show as hidden detail";
+  }
+  if (sensitivity === "NEVER STORE") {
+    return "Never save";
+  }
+  return sensitivity;
+}
+
 function formatDate(value: string): string {
   if (!value) {
     return "—";
@@ -62,18 +76,22 @@ function EntryRow({
     <tr data-testid={`answer-bank-row-${entry.id}`}>
       <td>
         <strong dir="auto">{entry.topicLabel}</strong>
-        <div className="answer-bank-code">{entry.topic}</div>
-        <div className="answer-bank-code">{entry.id}</div>
+        <DetailsDisclosure summary="Technical details" testId={`entry-details-${entry.id}`}>
+          <div className="answer-bank-code">Topic: {entry.topic}</div>
+          <div className="answer-bank-code">Entry id: {entry.id}</div>
+        </DetailsDisclosure>
       </td>
       <td>{languageName(entry.lang)}</td>
       <td>
         <span className={sensitivityClass(entry.sensitivity)}>
-          {entry.sensitivity}
+          {privacyHandlingLabel(entry.sensitivity)}
         </span>
         {isMasked ? (
-          <p className="answer-bank-muted">Placeholders only — real values stay in private facts.</p>
+          <p className="answer-bank-muted">
+            Shown as hidden detail — real values stay on this PC.
+          </p>
         ) : (
-          <p className="answer-bank-muted">Values live in the Safe Zone with counts.</p>
+          <p className="answer-bank-muted">Shown normally.</p>
         )}
       </td>
       <td>
@@ -85,37 +103,39 @@ function EntryRow({
             <li key={value.value} dir="auto">
               <code>{value.value}</code> · {value.count}×
               {isMasked ? (
-                <span className="answer-bank-muted"> (placeholder)</span>
+                <span className="answer-bank-muted"> (hidden detail)</span>
               ) : null}
             </li>
           ))}
         </ul>
       </td>
       <td>
-        <div>{entry.count} use(s)</div>
-        <div className="answer-bank-muted">First: {formatDate(entry.firstUsed)}</div>
-        <div className="answer-bank-muted">Last: {formatDate(entry.lastUsed)}</div>
-        <div className="answer-bank-muted">
-          Categories: {entry.recipientCategories.join(", ") || "uncategorized"}
-        </div>
-        <div className="answer-bank-muted">
-          Aliases: {entry.recipientAliases.join(", ") || "—"}
-        </div>
-        <div className="answer-bank-muted">
-          Sources: {entry.sourceIds.join(", ") || "—"}
-        </div>
+        <DetailsDisclosure summary="Show details" testId={`entry-provenance-${entry.id}`}>
+          <div>{entry.count} use(s)</div>
+          <div className="answer-bank-muted">First: {formatDate(entry.firstUsed)}</div>
+          <div className="answer-bank-muted">Last: {formatDate(entry.lastUsed)}</div>
+          <div className="answer-bank-muted">
+            Relationships: {entry.recipientCategories.join(", ") || "uncategorized"}
+          </div>
+          <div className="answer-bank-muted">
+            Aliases: {entry.recipientAliases.join(", ") || "—"}
+          </div>
+          <div className="answer-bank-muted">
+            Sources: {entry.sourceIds.join(", ") || "—"}
+          </div>
+        </DetailsDisclosure>
       </td>
       <td>
         <label
           className="answer-bank-field"
           htmlFor={`sensitivity-${entry.id}`}
         >
-          <span>Sensitivity class</span>
+          <span>Privacy handling</span>
           <select
             id={`sensitivity-${entry.id}`}
             data-testid={`sensitivity-select-${entry.id}`}
             className="answer-bank-select"
-            aria-label={`Sensitivity class for ${entry.topicLabel} (${entry.id})`}
+            aria-label={`Privacy handling for ${entry.topicLabel}`}
             value={entry.sensitivity}
             disabled={busy}
             onChange={(event) =>
@@ -125,8 +145,8 @@ function EntryRow({
               )
             }
           >
-            <option value="LOW">LOW</option>
-            <option value="MASKED">MASKED</option>
+            <option value="LOW">Show normally</option>
+            <option value="MASKED">Show as hidden detail</option>
           </select>
         </label>
         {entry.classSource === "user" ? (
@@ -146,7 +166,7 @@ function SuggestionCard({ suggestion }: { suggestion: AnswerSuggestionView }) {
       <div className="answer-bank-suggestion-head">
         <strong dir="auto">{suggestion.topicLabel}</strong>
         <span className={sensitivityClass(suggestion.sensitivity)}>
-          {suggestion.sensitivity}
+          {privacyHandlingLabel(suggestion.sensitivity)}
         </span>
         <span
           className={`answer-bank-badge${
@@ -180,11 +200,13 @@ function SuggestionCard({ suggestion }: { suggestion: AnswerSuggestionView }) {
           {suggestion.changeNote}
         </p>
       ) : null}
-      <p className="answer-bank-muted">
-        Used {suggestion.timesUsed}× · last used {formatDate(suggestion.lastUsed)} ·
-        categories {suggestion.recipientCategories.join(", ") || "uncategorized"} ·
-        aliases {suggestion.recipientAliases.join(", ") || "hidden for other recipients"}
-      </p>
+      <DetailsDisclosure summary="Show details" testId={`suggestion-details-${suggestion.entryId}`}>
+        <p className="answer-bank-muted">
+          Used {suggestion.timesUsed}× · last used {formatDate(suggestion.lastUsed)} ·
+          relationships {suggestion.recipientCategories.join(", ") || "uncategorized"} ·
+          aliases {suggestion.recipientAliases.join(", ") || "hidden for other recipients"}
+        </p>
+      </DetailsDisclosure>
     </article>
   );
 }
@@ -294,7 +316,7 @@ export default function AnswerBankScreen({
       <div className="answer-bank-screen" data-testid="answer-bank-screen">
         <div className="setup-loading" role="status" data-testid="answer-bank-loading">
           <span className="spinner" aria-hidden="true" />
-          <p>Loading Answer Bank…</p>
+          <p>Loading saved answers…</p>
         </div>
       </div>
     );
@@ -308,9 +330,9 @@ export default function AnswerBankScreen({
           role="alert"
           data-testid="answer-bank-load-error"
         >
-          <h2>Answer Bank screen could not load</h2>
+          <h2>Saved answers screen could not load</h2>
           <p className="failure-message">
-            {loadError ?? "The Answer Bank snapshot is unavailable."}
+            {loadError ?? "Saved answers are unavailable right now."}
           </p>
           <div className="profile-actions">
             <button
@@ -334,13 +356,12 @@ export default function AnswerBankScreen({
   return (
     <div className="answer-bank-screen" data-testid="answer-bank-screen">
       <header className="page-header">
-        <p className="eyebrow">Stage 4 · Safe Zone only</p>
-        <h1>Answer Bank</h1>
+        <p className="eyebrow">Your writing</p>
+        <h1>Saved answers</h1>
         <p className="page-lede">
-          Extract reusable answers and commitments from redacted Safe Zone emails, count them,
-          and review the fixed sensitivity policy. LOW values live in the Safe Zone; MASKED
-          entries show placeholders only with real values in private facts; NEVER STORE
-          material is excluded.
+          Reusable answers and commitments from your past emails, ready to suggest while you
+          write. Each saved answer has a privacy handling choice: Show normally, Show as hidden
+          detail, or Never save.
         </p>
       </header>
 
@@ -356,16 +377,15 @@ export default function AnswerBankScreen({
 
       <section className="answer-bank-section answer-bank-card-head" data-testid="answer-bank-run">
         <div>
-          <p className="eyebrow">Extract · Classify · Count</p>
-          <h2>{snapshot.hasBank ? "Re-extract Answer Bank" : "Extract Answer Bank"}</h2>
+          <p className="eyebrow">Find · Sort · Count</p>
+          <h2>{snapshot.hasBank ? "Find saved answers again" : "Find saved answers"}</h2>
           <p className="action-note">
-            Reads redacted Safe Zone emails only and writes <code>{snapshot.bankPath}</code> and{" "}
-            <code>{snapshot.statePath}</code>. MASKED real values go only to private facts.
+            Look through your past emails with personal details hidden and save reusable answers.
+            Hidden-detail answers keep real values on this PC only.
           </p>
           {snapshot.updatedAt ? (
             <p className="answer-bank-muted" data-testid="answer-bank-updated">
               Updated {snapshot.updatedAt}
-              {snapshot.generatedAt ? ` · generated ${snapshot.generatedAt}` : ""}
             </p>
           ) : null}
         </div>
@@ -383,12 +403,20 @@ export default function AnswerBankScreen({
                 Working…
               </>
             ) : snapshot.hasBank ? (
-              "Re-extract Answer Bank"
+              "Find saved answers again"
             ) : (
-              "Extract Answer Bank"
+              "Find saved answers"
             )}
           </button>
         </div>
+        <DetailsDisclosure summary="Show details" testId="answer-bank-run-details">
+          <p className="action-note">
+            Reads past emails with hidden details only and writes{" "}
+            <code>{snapshot.bankPath}</code> and <code>{snapshot.statePath}</code>. Hidden-detail
+            real values go only to values stored on this PC.
+            {snapshot.generatedAt ? ` Generated ${snapshot.generatedAt}.` : ""}
+          </p>
+        </DetailsDisclosure>
       </section>
 
       {requestError ? (
@@ -397,7 +425,7 @@ export default function AnswerBankScreen({
           role="alert"
           data-testid="answer-bank-request-error"
         >
-          <h2>Answer Bank action could not run</h2>
+          <h2>Saved answers could not be updated</h2>
           <p className="failure-message">{requestError}</p>
         </section>
       ) : null}
@@ -412,7 +440,7 @@ export default function AnswerBankScreen({
           <div className="result-heading">
             <span className="status-mark status-mark-failure" aria-hidden="true" />
             <div>
-              <p className="eyebrow">Answer Bank step failed</p>
+              <p className="eyebrow">Saved answers step failed</p>
               <h2>{outcome.title}</h2>
             </div>
           </div>
@@ -428,8 +456,8 @@ export default function AnswerBankScreen({
         <section className="answer-bank-result" data-testid="answer-bank-result">
           <p>
             {outcome.status === "extracted"
-              ? `Extracted ${outcome.result.counts.entries} entries (${outcome.result.counts.low} LOW, ${outcome.result.counts.masked} MASKED; ${outcome.result.neverStoreSkipped} NEVER STORE clause(s) skipped).`
-              : `Moved ${outcome.result.entryId ?? "entry"} to ${outcome.result.sensitivity ?? "class"}${outcome.result.factsMigrated ? ` · ${outcome.result.factsMigrated} private fact(s) written` : ""}${outcome.result.factsRemoved ? ` · ${outcome.result.factsRemoved} private fact(s) removed` : ""}.`}
+              ? `Saved ${outcome.result.counts.entries} answers (${outcome.result.counts.low} shown normally, ${outcome.result.counts.masked} shown as hidden detail; ${outcome.result.neverStoreSkipped} never-save clause(s) skipped).`
+              : `Privacy handling changed to ${privacyHandlingLabel(outcome.result.sensitivity ?? "")}${outcome.result.factsMigrated ? ` · ${outcome.result.factsMigrated} real detail(s) saved on this PC` : ""}${outcome.result.factsRemoved ? ` · ${outcome.result.factsRemoved} real detail(s) removed` : ""}.`}
           </p>
         </section>
       ) : null}
@@ -440,17 +468,18 @@ export default function AnswerBankScreen({
         data-testid="answer-bank-policy"
       >
         <div className="answer-bank-section-heading">
-          <p className="eyebrow">Fixed policy assigned by script</p>
-          <h2 id="answer-bank-policy-title">Sensitivity classes</h2>
+          <p className="eyebrow">What each choice means</p>
+          <h2 id="answer-bank-policy-title">Privacy handling</h2>
           <p className="action-note">
-            {snapshot.counts.entries} entries · {snapshot.counts.low} LOW ·{" "}
-            {snapshot.counts.masked} MASKED · {snapshot.neverStoreSkipped} NEVER STORE clause(s) skipped
+            {snapshot.counts.entries} saved answers · {snapshot.counts.low} shown normally ·{" "}
+            {snapshot.counts.masked} shown as hidden detail · {snapshot.neverStoreSkipped}{" "}
+            never-save clause(s) skipped
           </p>
         </div>
         <div className="answer-bank-policy-grid">
           {policyEntries.map(([label, items]) => (
             <div className="answer-bank-policy-card" key={label}>
-              <h3>{label}</h3>
+              <h3>{privacyHandlingLabel(label)}</h3>
               <ul>
                 {items.map((item) => (
                   <li key={item}>{item}</li>
@@ -466,11 +495,10 @@ export default function AnswerBankScreen({
           className="answer-bank-section answer-bank-empty"
           data-testid="answer-bank-empty"
         >
-          <h2>No Answer Bank entries yet</h2>
+          <h2>No saved answers yet</h2>
           <p>
-            Choose Extract Answer Bank to pull candidate answers and commitments from your
-            redacted Safe Zone emails, count them, and classify them with the fixed sensitivity
-            policy.
+            Choose Find saved answers to collect reusable answers and commitments from your past
+            emails and choose how each one is shown.
           </p>
         </section>
       ) : (
@@ -481,11 +509,11 @@ export default function AnswerBankScreen({
             data-testid="checkpoint2-summary"
           >
             <div className="answer-bank-section-heading">
-              <p className="eyebrow">Checkpoint 2 · human review</p>
-              <h2 id="checkpoint2-title">Answer Bank summary</h2>
+              <p className="eyebrow">Human review</p>
+              <h2 id="checkpoint2-title">Review step 2: Saved answers</h2>
               <p className="action-note">
-                Topic, count, and sensitivity class — review and move topics between LOW and
-                MASKED below. NEVER STORE material is always excluded.
+                Topic, count, and privacy handling — review and switch answers between Show
+                normally and Show as hidden detail below. Never-save material is always excluded.
               </p>
             </div>
             <div className="answer-bank-table-wrap">
@@ -495,7 +523,7 @@ export default function AnswerBankScreen({
                     <th scope="col">Topic</th>
                     <th scope="col">Language</th>
                     <th scope="col">Count</th>
-                    <th scope="col">Sensitivity class</th>
+                    <th scope="col">Privacy handling</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -506,13 +534,19 @@ export default function AnswerBankScreen({
                     >
                       <td>
                         <strong>{row.topicLabel}</strong>
-                        <div className="answer-bank-code">{row.topic}</div>
+                        <DetailsDisclosure
+                          summary="Show details"
+                          testId={`checkpoint2-details-${row.entryId}`}
+                        >
+                          <div className="answer-bank-code">Topic: {row.topic}</div>
+                          <div className="answer-bank-code">Entry id: {row.entryId}</div>
+                        </DetailsDisclosure>
                       </td>
                       <td>{languageName(row.lang)}</td>
                       <td>{row.count}</td>
                       <td>
                         <span className={sensitivityClass(row.sensitivity)}>
-                          {row.sensitivity}
+                          {privacyHandlingLabel(row.sensitivity)}
                         </span>
                       </td>
                     </tr>
@@ -528,8 +562,8 @@ export default function AnswerBankScreen({
             data-testid="answer-bank-table"
           >
             <div className="answer-bank-section-heading">
-              <p className="eyebrow">Topics · values · provenance · class editor</p>
-              <h2 id="answer-bank-table-title">Answer Bank entries</h2>
+              <p className="eyebrow">Topics · values · history · privacy</p>
+              <h2 id="answer-bank-table-title">All saved answers</h2>
             </div>
             <div className="answer-bank-table-wrap">
               <table className="answer-bank-table">
@@ -537,10 +571,10 @@ export default function AnswerBankScreen({
                   <tr>
                     <th scope="col">Topic</th>
                     <th scope="col">Language</th>
-                    <th scope="col">Sensitivity class</th>
+                    <th scope="col">Privacy handling</th>
                     <th scope="col">Values &amp; pattern</th>
-                    <th scope="col">Provenance</th>
-                    <th scope="col">Class editor</th>
+                    <th scope="col">History</th>
+                    <th scope="col">Change privacy</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -567,14 +601,13 @@ export default function AnswerBankScreen({
         data-testid="suggestion-preview"
       >
         <div className="answer-bank-section-heading">
-          <p className="eyebrow">Optional · Safe Zone suggestions</p>
-          <h2 id="suggestion-preview-title">Suggestion preview</h2>
+          <p className="eyebrow">Optional · try a preview</p>
+          <h2 id="suggestion-preview-title">Suggested answer preview</h2>
           <p className="action-note">
-            Up to 5 same-language entries with provenance: MASKED values require the same
-            recipient and appear as placeholders only; cross-recipient LOW suggestions are
-            labeled &ldquo;from other recipients&rdquo;; older than 12 months is flagged
-            &ldquo;may be outdated&rdquo;; the most recent value is shown first with changes
-            mentioned.
+            Shows up to 5 saved answers in the same language. Hidden-detail answers only appear
+            for the same person and show hidden details, not real values. Answers from other
+            people are labeled &ldquo;from other recipients&rdquo;; answers older than 12 months
+            are flagged &ldquo;may be outdated&rdquo;; the most recent value is shown first.
           </p>
         </div>
         <form className="answer-bank-suggestion-form" onSubmit={handlePreviewSuggestions}>
@@ -593,7 +626,7 @@ export default function AnswerBankScreen({
             </select>
           </label>
           <label className="answer-bank-field" htmlFor="suggestion-query">
-            <span>Context query</span>
+            <span>Context</span>
             <input
               id="suggestion-query"
               data-testid="suggestion-query"
@@ -605,7 +638,7 @@ export default function AnswerBankScreen({
             />
           </label>
           <label className="answer-bank-field" htmlFor="suggestion-recipient">
-            <span>Recipient Alias</span>
+            <span>Recipient alias</span>
             <input
               id="suggestion-recipient"
               data-testid="suggestion-recipient"
@@ -623,7 +656,7 @@ export default function AnswerBankScreen({
             disabled={suggestionBusy}
             aria-busy={suggestionBusy}
           >
-            {suggestionBusy ? "Previewing…" : "Preview suggestions"}
+            {suggestionBusy ? "Previewing…" : "Preview suggested answers"}
           </button>
         </form>
 
@@ -633,7 +666,7 @@ export default function AnswerBankScreen({
             role="alert"
             data-testid="suggestion-request-error"
           >
-            <h3>Suggestion preview could not run</h3>
+            <h3>Suggested answer preview could not run</h3>
             <p className="failure-message">{suggestionError}</p>
           </section>
         ) : null}
@@ -654,12 +687,19 @@ export default function AnswerBankScreen({
         {suggestionResult ? (
           <div data-testid="suggestion-result">
             <p className="answer-bank-muted">
-              {suggestionResult.count} suggestion(s) for <code>{suggestionResult.recipient}</code>{" "}
-              in {languageName(suggestionResult.lang)} · {suggestionResult.candidates} candidate(s)
+              {suggestionResult.count} suggested answer(s) in{" "}
+              {languageName(suggestionResult.lang)}
             </p>
+            <DetailsDisclosure summary="Technical details" testId="suggestion-result-details">
+              <p className="answer-bank-muted">
+                For recipient <code>{suggestionResult.recipient}</code> ·{" "}
+                {suggestionResult.candidates} candidate(s) · language{" "}
+                <code>{suggestionResult.lang}</code>
+              </p>
+            </DetailsDisclosure>
             {suggestionResult.suggestions.length === 0 ? (
               <p className="answer-bank-muted" data-testid="suggestion-empty">
-                No matching suggestions for this language, query, and recipient.
+                No matching saved answers for this language, context, and recipient.
               </p>
             ) : (
               <div className="answer-bank-suggestions">

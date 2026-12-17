@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { tauriSuggestionFeedbackApi } from "./suggestionFeedbackApi";
 import type { SuggestionFeedbackApi } from "./suggestionFeedbackApi";
 import type {
@@ -26,6 +27,19 @@ interface ChangeDraft {
   toText: string;
 }
 
+function privacyHandlingLabel(sensitivity: string): string {
+  if (sensitivity === "LOW") {
+    return "Show normally";
+  }
+  if (sensitivity === "MASKED") {
+    return "Show as hidden detail";
+  }
+  if (sensitivity === "NEVER STORE") {
+    return "Never save";
+  }
+  return sensitivity;
+}
+
 export interface SuggestionFeedbackPanelProps {
   api?: SuggestionFeedbackApi;
   defaultLanguage?: string;
@@ -33,9 +47,9 @@ export interface SuggestionFeedbackPanelProps {
 }
 
 /**
- * Suggestion feedback review panel: previews Safe Zone Suggestions for a
+ * Feedback on suggested answers: previews saved answers for a
  * language/recipient/context and offers accept / reject-topic / change
- * affordances that update the Answer Bank through the ticket 20 workflow.
+ * affordances that update saved answers through the ticket 20 workflow.
  */
 export default function SuggestionFeedbackPanel({
   api = tauriSuggestionFeedbackApi,
@@ -178,15 +192,20 @@ export default function SuggestionFeedbackPanel({
     >
       <div className="suggestion-feedback-head">
         <div>
-          <p className="eyebrow">Stage 8 · Suggestion feedback</p>
-          <h2 id="suggestion-feedback-title">Suggestion feedback review</h2>
+          <p className="eyebrow">Your feedback</p>
+          <h2 id="suggestion-feedback-title">Feedback on suggested answers</h2>
           <p className="suggestion-feedback-muted">
-            Accept a Suggestion to raise that value&apos;s count and recency; reject a topic 3+
-            times to lower its rank; change a value to record the newer value and change date.
-            Every feedback step snapshots <code>profile/history/</code> first and appends{" "}
-            <code>profile/CHANGELOG.md</code>. Lessons derive only from redacted feedback. MASKED
-            values stay placeholders only.
+            Accept a suggested answer to raise its count and recency; reject a topic 3+ times to
+            lower its rank; change a value to record the newer value and date. Every feedback step
+            saves a restore point and appends a change log. Learned preferences come only from
+            feedback with hidden details, and hidden-detail values stay hidden.
           </p>
+          <DetailsDisclosure summary="Technical details" testId="feedback-intro-details">
+            <p className="suggestion-feedback-muted">
+              Restore points live in <code>profile/history/</code> and the change log is{" "}
+              <code>profile/CHANGELOG.md</code>.
+            </p>
+          </DetailsDisclosure>
         </div>
       </div>
 
@@ -206,7 +225,7 @@ export default function SuggestionFeedbackPanel({
           </select>
         </label>
         <label className="suggestion-feedback-field" htmlFor="feedback-recipient">
-          <span>Recipient Alias</span>
+          <span>Recipient alias</span>
           <input
             id="feedback-recipient"
             data-testid="feedback-recipient"
@@ -245,7 +264,7 @@ export default function SuggestionFeedbackPanel({
 
       {loading ? (
         <p className="suggestion-feedback-status" role="status" data-testid="feedback-loading">
-          <span className="spinner" aria-hidden="true" /> Loading Safe Zone suggestions…
+          <span className="spinner" aria-hidden="true" /> Loading suggested answers…
         </p>
       ) : null}
 
@@ -288,7 +307,7 @@ export default function SuggestionFeedbackPanel({
           ) : null}
           {suggestions.length === 0 ? (
             <p className="suggestion-feedback-muted" data-testid="feedback-empty">
-              No suggestions to review for this language, recipient, and context.
+              No suggested answers to review for this language, recipient, and context.
             </p>
           ) : (
             <>
@@ -312,7 +331,7 @@ export default function SuggestionFeedbackPanel({
                               : ""
                           }`}
                         >
-                          {suggestion.sensitivity}
+                          {privacyHandlingLabel(suggestion.sensitivity)}
                         </span>
                         <span className="suggestion-feedback-badge">
                           {suggestion.fromOtherRecipients
@@ -481,14 +500,6 @@ export default function SuggestionFeedbackPanel({
           <p className="suggestion-feedback-summary" data-testid="feedback-summary">
             {outcome.result.summary}
           </p>
-          <p className="suggestion-feedback-muted">
-            Counts: {outcome.result.counts.accepted} accepted · {outcome.result.counts.custom}{" "}
-            custom · {outcome.result.counts.changes} change(s) ·{" "}
-            {outcome.result.counts.rejections} rejection(s) ·{" "}
-            {outcome.result.counts.neverStoreRejected} NEVER STORE dropped · snapshot{" "}
-            <code>{outcome.result.snapshotPath}</code> · changelog{" "}
-            <code>{outcome.result.changelogPath}</code>
-          </p>
           {outcome.result.changes.length > 0 ? (
             <ul className="suggestion-feedback-applied-list" data-testid="feedback-changes">
               {outcome.result.changes.map((change, index) => (
@@ -499,28 +510,36 @@ export default function SuggestionFeedbackPanel({
               ))}
             </ul>
           ) : null}
-          {outcome.result.rejections.length > 0 ? (
-            <ul
-              className="suggestion-feedback-applied-list"
-              data-testid="feedback-rejections"
-            >
-              {outcome.result.rejections.map((rejection, index) => (
-                <li key={`${rejection.topic}-${index}`}>
-                  Topic <strong>{rejection.topic}</strong> rejected ({rejection.count}×)
-                  {rejection.rankLowered
-                    ? ` · rank lowered (penalty ${rejection.rankPenalty})`
-                    : " · below the 3-rejection threshold"}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <details className="suggestion-feedback-details">
-            <summary>Updated Answer Bank snapshot</summary>
+          <DetailsDisclosure summary="Technical details" testId="feedback-applied-details">
             <p className="suggestion-feedback-muted">
-              {outcome.snapshot.counts.entries} entries · {outcome.snapshot.counts.low} LOW ·{" "}
-              {outcome.snapshot.counts.masked} MASKED · updated {outcome.snapshot.updatedAt}
+              Counts: {outcome.result.counts.accepted} accepted · {outcome.result.counts.custom}{" "}
+              custom · {outcome.result.counts.changes} change(s) ·{" "}
+              {outcome.result.counts.rejections} rejection(s) ·{" "}
+              {outcome.result.counts.neverStoreRejected} never-save dropped · restore point{" "}
+              <code>{outcome.result.snapshotPath}</code> · change log{" "}
+              <code>{outcome.result.changelogPath}</code>
             </p>
-          </details>
+            {outcome.result.rejections.length > 0 ? (
+              <ul
+                className="suggestion-feedback-applied-list"
+                data-testid="feedback-rejections"
+              >
+                {outcome.result.rejections.map((rejection, index) => (
+                  <li key={`${rejection.topic}-${index}`}>
+                    Topic <strong>{rejection.topic}</strong> rejected ({rejection.count}×)
+                    {rejection.rankLowered
+                      ? ` · rank lowered (penalty ${rejection.rankPenalty})`
+                      : " · below the 3-rejection threshold"}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="suggestion-feedback-muted" data-testid="feedback-updated-snapshot">
+              Updated saved answers: {outcome.snapshot.counts.entries} entries ·{" "}
+              {outcome.snapshot.counts.low} shown normally · {outcome.snapshot.counts.masked} shown
+              as hidden detail · updated {outcome.snapshot.updatedAt}
+            </p>
+          </DetailsDisclosure>
         </section>
       ) : null}
     </section>
