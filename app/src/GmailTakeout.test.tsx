@@ -149,11 +149,11 @@ async function openGmailForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
   await user.click(
-    await screen.findByRole("button", { name: "Add Gmail / Google Workspace source" }),
+    await screen.findByRole("button", { name: "Add Gmail / Google Workspace" }),
   );
-  await screen.findByRole("heading", { name: "Add Gmail / Google Workspace source" });
+  await screen.findByRole("heading", { name: "Add Gmail / Google Workspace" });
 }
 
 beforeEach(() => {
@@ -185,11 +185,11 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     expect(instructions).toHaveTextContent(/\.zip or \.tgz archive/);
     expect(
       screen
-        .getByRole("heading", { name: "Add Gmail / Google Workspace source" })
+        .getByRole("heading", { name: "Add Gmail / Google Workspace" })
         .closest("header"),
     ).toHaveTextContent(/original \.mbox files and archives are not modified/i);
 
-    await user.type(screen.getByLabelText("Source name"), "Work Gmail");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Gmail");
     const pathsInput = screen.getByLabelText("Takeout export, archive, or folder");
     expect(pathsInput).toHaveValue("");
 
@@ -248,7 +248,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     });
     await openGmailForm(user, api, picker);
 
-    await user.type(screen.getByLabelText("Source name"), "Work Gmail");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Gmail");
     await user.click(screen.getByRole("button", { name: "Inspect Takeout export" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
       "Enter or choose a Takeout mail export, archive, or folder.",
@@ -281,7 +281,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
       importSource: vi.fn().mockResolvedValue(importedGmailOutcome()),
     });
     await openGmailForm(user, api);
-    await user.type(screen.getByLabelText("Source name"), "Work Gmail");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Gmail");
     fireEvent.change(screen.getByLabelText("Takeout export, archive, or folder"), {
       target: { value: "D:\\Takeout\\Sent.mbox\nD:\\Takeout\\AllMail.mbox" },
     });
@@ -293,7 +293,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     });
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("takeout_split.zip");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("8 total messages");
     expect(summary).toHaveTextContent("5 with the Gmail Sent label");
     expect(summary).toHaveTextContent("6 from your addresses");
@@ -350,10 +350,13 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     expect(result).toHaveTextContent("Gmail Sent label missing: 2");
     expect(result).toHaveTextContent("Duplicate message across export files: 2");
     expect(result).toHaveTextContent("From address did not match your configured addresses: 2");
-    expect(result).toHaveTextContent("src_gmail_0001");
-    expect(result).toHaveTextContent("data/private/eml/src_gmail_0001/import_manifest.jsonl");
     expect(result).toHaveTextContent("The original Takeout export was not modified.");
     expect(result).toHaveTextContent("Entries");
+    const resultDetails = screen.getByTestId("import-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
+    expect(resultDetails).toHaveTextContent("src_gmail_0001");
+    expect(resultDetails).toHaveTextContent("data/private/eml/src_gmail_0001/import_manifest.jsonl");
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -368,8 +371,8 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     {
       code: "no_sent_candidates" as const,
       title: "No Sent mail candidates found",
-      message: "No messages matched your configured sending addresses and the Gmail Sent label.",
-      hint: "Export the Sent label (or all mail) from Google Takeout, or check your configured sending addresses and try again.",
+      message: "No messages matched your sending addresses and the Gmail Sent label.",
+      hint: "Export the Sent label (or all mail) from Google Takeout, or check your sending addresses and try again.",
     },
     {
       code: "invalid_archive" as const,
@@ -388,7 +391,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
           .mockResolvedValueOnce({ kind: "ready", preview: gmailPreview }),
       });
       await openGmailForm(user, api);
-      await user.type(screen.getByLabelText("Source name"), "Work Gmail");
+      await user.type(screen.getByLabelText("Mail import name"), "Work Gmail");
       await user.type(
         screen.getByLabelText("Takeout export, archive, or folder"),
         "C:\\Broken\\export.zip",
@@ -401,7 +404,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
       expect(alert).toHaveTextContent(previewError.message);
       expect(alert).toHaveTextContent(previewError.hint);
       expect(
-        screen.getByRole("heading", { name: "Add Gmail / Google Workspace source" }),
+        screen.getByRole("heading", { name: "Add Gmail / Google Workspace" }),
       ).toBeInTheDocument();
       expect(screen.getByLabelText("Takeout export, archive, or folder")).toHaveValue(
         "C:\\Broken\\export.zip",
@@ -432,7 +435,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
         .mockResolvedValueOnce(importedGmailOutcome()),
     });
     await openGmailForm(user, api);
-    await user.type(screen.getByLabelText("Source name"), "Work Gmail");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Gmail");
     await user.type(
       screen.getByLabelText("Takeout export, archive, or folder"),
       "C:\\Takeout\\export.zip",
@@ -498,13 +501,17 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     await user.click(within(card).getByRole("button", { name: "Import again" }));
     await screen.findByRole("heading", { name: "Import again" });
     expect(screen.getByText("Gmail / Google Workspace")).toBeInTheDocument();
-    expect(screen.getByText(/Existing source id/i)).toHaveTextContent("src_gmail_0001");
-    expect(screen.getByLabelText("Source name")).toHaveValue("Work Gmail");
+    const existingDetails = screen.getByTestId("existing-source-details");
+    expect(existingDetails).not.toHaveAttribute("open");
+    expect(existingDetails).toHaveTextContent("src_gmail_0001");
+    await user.click(within(existingDetails).getByText("Show details"));
+    expect(existingDetails).toHaveAttribute("open");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Work Gmail");
     const pathsInput = screen.getByLabelText("Takeout export, archive, or folder");
     expect(pathsInput).toHaveValue("");
     expect(
       screen.getByRole("heading", { name: "Import again" }).closest("header"),
-    ).toHaveTextContent(/previous \.eml files stay in place until the new import succeeds/i);
+    ).toHaveTextContent(/previous imported mail stays in place until the new import succeeds/i);
 
     await user.click(screen.getByRole("button", { name: "Inspect Takeout export" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
@@ -516,7 +523,7 @@ describe("Gmail / Google Workspace Takeout flow", () => {
 
     await user.click(screen.getByRole("button", { name: "Choose file" }));
     await waitFor(() => expect(pathsInput).toHaveValue(freshPath));
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "Work Gmail Refreshed");
     await user.click(screen.getByRole("button", { name: "Inspect Takeout export" }));
@@ -549,11 +556,11 @@ describe("Gmail / Google Workspace Takeout flow", () => {
     const result = await screen.findByTestId("import-result");
     expect(result).toHaveTextContent("src_gmail_0001");
     expect(screen.getByTestId("add-source")).toHaveTextContent(
-      /Import again replaced the converted \.eml files/i,
+      /Import again replaced the imported sent mail for this mail import/i,
     );
     expect(result).toHaveTextContent("1");
     expect(result).toHaveTextContent("Gmail Sent label missing: 1");
-    expect(result).toHaveTextContent(/previous converted mail was replaced only after/i);
+    expect(result).toHaveTextContent(/previous imported mail was replaced only after/i);
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -576,8 +583,8 @@ describe("Gmail / Google Workspace Takeout flow", () => {
         kind: "error",
         code: "no_sent_candidates",
         title: "No Sent mail candidates found",
-        message: "No messages matched your configured sending addresses and the Gmail Sent label.",
-        hint: "Export the Sent label (or all mail) from Google Takeout, or check your configured sending addresses and try again.",
+        message: "No messages matched your sending addresses and the Gmail Sent label.",
+        hint: "Export the Sent label (or all mail) from Google Takeout, or check your sending addresses and try again.",
       }),
     });
     render(<MailSources api={api} picker={makePicker()} />);

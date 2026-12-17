@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import AddSource from "./AddSource";
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFlowError } from "./SourceErrorAlert";
 import { tauriSourceApi } from "./sourceApi";
@@ -124,14 +125,14 @@ export default function MailSources({
       data-testid="mail-sources"
     >
       <header className="sources-head">
-        <p className="eyebrow">Mail sources</p>
-        <h1 id="sources-title">Mail sources</h1>
+        <p className="eyebrow">Set up</p>
+        <h1 id="sources-title">Your mail</h1>
         <p className="sources-lede">
-          One source is one mail account or export. Local-file Source Types
-          convert exported Sent mail into plain <code>.eml</code> files in your
-          Private Zone; an optional Network Source reads Sent mail read-only
-          only when you add one. Source Credentials stay in Windows Credential
-          Manager, every email records which source it came from, and original
+          Add the sent mail you want the App to learn from. One mail import is
+          one mail account or export. File exports stay on this PC; a connected
+          mailbox (read-only) is only read when you add one. Your mailbox
+          password or Microsoft sign-in stays in Windows Credential Manager,
+          every email records which mail import it came from, and original
           exports are never modified.
         </p>
       </header>
@@ -150,7 +151,7 @@ export default function MailSources({
         <>
           {loading ? (
             <p className="sources-loading" role="status" data-testid="sources-loading">
-              Loading mail sources…
+              Loading your mail…
             </p>
           ) : null}
 
@@ -160,7 +161,7 @@ export default function MailSources({
               role="alert"
               data-testid="sources-load-error"
             >
-              <h2>Mail sources could not load</h2>
+              <h2>Your mail could not load</h2>
               <p className="failure-message">{loadError}</p>
             </section>
           ) : null}
@@ -174,11 +175,11 @@ export default function MailSources({
           {!loading && view && !view.problem && view.sources.length === 0 ? (
             <section className="card sources-empty" data-testid="sources-empty">
               <div className="sources-empty-copy">
-                <h2>No mail sources yet</h2>
+                <h2>No mail imports yet</h2>
                 <p>
-                  Add a Source Type to convert your Sent mail into <code>.eml</code>{" "}
-                  files in the Private Zone. Local exports stay offline; a
-                  Network Source connects read-only only when you add one.
+                  Add mail to bring in your sent email. File exports stay on this
+                  PC; a connected mailbox (read-only) only connects when you add
+                  one.
                 </p>
               </div>
               <button
@@ -186,7 +187,7 @@ export default function MailSources({
                 className="primary-button"
                 onClick={openAddFlow}
               >
-                Add source
+                Add mail
               </button>
             </section>
           ) : null}
@@ -194,16 +195,23 @@ export default function MailSources({
           {view && view.sources.length > 0 ? (
             <>
               <div className="sources-toolbar">
-                <p>
-                  {view.sources.length} {view.sources.length === 1 ? "source" : "sources"} in
-                  this Workspace. Metadata lives in <code>data/safe/sources.json</code>.
-                </p>
+                <div className="sources-toolbar-copy">
+                  <p>
+                    {view.sources.length}{" "}
+                    {view.sources.length === 1 ? "mail import" : "mail imports"} in this folder.
+                  </p>
+                  <DetailsDisclosure summary="Technical details" testId="sources-technical-details">
+                    <p>
+                      Mail import list file: <code>data/safe/sources.json</code>
+                    </p>
+                  </DetailsDisclosure>
+                </div>
                 <button
                   type="button"
                   className="primary-button"
                   onClick={openAddFlow}
                 >
-                  Add source
+                  Add mail
                 </button>
               </div>
               <ul className="source-list" data-testid="source-list">
@@ -214,6 +222,11 @@ export default function MailSources({
                       ?.network === true;
                   const credentialsSaved = source.credentialsSaved === true;
                   const forgetting = forgettingId === source.sourceId;
+                  const isGraph = source.type === "microsoft_graph";
+                  const credentialLabel = isGraph ? "Microsoft sign-in" : "Mailbox password";
+                  const forgetLabel = isGraph
+                    ? "Forget Microsoft sign-in"
+                    : "Forget mailbox password";
                   return (
                   <li
                     key={source.sourceId}
@@ -231,7 +244,7 @@ export default function MailSources({
                             source.status === "imported" ? "badge-imported" : "badge-registered"
                           }`}
                         >
-                          {source.status === "imported" ? "Imported" : "Not imported"}
+                          {source.status === "imported" ? "Imported" : "Not imported yet"}
                         </span>
                         {canReimport ? (
                           <button
@@ -253,21 +266,15 @@ export default function MailSources({
                             disabled={forgettingId !== null}
                             aria-busy={forgetting}
                           >
-                            {forgetting ? "Forgetting…" : "Forget credentials"}
+                            {forgetting ? "Forgetting…" : forgetLabel}
                           </button>
                         ) : null}
                       </div>
                     </div>
                     <dl className="source-facts">
-                      <div>
-                        <dt>Source id</dt>
-                        <dd>
-                          <code>{source.sourceId}</code>
-                        </dd>
-                      </div>
                       {isNetwork ? (
                         <div>
-                          <dt>Credentials</dt>
+                          <dt>{credentialLabel}</dt>
                           <dd
                             className="source-credentials"
                             data-testid={`credentials-status-${source.sourceId}`}
@@ -277,9 +284,7 @@ export default function MailSources({
                                 credentialsSaved ? "badge-imported" : "badge-muted"
                               }`}
                             >
-                              {credentialsSaved
-                                ? "Credentials saved"
-                                : "Credentials not saved"}
+                              {credentialsSaved ? "Saved" : "Not saved"}
                             </span>
                           </dd>
                         </div>
@@ -298,23 +303,36 @@ export default function MailSources({
                           </dd>
                         </div>
                       ) : null}
-                      {source.emlDirectory ? (
-                        <div>
-                          <dt>Converted mail</dt>
-                          <dd>
-                            <code>{source.emlDirectory}</code>
-                          </dd>
-                        </div>
-                      ) : null}
-                      {source.manifestPath ? (
-                        <div>
-                          <dt>Manifest</dt>
-                          <dd>
-                            <code>{source.manifestPath}</code>
-                          </dd>
-                        </div>
-                      ) : null}
                     </dl>
+                    <DetailsDisclosure
+                      summary="Show details"
+                      testId={`source-details-${source.sourceId}`}
+                    >
+                      <dl className="source-facts">
+                        <div>
+                          <dt>Mail import ID</dt>
+                          <dd>
+                            <code>{source.sourceId}</code>
+                          </dd>
+                        </div>
+                        {source.emlDirectory ? (
+                          <div>
+                            <dt>Imported mail folder</dt>
+                            <dd>
+                              <code>{source.emlDirectory}</code>
+                            </dd>
+                          </div>
+                        ) : null}
+                        {source.manifestPath ? (
+                          <div>
+                            <dt>Import log file</dt>
+                            <dd>
+                              <code>{source.manifestPath}</code>
+                            </dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    </DetailsDisclosure>
                     {actionError?.sourceId === source.sourceId ? (
                       <SourceErrorAlert error={actionError.error} />
                     ) : null}

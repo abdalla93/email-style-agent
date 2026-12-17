@@ -210,18 +210,18 @@ export default function RedactionReview({
   return (
     <div className="review" data-testid="review-screen">
       <header className="page-header">
-        <p className="eyebrow">Stage 2 · Checkpoint 1</p>
-        <h1>Redaction review</h1>
+        <p className="eyebrow">Hiding personal details</p>
+        <h1>Check what's hidden</h1>
         <p className="page-lede">
-          Review the pilot side-by-side, resolve unknown-name candidates, and pass the Checkpoint
-          only when the pipeline tests are green and the redaction audit reports 0 hits. Raw mail
-          is shown in-app only and never written to the Safe Zone or sent to the model.
+          Compare your original emails with copies where personal details are hidden, add any
+          names that should be hidden, and approve processing all your mail when the privacy check
+          is clean. Original mail is shown here on this PC only and is never sent to the AI.
         </p>
       </header>
 
       {loading ? (
         <p className="review-loading" role="status" data-testid="review-loading">
-          Loading redaction review…
+          Loading what's hidden…
         </p>
       ) : null}
 
@@ -232,7 +232,7 @@ export default function RedactionReview({
           data-testid="review-request-error"
           data-error-code="invocation_failed"
         >
-          <h2>Review request could not run</h2>
+          <h2>The review could not load</h2>
           <p className="failure-message">{requestError}</p>
         </section>
       ) : null}

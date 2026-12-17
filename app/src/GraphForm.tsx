@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import { GRAPH_CLIENT_ID_ERROR, normalizeGraphClientId } from "./graphClientId";
 import SourceErrorAlert, {
   errorMessage,
@@ -357,30 +358,37 @@ export default function GraphSourceForm({
       data-testid={reimporting ? "graph-reimport-form" : "graph-add-form"}
     >
       <header className="add-source-head">
-        <p className="eyebrow">Microsoft 365 / Outlook.com (read-only)</p>
-        <h2>{reimporting ? "Import again" : "Add Microsoft 365 / Outlook.com source"}</h2>
+        <p className="eyebrow">Connected mailbox (read-only)</p>
+        <h2>
+          {reimporting ? "Import again" : "Add Microsoft 365 / Outlook.com (read-only)"}
+        </h2>
         {reimporting ? (
           <>
             <p>
-              Import again reuses the saved client ID and account profile in the
-              Private Zone and the refresh token in Windows Credential Manager,
-              then previews Sent Items read-only with GET requests. Sign in with
-              Microsoft again only if the saved sign-in is missing or expired.
+              Import again reuses the saved client ID and account details on this
+              PC and your Microsoft sign-in in Windows Credential Manager, then
+              previews Sent Items read-only. Sign in with Microsoft again only if
+              the saved sign-in is missing or expired.
             </p>
             {existingSource ? (
-              <p className="setup-hint">
-                Existing source id <code>{existingSource.sourceId}</code> ·{" "}
-                {existingSource.typeLabel}
-              </p>
+              <>
+                <p className="setup-hint">
+                  Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+                </p>
+                <DetailsDisclosure summary="Show details" testId="existing-source-details">
+                  <p>
+                    Mail import ID: <code>{existingSource.sourceId}</code>
+                  </p>
+                </DetailsDisclosure>
+              </>
             ) : null}
           </>
         ) : (
           <p>
             Read your Microsoft 365 or Outlook.com Sent Items through Microsoft
-            Graph using your own free Microsoft Entra app registration client
-            ID. No project-owned client ID is assumed or built in. Sign-in uses
-            the device-code flow and only read-only GET requests under{" "}
-            <code>Mail.Read</code>.
+            Graph. Use your own free Microsoft Entra app registration (client
+            ID); no project-owned client ID is assumed or built in. Signing in
+            with Microsoft uses a one-time code and only reads your mail.
           </p>
         )}
       </header>
@@ -391,18 +399,15 @@ export default function GraphSourceForm({
           aria-labelledby={headingId}
           data-testid="graph-reimport-instructions"
         >
-          <h3 id={headingId}>Stored Microsoft Graph sign-in</h3>
+          <h3 id={headingId}>Saved Microsoft sign-in</h3>
           <p data-testid="graph-reimport-saved-status">
             {existingSource?.credentialsSaved === false
-              ? "No saved refresh token was found for this source. Sign in with Microsoft again below to reconnect; existing converted mail stays in place."
-              : "The saved client ID and account profile (Private Zone) and refresh token (Windows Credential Manager) are reused. Sign in with Microsoft again only if the saved sign-in is missing or expired."}
+              ? "No saved Microsoft sign-in was found for this mail import. Sign in with Microsoft again below to reconnect; existing imported mail stays in place."
+              : "The saved client ID and account details on this PC, and your Microsoft sign-in in Windows Credential Manager, are reused. Sign in with Microsoft again only if the saved sign-in is missing or expired."}
           </p>
           <p className="setup-hint">
-            Graph requests are GET-only under <code>Mail.Read</code>:
-            preview reads the well-known <code>sentitems</code> folder
-            metadata, and import fetches raw MIME from{" "}
-            <code>/me/messages/&#123;id&#125;/$value</code>. Messages, folders,
-            and flags are never changed.
+            Read-only: Microsoft Graph is only asked to read your Sent Items.
+            Messages, folders, and flags are never changed.
           </p>
         </section>
       ) : (
@@ -453,14 +458,14 @@ export default function GraphSourceForm({
               <strong>Work or school accounts:</strong> your organization may
               require an administrator to approve or grant admin consent for
               this app registration. If Microsoft reports admin consent
-              required, contact your administrator or use a local export Source
-              Type. Personal accounts do not need admin consent.
+              required, contact your administrator or use a file export
+              instead. Personal accounts do not need admin consent.
             </li>
             <li>
               <strong>Read-only and private:</strong> access tokens stay in App
               memory only, refresh tokens go only to Windows Credential
-              Manager, and the client ID/account profile stays in the Private
-              Zone. Nothing is saved until you confirm an import.
+              Manager, and the client ID and account details stay on this PC.
+              Nothing is saved until you confirm an import.
             </li>
           </ol>
         </section>
@@ -473,7 +478,7 @@ export default function GraphSourceForm({
         autoComplete="off"
       >
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"
@@ -514,8 +519,8 @@ export default function GraphSourceForm({
             />
             <p className="setup-hint">
               The Application (client) ID GUID from your own free Entra app
-              registration. It is stored only in the Private Zone after a
-              confirmed import; no client secret is ever requested.
+              registration. It is stored only on this PC after a confirmed
+              import; no client secret is ever requested.
             </p>
             {(values.clientId ?? "").trim() &&
             normalizeGraphClientId(values.clientId) === null ? (
@@ -551,14 +556,14 @@ export default function GraphSourceForm({
           {device ? (
             <section
               className="card graph-device-panel"
-              aria-label="Microsoft device-code sign-in"
+              aria-label="Microsoft sign-in"
               data-testid="graph-device-panel"
             >
               <h3>Finish sign-in with Microsoft</h3>
               <p>
                 Open the Microsoft verification page in your browser and enter
-                this single-use code, then approve the read-only{" "}
-                <code>Mail.Read</code> permission:
+                this single-use code, then approve read-only access to your
+                mail:
               </p>
               <dl className="graph-device-codes">
                 <div>
@@ -656,9 +661,8 @@ export default function GraphSourceForm({
           {reimporting && !device && !approvedSignInId ? (
             <p className="setup-hint" data-testid="graph-reimport-sign-in-note">
               To reconnect, select <strong>Sign in with Microsoft again</strong>
-              . The saved client ID from the Private Zone is used for the
-              device-code flow; refreshes only save a new refresh token after
-              you confirm the import.
+              . The saved client ID on this PC is used for sign-in, and a new
+              sign-in is saved only after you confirm the import.
             </p>
           ) : null}
         </div>

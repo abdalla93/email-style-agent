@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
 import type { ThunderbirdDiscovery } from "./types";
@@ -105,15 +106,14 @@ export default function ThunderbirdForm({
   return (
     <div className="add-source" data-testid="add-source">
       <header className="add-source-head">
-        <p className="eyebrow">Thunderbird</p>
-        <h2>{reimporting ? "Import again" : "Add Thunderbird source"}</h2>
+        <p className="eyebrow">File export</p>
+        <h2>{reimporting ? "Import again" : "Add Thunderbird"}</h2>
         <p>
           {reimporting ? (
             <>
               Choose a fresh Thunderbird profile folder, mail folder, or plain mbox file for
-              this source. Close Thunderbird first; your previous <code>.eml</code> files stay
-              in place until the new import succeeds, and the original profile is not
-              modified.
+              this mail import. Close Thunderbird first; your previous imported mail stays in
+              place until the new import succeeds, and the original profile is not modified.
             </>
           ) : (
             <>
@@ -124,10 +124,16 @@ export default function ThunderbirdForm({
           )}
         </p>
         {reimporting && existingSource ? (
-          <p className="setup-hint">
-            Existing source id <code>{existingSource.sourceId}</code> ·{" "}
-            {existingSource.typeLabel}
-          </p>
+          <>
+            <p className="setup-hint">
+              Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+            </p>
+            <DetailsDisclosure summary="Show details" testId="existing-source-details">
+              <p>
+                Mail import ID: <code>{existingSource.sourceId}</code>
+              </p>
+            </DetailsDisclosure>
+          </>
         ) : null}
       </header>
 
@@ -183,9 +189,14 @@ export default function ThunderbirdForm({
                 {profile.isDefault ? (
                   <span className="badge badge-sent">Default profile</span>
                 ) : null}
-                <span className="folder-counts">
-                  <code>{profile.profilePath}</code>
-                </span>
+                <DetailsDisclosure
+                  summary="Show details"
+                  testId={`thunderbird-profile-details-${index}`}
+                >
+                  <span className="folder-counts">
+                    <code>{profile.profilePath}</code>
+                  </span>
+                </DetailsDisclosure>
                 <button
                   type="button"
                   className="secondary-button"
@@ -211,7 +222,7 @@ export default function ThunderbirdForm({
 
       <form className="card outlook-form" onSubmit={handleSubmit} noValidate>
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"
@@ -259,7 +270,7 @@ export default function ThunderbirdForm({
           </div>
           <p className="setup-hint">
             {reimporting
-              ? "Choose a fresh profile folder or mbox file to fill this field, or type or paste its path. The previous converted mail is replaced only after you confirm and the import succeeds."
+              ? "Choose a fresh profile folder or mbox file to fill this field, or type or paste its path. The previous imported mail is replaced only after you confirm and the import succeeds."
               : "Choose a profile folder or mbox file to fill this field, or type or paste its path. Close Thunderbird first; the original profile is not modified."}
           </p>
         </div>

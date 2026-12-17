@@ -138,10 +138,10 @@ describe("App Workspace setup gate", () => {
     render(<App />);
 
     expect(await screen.findByTestId("detected-os")).toHaveTextContent("Windows");
-    expect(screen.getByRole("heading", { name: "Choose a Workspace folder" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Choose your folder" })).toBeInTheDocument();
     expect(screen.queryByText("OpenCode Free — DeepSeek V4.1 Flash")).toBeNull();
 
-    await user.type(screen.getByLabelText("Workspace folder"), WORKSPACE);
+    await user.type(screen.getByLabelText("Your folder"), WORKSPACE);
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(captured.location).toEqual({ path: WORKSPACE, overridePhrase: null });
 
@@ -157,14 +157,14 @@ describe("App Workspace setup gate", () => {
     expect(captured.addresses).toEqual({ addresses: ["mira@example.com"] });
 
     expect(
-      await screen.findByRole("heading", { name: "Review and create your Workspace" }),
+      await screen.findByRole("heading", { name: "Review and create your folder" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Create Workspace" }));
+    await user.click(screen.getByRole("button", { name: "Create folder" }));
 
-    expect(await screen.findByTestId("setup-complete")).toHaveTextContent("Workspace ready");
+    expect(await screen.findByTestId("setup-complete")).toHaveTextContent("Your folder is ready");
     expect(captured.complete).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: "Open Workspace" }));
+    await user.click(screen.getByRole("button", { name: "Open your folder" }));
 
     expect(await screen.findByTestId("get-started-screen")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-setup")).toBeNull();
@@ -190,7 +190,7 @@ describe("App Workspace setup gate", () => {
     render(<App />);
 
     expect(await screen.findByTestId("resume-banner")).toHaveTextContent(/Resume setup/i);
-    expect(screen.getByRole("heading", { name: "Sending addresses" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your addresses" })).toBeInTheDocument();
     expect(screen.getByLabelText("Sending address 1")).toHaveValue("mira@example.com");
     expect(screen.queryByText("OpenCode Free — DeepSeek V4.1 Flash")).toBeNull();
   });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
 
@@ -64,29 +65,34 @@ export default function EmlFilesForm({
   return (
     <div className="add-source" data-testid="add-source">
       <header className="add-source-head">
-        <p className="eyebrow">EML files</p>
-        <h2>{reimporting ? "Import again" : "Add EML files source"}</h2>
+        <p className="eyebrow">File export</p>
+        <h2>{reimporting ? "Import again" : "Add EML files"}</h2>
         <p>
           {reimporting ? (
             <>
-              Choose a fresh .eml folder or .zip archive for this source. Your previous{" "}
-              <code>.eml</code> files stay in place until the new import succeeds; the
-              original files are not modified.
+              Choose a fresh .eml folder or .zip archive for this mail import. Your previous
+              imported mail stays in place until the new import succeeds; the original files
+              are not modified.
             </>
           ) : (
             <>
               Choose a folder of .eml files or a .zip archive exported from Windows
-              Mail/People or another mail tool. The App scans .eml files recursively and
-              writes matching mail as <code>.eml</code> copies into the Private Zone; the
-              original files are not modified.
+              Mail/People or another mail tool. The App finds .eml files in subfolders and
+              imports messages from your addresses; the original files are not modified.
             </>
           )}
         </p>
         {reimporting && existingSource ? (
-          <p className="setup-hint">
-            Existing source id <code>{existingSource.sourceId}</code> ·{" "}
-            {existingSource.typeLabel}
-          </p>
+          <>
+            <p className="setup-hint">
+              Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+            </p>
+            <DetailsDisclosure summary="Show details" testId="existing-source-details">
+              <p>
+                Mail import ID: <code>{existingSource.sourceId}</code>
+              </p>
+            </DetailsDisclosure>
+          </>
         ) : null}
       </header>
 
@@ -111,7 +117,7 @@ export default function EmlFilesForm({
 
       <form className="card outlook-form" onSubmit={handleSubmit} noValidate>
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"
@@ -157,7 +163,7 @@ export default function EmlFilesForm({
           </div>
           <p className="setup-hint">
             {reimporting
-              ? "Choose a fresh folder or .zip archive to fill this field, or type or paste its path. The previous converted mail is replaced only after you confirm and the import succeeds."
+              ? "Choose a fresh folder or .zip archive to fill this field, or type or paste its path. The previous imported mail is replaced only after you confirm and the import succeeds."
               : "Choose a folder or .zip archive to fill this field, or type or paste its path. The original files are left untouched."}
           </p>
         </div>

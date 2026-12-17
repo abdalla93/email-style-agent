@@ -1,3 +1,4 @@
+import DetailsDisclosure from "./DetailsDisclosure";
 import type {
   CheckpointOutcome,
   PipelineTestReport,
@@ -50,24 +51,25 @@ export default function CheckpointPanel({
   const canPassCheckpoint =
     hasPilot && auditPassed && testsGreen && !checkpointPassed && !busy && !passingCheckpoint;
   const dropEntries = pilot ? Object.entries(pilot.dropReasons) : [];
+  const leftOutCount = dropEntries.reduce((sum, [, count]) => sum + count, 0);
 
   const blockers: string[] = [];
   if (!hasPilot) {
-    blockers.push("Run the pilot first to produce the Checkpoint 1 summary.");
+    blockers.push("Run the test on a few emails first to produce the test run summary.");
   }
   if (auditHits === null) {
-    blockers.push("No redaction audit result yet.");
+    blockers.push("The privacy check has not run yet.");
   } else if (auditHits > 0) {
     blockers.push(
-      `Audit found ${auditHits} residual hit(s). Add names and re-run redaction until the audit reports 0 hits.`,
+      `The privacy check found ${auditHits} possible match(es). Add names and re-run hiding until it finds 0 matches.`,
     );
   }
   if (!testsGreen) {
     if (tests === null) {
-      blockers.push("Pipeline tests are not green yet. Run diagnostics at this checkpoint.");
+      blockers.push("The built-in checks have not passed yet. Run the checks below.");
     } else {
       blockers.push(
-        `Pipeline tests failed (${tests.failed} failed, ${tests.passed} passed). Fix the pipeline and re-run diagnostics.`,
+        `The built-in checks failed (${tests.failed} failed, ${tests.passed} passed). Fix the problem and run the checks again.`,
       );
     }
   }
@@ -77,8 +79,8 @@ export default function CheckpointPanel({
       <section className="card review-section" aria-labelledby="checkpoint-summary-title">
         <div className="review-section-head">
           <div>
-            <p className="eyebrow">Stage 2 · Checkpoint 1</p>
-            <h2 id="checkpoint-summary-title">Pilot summary</h2>
+            <p className="eyebrow">Your test run</p>
+            <h2 id="checkpoint-summary-title">Test run summary</h2>
           </div>
           <span
             className={`review-status-badge ${
@@ -87,9 +89,9 @@ export default function CheckpointPanel({
             data-testid="checkpoint-status-badge"
           >
             {checkpointPassed
-              ? "Checkpoint 1 passed"
+              ? "Review step 1 passed"
               : auditPassed && testsGreen
-                ? "Ready for Checkpoint"
+                ? "Ready for review step 1"
                 : "Needs attention"}
           </span>
         </div>
@@ -98,33 +100,33 @@ export default function CheckpointPanel({
           <>
             <dl className="review-stat-grid">
               <div className="review-stat">
-                <dt>Kept emails</dt>
+                <dt>Emails kept</dt>
                 <dd data-testid="checkpoint-kept">{pilot.kept}</dd>
               </div>
               <div className="review-stat">
-                <dt>Selected for pilot</dt>
+                <dt>Emails tested</dt>
                 <dd data-testid="checkpoint-selected">{pilot.selected}</dd>
               </div>
               <div className="review-stat">
-                <dt>Injection flagged</dt>
+                <dt>Flagged as suspicious</dt>
                 <dd data-testid="checkpoint-injection-flagged">{pilot.injectionFlagged}</dd>
               </div>
               <div className="review-stat">
-                <dt>Audit hits</dt>
+                <dt>Privacy check hits</dt>
                 <dd data-testid="checkpoint-audit-hits">{auditHits ?? "—"}</dd>
               </div>
             </dl>
 
             <div className="review-detail-grid">
               <div>
-                <p className="field-label">Counts per language</p>
+                <p className="field-label">Languages</p>
                 <dl className="review-stat-grid" data-testid="checkpoint-language-counts">
                   <div className="review-stat">
-                    <dt>English (en)</dt>
+                    <dt>English</dt>
                     <dd data-testid="checkpoint-lang-en">{pilot.languageCounts.en}</dd>
                   </div>
                   <div className="review-stat">
-                    <dt>Arabic (ar)</dt>
+                    <dt>Arabic</dt>
                     <dd data-testid="checkpoint-lang-ar">{pilot.languageCounts.ar}</dd>
                   </div>
                   <div className="review-stat">
@@ -138,46 +140,54 @@ export default function CheckpointPanel({
                 <p className="review-inline-value" data-testid="checkpoint-date-range">
                   {formatDateRange(pilot.dateRange)}
                 </p>
-                <p className="field-label">Placeholders / candidates</p>
+                <p className="field-label">Hidden details / names to check</p>
                 <p className="review-inline-value" data-testid="checkpoint-redaction">
                   {redaction
-                    ? `${Object.values(redaction.placeholders).reduce((sum, value) => sum + value, 0)} placeholders · ${redaction.candidates} candidates`
+                    ? `${Object.values(redaction.placeholders).reduce((sum, value) => sum + value, 0)} hidden details · ${redaction.candidates} names to check`
                     : "—"}
                 </p>
               </div>
             </div>
 
             <div>
-              <p className="field-label">Drop reasons</p>
-              <div data-testid="checkpoint-drop-reasons">
-                {dropEntries.length === 0 ? (
-                  <p className="action-note">No emails were dropped.</p>
-                ) : (
-                  <table className="review-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Reason</th>
-                        <th scope="col">Count</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dropEntries.map(([reason, count]) => (
-                        <tr key={reason} data-testid={`checkpoint-drop-${reason}`}>
-                          <td>
-                            <code>{reason}</code>
-                          </td>
-                          <td>{count}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
+              <p className="field-label">Emails left out</p>
+              {dropEntries.length === 0 ? (
+                <p className="action-note">No emails were left out.</p>
+              ) : (
+                <>
+                  <p className="action-note">
+                    {leftOutCount} {leftOutCount === 1 ? "email was" : "emails were"} left out
+                    because they were not usable sent mail.
+                  </p>
+                  <DetailsDisclosure summary="Technical details" testId="checkpoint-drop-details">
+                    <div data-testid="checkpoint-drop-reasons">
+                      <table className="review-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Reason code</th>
+                            <th scope="col">Count</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {dropEntries.map(([reason, count]) => (
+                            <tr key={reason} data-testid={`checkpoint-drop-${reason}`}>
+                              <td>
+                                <code>{reason}</code>
+                              </td>
+                              <td>{count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </DetailsDisclosure>
+                </>
+              )}
             </div>
           </>
         ) : (
           <p className="action-note" data-testid="checkpoint-pilot-empty">
-            No pilot report yet. Open Pilot and run a pilot batch first.
+            No test run yet. Open Try a few emails and run it first.
           </p>
         )}
       </section>
@@ -185,8 +195,8 @@ export default function CheckpointPanel({
       <section className="card review-section" aria-labelledby="checkpoint-tests-title">
         <div className="review-section-head">
           <div>
-            <p className="eyebrow">Diagnostics test check</p>
-            <h2 id="checkpoint-tests-title">Pipeline tests</h2>
+            <p className="eyebrow">Built-in checks</p>
+            <h2 id="checkpoint-tests-title">App checks</h2>
           </div>
           <span
             className={`review-status-badge ${
@@ -219,21 +229,22 @@ export default function CheckpointPanel({
             </dl>
           ) : (
             <p className="action-note" data-testid="checkpoint-tests-empty">
-              No test result at this checkpoint yet. Run diagnostics to check the pipeline test
-              suite.
+              No check result yet. Run the checks below.
             </p>
           )}
           {tests && tests.failedIds.length > 0 ? (
-            <div className="review-failed-ids" data-testid="checkpoint-tests-failed-ids">
-              <p className="field-label">Failed tests</p>
-              <ul>
-                {tests.failedIds.map((id) => (
-                  <li key={id}>
-                    <code>{id}</code>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <DetailsDisclosure summary="Technical details" testId="checkpoint-tests-details">
+              <div className="review-failed-ids" data-testid="checkpoint-tests-failed-ids">
+                <p className="field-label">Failed check IDs</p>
+                <ul>
+                  {tests.failedIds.map((id) => (
+                    <li key={id}>
+                      <code>{id}</code>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </DetailsDisclosure>
           ) : null}
         </div>
         {diagnosticsError ? (
@@ -250,11 +261,11 @@ export default function CheckpointPanel({
             aria-busy={diagnosticsRunning}
             data-testid="checkpoint-run-diagnostics"
           >
-            {diagnosticsRunning ? "Running tests…" : "Run diagnostics"}
+            {diagnosticsRunning ? "Running checks…" : "Run checks"}
           </button>
           <p className="action-note">
-            Runs the bundled pipeline test suite. The Checkpoint can pass only when tests are green
-            and the audit reports 0 hits.
+            Runs the built-in checks. Review step 1 can pass only when checks pass and the
+            privacy check finds 0 matches.
           </p>
         </div>
       </section>
@@ -262,8 +273,8 @@ export default function CheckpointPanel({
       <section className="card review-section" aria-labelledby="checkpoint-pass-title">
         <div className="review-section-head">
           <div>
-            <p className="eyebrow">Mandatory human review Checkpoint</p>
-            <h2 id="checkpoint-pass-title">Checkpoint 1</h2>
+            <p className="eyebrow">Human review</p>
+            <h2 id="checkpoint-pass-title">Review step 1: Check hidden details</h2>
           </div>
           {checkpointPassed ? (
             <span className="review-status-badge review-status-pass" data-testid="checkpoint-passed-badge">
@@ -275,26 +286,32 @@ export default function CheckpointPanel({
         <div className="review-audit-line" data-testid="checkpoint-audit">
           <strong data-testid="checkpoint-audit-result">
             {auditHits === null
-              ? "Audit not run yet"
+              ? "Privacy check not run yet"
               : auditPassed
-                ? "Audit passed with 0 hits"
-                : `Audit found ${auditHits} residual hits`}
+                ? "Privacy check passed with 0 matches"
+                : `Privacy check found ${auditHits} possible matches`}
           </strong>
           {audit ? (
             <span className="action-note">
-              Scanned {audit.scannedFiles} Safe Zone {audit.scannedFiles === 1 ? "file" : "files"}.
+              Checked {audit.scannedFiles} hidden {audit.scannedFiles === 1 ? "file" : "files"}.
             </span>
           ) : null}
         </div>
 
         {checkpointPassed && snapshot.checkpoint ? (
-          <p className="action-note" data-testid="checkpoint-passed-note">
-            Checkpoint 1 passed and recorded at {snapshot.checkpoint.approvedAt} with seed{" "}
-            {snapshot.checkpoint.seed}.
-          </p>
+          <div data-testid="checkpoint-passed-note">
+            <p className="action-note">
+              Review step 1 passed and recorded at {snapshot.checkpoint.approvedAt}.
+            </p>
+            <DetailsDisclosure summary="Technical details" testId="checkpoint-passed-details">
+              <p>
+                Random seed: <code>{snapshot.checkpoint.seed}</code>
+              </p>
+            </DetailsDisclosure>
+          </div>
         ) : blockers.length > 0 ? (
           <div className="hint-box" data-testid="checkpoint-blockers">
-            <p className="field-label">Before passing Checkpoint 1</p>
+            <p className="field-label">Before you approve</p>
             <ul>
               {blockers.map((blocker) => (
                 <li key={blocker}>{blocker}</li>
@@ -303,9 +320,10 @@ export default function CheckpointPanel({
           </div>
         ) : (
           <p className="action-note" data-testid="checkpoint-ready-note">
-            Tests are green and the audit reports 0 hits. Passing Checkpoint 1 runs parse +
-            redaction over all imported mail, holds out ~10% of threads with a recorded seed, and
-            writes both Safe Zone datasets.
+            The checks passed and the privacy check found 0 matches. Approving Review step 1
+            processes all imported mail: it hides personal details across every email, sets aside
+            about 10% of conversations to check later, and marks your mail safe to share with the
+            AI.
           </p>
         )}
 
@@ -335,17 +353,17 @@ export default function CheckpointPanel({
             data-testid="pass-checkpoint-button"
           >
             {passingCheckpoint
-              ? "Running full redaction…"
+              ? "Processing all mail…"
               : checkpointPassed
-                ? "Checkpoint 1 passed"
-                : "Pass Checkpoint 1 and run full pipeline"}
+                ? "Review step 1 passed"
+                : "Approve and process all mail"}
           </button>
           <p className="action-note" data-testid="checkpoint-pass-note">
             {checkpointPassed
-              ? "The full run is complete and the Checkpoint 1 outcome is recorded."
+              ? "All imported mail has been processed and Review step 1 is recorded."
               : canPassCheckpoint
-                ? "Passing Checkpoint 1 triggers the full run across all imported Sources."
-                : "The Checkpoint cannot pass until tests are green and audit hits are 0."}
+                ? "Approving starts hiding personal details across all your imported mail."
+                : "Review step 1 can pass only when checks pass and the privacy check finds 0 matches."}
           </p>
         </div>
       </section>
@@ -358,28 +376,28 @@ export default function CheckpointPanel({
         >
           <div className="review-section-head">
             <div>
-              <p className="eyebrow">Stage 2 · full run complete</p>
-              <h2 id="checkpoint-full-run-title">Full run result</h2>
+              <p className="eyebrow">Review step 1 complete</p>
+              <h2 id="checkpoint-full-run-title">All mail processed</h2>
             </div>
             <span className="review-status-badge review-status-pass" data-testid="full-run-status">
-              Audit 0 hits
+              Privacy check clean
             </span>
           </div>
           <dl className="review-stat-grid">
             <div className="review-stat">
-              <dt>Total kept</dt>
+              <dt>Emails kept</dt>
               <dd data-testid="full-run-total-emails">{snapshot.fullRun.kept}</dd>
             </div>
             <div className="review-stat">
-              <dt>Learning emails</dt>
+              <dt>Emails for learning</dt>
               <dd data-testid="full-run-learning-emails">{snapshot.fullRun.learningEmails}</dd>
             </div>
             <div className="review-stat">
-              <dt>Holdout emails</dt>
+              <dt>Held-back emails</dt>
               <dd data-testid="full-run-holdout-emails">{snapshot.fullRun.holdoutEmails}</dd>
             </div>
             <div className="review-stat">
-              <dt>Holdout threads</dt>
+              <dt>Held-back threads</dt>
               <dd data-testid="full-run-holdout-threads">{snapshot.fullRun.holdoutThreads}</dd>
             </div>
           </dl>
@@ -389,25 +407,42 @@ export default function CheckpointPanel({
               <dd data-testid="full-run-total-threads">{snapshot.fullRun.totalThreads}</dd>
             </div>
             <div className="review-stat">
-              <dt>Learning threads</dt>
+              <dt>Threads for learning</dt>
               <dd data-testid="full-run-learning-threads">{snapshot.fullRun.learningThreads}</dd>
             </div>
             <div className="review-stat">
-              <dt>Holdout target</dt>
+              <dt>Held-back share</dt>
               <dd data-testid="full-run-holdout-fraction">
                 {Math.round(snapshot.fullRun.holdoutFraction * 100)}%
               </dd>
             </div>
-            <div className="review-stat">
-              <dt>Recorded seed</dt>
-              <dd data-testid="full-run-seed">{snapshot.fullRun.seed}</dd>
-            </div>
           </dl>
-          <p className="action-note">
-            Learning dataset: <code>{snapshot.fullRun.paths.emailsRedacted}</code> · Holdout
-            dataset: <code>{snapshot.fullRun.paths.holdoutRedacted}</code> · Stats:{" "}
-            <code>{snapshot.fullRun.paths.report}</code>
-          </p>
+          <DetailsDisclosure summary="Technical details" testId="full-run-details">
+            <dl className="review-paths">
+              <div>
+                <dt>Random seed</dt>
+                <dd data-testid="full-run-seed">{snapshot.fullRun.seed}</dd>
+              </div>
+              <div>
+                <dt>Learning data</dt>
+                <dd>
+                  <code>{snapshot.fullRun.paths.emailsRedacted}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Held-back data</dt>
+                <dd>
+                  <code>{snapshot.fullRun.paths.holdoutRedacted}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Stats file</dt>
+                <dd>
+                  <code>{snapshot.fullRun.paths.report}</code>
+                </dd>
+              </div>
+            </dl>
+          </DetailsDisclosure>
         </section>
       ) : null}
     </div>

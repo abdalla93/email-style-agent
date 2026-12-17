@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { sourceTypeFlow } from "./sourceTypeFlows";
 import type { SourceFlowMode, SourceFormValues } from "./sourceTypeFlowTypes";
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert, { errorMessage } from "./SourceErrorAlert";
 import type { SourceFlowError } from "./SourceErrorAlert";
 import type { SourceApi } from "./sourceApi";
@@ -30,6 +31,24 @@ const DROP_REASON_LABELS: Record<string, string> = {
   no_body: "No plain, HTML, or attachment content",
   conversion_failed: "Conversion failed",
   message_unreadable: "Message could not be read",
+};
+
+const PLAIN_SOURCE_DESCRIPTIONS: Record<string, string> = {
+  outlook_pst:
+    "Export Sent Items to a .pst file, then import your Sent mail from an Outlook export. The original .pst file is not modified.",
+  outlook_new_pst:
+    "Export Sent mail from new Outlook to a mail-only .pst file (Settings → Files → Export → Get started); calendar and contacts are not included.",
+  gmail_takeout:
+    "Export Gmail or Google Workspace mail with Google Takeout: Takeout → Mail, Sent label or all mail, download/unzip, then choose the .mbox, .zip, or .tgz archive.",
+  mbox_file:
+    "Generic .mbox export from Apple Mail, Thunderbird export, or another mail tool; choose one or more .mbox files or a folder of .mbox files.",
+  eml_files:
+    "A folder of .eml files (subfolders are included) or a .zip archive of .eml files, such as a Windows Mail/People export or any .eml collection.",
+  thunderbird:
+    "Import sent mail from a local Thunderbird profile folder or plain mbox file. Close Thunderbird before importing; the profile is never modified and password stores are not read.",
+  imap: "Read-only IMAP Sent folder using a mailbox password.",
+  microsoft_graph:
+    "Read-only Microsoft 365 or Outlook.com Sent Items through Microsoft Graph.",
 };
 
 function messageCount(count: number): string {
@@ -121,12 +140,12 @@ export default function AddSource({
     }
     const flow = sourceTypeFlow(selectedType.id);
     if (!flow) {
-      setError({ code: "form", message: "This Source Type is not available yet." });
+      setError({ code: "form", message: "This kind of mail import is not available yet." });
       return;
     }
     const trimmedLabel = label.trim();
     if (!trimmedLabel) {
-      setError({ code: "form", message: "Enter a name for this source." });
+      setError({ code: "form", message: "Enter a name for this mail import." });
       return;
     }
     const options = flow.buildOptions(formValues, mode, reimportSource);
@@ -181,12 +200,12 @@ export default function AddSource({
     }
     const flow = sourceTypeFlow(selectedType.id);
     if (!flow) {
-      setError({ code: "form", message: "This Source Type is not available yet." });
+      setError({ code: "form", message: "This kind of mail import is not available yet." });
       return;
     }
     const trimmedLabel = label.trim();
     if (!trimmedLabel) {
-      setError({ code: "form", message: "Enter a name for this source." });
+      setError({ code: "form", message: "Enter a name for this mail import." });
       return;
     }
     const options = flow.buildOptions(formValues, mode, reimportSource);
@@ -221,7 +240,7 @@ export default function AddSource({
       setError({
         code: "form",
         message: isFilePreview
-          ? "Select at least one EML candidate to import."
+          ? "Select at least one EML file to import."
           : flow.previewKind === "files" || flow.previewKind === "mbox"
             ? "Select at least one Sent mail file to import."
             : flow.previewKind === "thunderbird"
@@ -289,18 +308,20 @@ export default function AddSource({
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
-          <h2>Add a source</h2>
+          <h2>Add mail</h2>
           <p>
-            Choose where your sent mail comes from. Each Source Type shows its
-            own setup steps, Sent-candidate preview, and confirmation before
-            anything is imported. Local exports stay offline; a Network Source
-            connects read-only only when you add one.
+            Choose where your sent mail comes from. Each kind of mail import
+            shows its own setup steps, a preview of your sent mail, and a
+            confirmation before anything is imported. File exports stay on this
+            PC; a connected mailbox (read-only) connects only when you add one.
           </p>
         </header>
         <ul className="provider-list">
           {providers.map((provider) => {
             const flow = provider.available ? sourceTypeFlow(provider.id) : undefined;
             const available = provider.available && flow !== undefined;
+            const plainDescription =
+              PLAIN_SOURCE_DESCRIPTIONS[provider.id] ?? provider.description;
             return (
               <li
                 key={provider.id}
@@ -309,7 +330,7 @@ export default function AddSource({
               >
                 <div className="provider-copy">
                   <h3>{provider.label}</h3>
-                  <p>{provider.description}</p>
+                  <p>{plainDescription}</p>
                 </div>
                 {available && flow ? (
                   <button
@@ -347,7 +368,7 @@ export default function AddSource({
         </ul>
         <div className="add-source-actions">
           <button type="button" className="secondary-button" onClick={onClose}>
-            Back to sources
+            Back to your mail
           </button>
         </div>
       </div>
@@ -437,28 +458,28 @@ export default function AddSource({
     return (
       <div className="add-source" data-testid="add-source">
         <header className="add-source-head">
-          <p className="eyebrow">Sent verification</p>
+          <p className="eyebrow">Preview your sent mail</p>
           <h2>{previewHeading}</h2>
           <p>
             {isFilePreview
               ? reimporting
-                ? "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                : "Review the EML folder or .zip archive and how many .eml files come from your configured addresses. Nothing is imported until you confirm."
+                ? "Review the EML folder or .zip archive and how many .eml files come from your sending addresses. Nothing is replaced until you confirm, and your previous imported mail stays in place if the import again fails."
+                : "Review the EML folder or .zip archive and how many .eml files come from your sending addresses. Nothing is imported until you confirm."
               : thunderbirdMode
                 ? reimporting
-                  ? "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                  : "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your configured addresses. Nothing is imported until you confirm."
+                  ? "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your sending addresses. Nothing is replaced until you confirm, and your previous imported mail stays in place if the import again fails."
+                  : "Review the Sent-named mbox files found in your Thunderbird profile or folder and how many messages come from your sending addresses. Nothing is imported until you confirm."
                 : mboxMode
                   ? reimporting
-                    ? "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                    : "Review which Sent-named .mbox files hold your Sent mail and how many messages match your configured addresses. Nothing is imported until you confirm."
+                    ? "Review which Sent-named .mbox files hold your Sent mail and how many messages match your sending addresses. Nothing is replaced until you confirm, and your previous imported mail stays in place if the import again fails."
+                    : "Review which Sent-named .mbox files hold your Sent mail and how many messages match your sending addresses. Nothing is imported until you confirm."
                   : filesMode
                     ? reimporting
-                      ? "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                      : "Review which Takeout mail entries hold your Sent mail and how many messages match your configured addresses and the Gmail Sent label. Nothing is imported until you confirm."
+                      ? "Review which Takeout mail entries hold your Sent mail and how many messages match your sending addresses and the Gmail Sent label. Nothing is replaced until you confirm, and your previous imported mail stays in place if the import again fails."
+                      : "Review which Takeout mail entries hold your Sent mail and how many messages match your sending addresses and the Gmail Sent label. Nothing is imported until you confirm."
                     : reimporting
-                      ? "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is replaced until you confirm, and your previous converted mail stays in place if the re-import fails."
-                      : "Review which folders hold your Sent mail and how many messages come from your configured addresses. Nothing is imported until you confirm."}
+                      ? "Review which folders hold your Sent mail and how many messages come from your sending addresses. Nothing is replaced until you confirm, and your previous imported mail stays in place if the import again fails."
+                      : "Review which folders hold your Sent mail and how many messages come from your sending addresses. Nothing is imported until you confirm."}
           </p>
         </header>
 
@@ -470,7 +491,8 @@ export default function AddSource({
                   ? previewFiles[0].file
                   : `${previewFiles.length} EML inputs`}
               </strong>{" "}
-              · {preview.configuredAddressCount} configured sending addresses ·{" "}
+              · {preview.configuredAddressCount} sending{" "}
+              {preview.configuredAddressCount === 1 ? "address" : "addresses"} ·{" "}
               {totalFileMessages} .eml {totalFileMessages === 1 ? "file" : "files"} ·{" "}
               {preview.candidateMessageCount}{" "}
               {preview.candidateMessageCount === 1
@@ -480,8 +502,9 @@ export default function AddSource({
             </p>
           ) : thunderbirdMode ? (
             <p>
-              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
-              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount} sending{" "}
+              {preview.configuredAddressCount === 1 ? "address" : "addresses"} ·{" "}
+              {preview.totalMessageCount ?? 0} total messages ·{" "}
               {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
               {preview.candidateFolderCount} candidate mbox{" "}
               {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
@@ -490,8 +513,9 @@ export default function AddSource({
             </p>
           ) : mboxMode ? (
             <p>
-              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
-              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount} sending{" "}
+              {preview.configuredAddressCount === 1 ? "address" : "addresses"} ·{" "}
+              {preview.totalMessageCount ?? 0} total messages ·{" "}
               {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
               {preview.candidateFolderCount} Sent-named{" "}
               {preview.candidateFolderCount === 1 ? "file" : "files"} ·{" "}
@@ -500,8 +524,9 @@ export default function AddSource({
             </p>
           ) : filesMode ? (
             <p>
-              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
-              configured sending addresses · {preview.totalMessageCount ?? 0} total messages ·{" "}
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount} sending{" "}
+              {preview.configuredAddressCount === 1 ? "address" : "addresses"} ·{" "}
+              {preview.totalMessageCount ?? 0} total messages ·{" "}
               {preview.sentLabelMessageCount ?? 0} with the Gmail Sent label ·{" "}
               {preview.fromMatchMessageCount ?? 0} from your addresses ·{" "}
               {preview.candidateFolderCount} candidate{" "}
@@ -511,8 +536,9 @@ export default function AddSource({
             </p>
           ) : (
             <p>
-              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount}{" "}
-              configured sending addresses · {preview.candidateFolderCount} Sent folder{" "}
+              <strong>{preview.pstFileName}</strong> · {preview.configuredAddressCount} sending{" "}
+              {preview.configuredAddressCount === 1 ? "address" : "addresses"} ·{" "}
+              {preview.candidateFolderCount} Sent folder{" "}
               {preview.candidateFolderCount === 1 ? "candidate" : "candidates"} ·{" "}
               {preview.candidateMessageCount} messages match your addresses.
             </p>
@@ -579,7 +605,7 @@ export default function AddSource({
                     ? "No Sent-named mbox files were detected for this Thunderbird profile or folder. Go back, close Thunderbird, and check the profile folder or choose a Sent mbox file."
                     : mboxMode
                       ? "No Sent-named .mbox files with messages from your addresses were detected. Go back and check the export, or choose Sent-named .mbox files."
-                      : "No Sent folder candidate was detected for this source. Go back and check the export or connection, or choose another Source Type."}
+                      : "No Sent folder candidate was detected for this mail import. Go back and check the export or connection, or choose another kind of mail import."}
               </p>
             ) : (
               <ul className="preview-folders">
@@ -757,14 +783,11 @@ export default function AddSource({
           <p>
             {reimporting ? (
               <>
-                Import again replaced the converted <code>.eml</code> files for this source
-                under the same source id <code>{result.result.sourceId}</code>.
+                Import again replaced the imported sent mail for this mail import. Your previous
+                imported mail was replaced only after this import succeeded.
               </>
             ) : (
-              <>
-                Sent mail was converted into <code>.eml</code> files in the Private Zone with
-                source id <code>{result.result.sourceId}</code>.
-              </>
+              <>Your sent mail is imported and stays on this PC.</>
             )}
           </p>
         </header>
@@ -834,30 +857,35 @@ export default function AddSource({
               </dt>
               <dd>{result.result.folders.join(", ")}</dd>
             </div>
-            <div>
-              <dt>Converted mail</dt>
-              <dd>
-                <code>{result.result.emlDirectory}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>Import manifest</dt>
-              <dd>
-                <code>{result.result.manifestPath}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>Source id</dt>
-              <dd>
-                <code>{result.result.sourceId}</code>
-              </dd>
-            </div>
           </dl>
+
+          <DetailsDisclosure summary="Technical details" testId="import-result-details">
+            <dl className="source-facts">
+              <div>
+                <dt>Mail import ID</dt>
+                <dd>
+                  <code>{result.result.sourceId}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Imported mail folder</dt>
+                <dd>
+                  <code>{result.result.emlDirectory}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Import log file</dt>
+                <dd>
+                  <code>{result.result.manifestPath}</code>
+                </dd>
+              </div>
+            </dl>
+          </DetailsDisclosure>
 
           <p className="result-meta">
             {originalNote}
             {reimporting
-              ? " The previous converted mail was replaced only after this import succeeded."
+              ? " The previous imported mail was replaced only after this import succeeded."
               : ""}
           </p>
         </section>
@@ -865,7 +893,7 @@ export default function AddSource({
         <div className="add-source-actions">
           {reimporting ? null : (
             <button type="button" className="secondary-button" onClick={resetFlow}>
-              Add another source
+              Add another mail import
             </button>
           )}
           <button type="button" className="primary-button" onClick={onClose}>

@@ -136,9 +136,9 @@ async function openEmlForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
-  await user.click(await screen.findByRole("button", { name: "Add EML files source" }));
-  await screen.findByRole("heading", { name: "Add EML files source" });
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
+  await user.click(await screen.findByRole("button", { name: "Add EML files" }));
+  await screen.findByRole("heading", { name: "Add EML files" });
 }
 
 async function fillEmlForm(
@@ -146,7 +146,7 @@ async function fillEmlForm(
   label = "EML Export",
   emlPath = "C:\\Mail\\EML Export",
 ) {
-  const labelInput = screen.getByLabelText("Source name");
+  const labelInput = screen.getByLabelText("Mail import name");
   const pathInput = screen.getByLabelText("EML folder or .zip archive");
   await user.clear(labelInput);
   await user.type(labelInput, label);
@@ -182,19 +182,19 @@ describe("EML files Source Type", () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
 
-    expect(await screen.findByRole("heading", { name: "Add a source" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Add mail" })).toBeInTheDocument();
     const card = screen.getByTestId("provider-eml_files");
     expect(card).toHaveTextContent("EML files");
-    expect(card).toHaveTextContent(/Folder \(scanned recursively for \.eml files\) or \.zip/i);
+    expect(card).toHaveTextContent(/A folder of \.eml files \(subfolders are included\) or a \.zip archive of \.eml files/i);
     expect(card).not.toHaveTextContent(/coming later/i);
     expect(screen.queryByTestId("provider-coming-eml_files")).toBeNull();
-    expect(screen.getByRole("button", { name: "Add EML files source" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add EML files" })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Add EML files source" }));
+    await user.click(screen.getByRole("button", { name: "Add EML files" }));
     expect(
-      await screen.findByRole("heading", { name: "Add EML files source" }),
+      await screen.findByRole("heading", { name: "Add EML files" }),
     ).toBeInTheDocument();
     const instructions = screen
       .getByRole("heading", { name: "Export EML files as a folder or .zip archive" })
@@ -204,7 +204,7 @@ describe("EML files Source Type", () => {
     expect(instructions).toHaveTextContent(/recursively/i);
     expect(instructions).toHaveTextContent(/\.zip/i);
     expect(instructions).toHaveTextContent(/original files are not modified/i);
-    expect(screen.getByLabelText("Source name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mail import name")).toBeInTheDocument();
     expect(screen.getByLabelText("EML folder or .zip archive")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose folder" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Choose .zip file" })).toBeEnabled();
@@ -240,7 +240,7 @@ describe("EML files Source Type", () => {
       }),
     );
 
-    await user.type(screen.getByLabelText("Source name"), "EML Export");
+    await user.type(screen.getByLabelText("Mail import name"), "EML Export");
     await user.click(screen.getByRole("button", { name: "Inspect EML files" }));
     await waitFor(() =>
       expect(api.previewSource).toHaveBeenCalledWith("eml_files", { emlPath: pickedZip }),
@@ -248,7 +248,7 @@ describe("EML files Source Type", () => {
     await screen.findByRole("heading", { name: "Confirm EML files" });
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await screen.findByRole("heading", { name: "Add EML files source" });
+    await screen.findByRole("heading", { name: "Add EML files" });
     const editableInput = screen.getByLabelText("EML folder or .zip archive");
     await user.clear(editableInput);
     await user.type(editableInput, manualPath);
@@ -295,7 +295,7 @@ describe("EML files Source Type", () => {
 
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("eml_source");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("7 .eml files");
     expect(summary).toHaveTextContent("4 messages match your addresses");
     const fileRow = screen.getByTestId("file-row-eml_source");
@@ -338,9 +338,12 @@ describe("EML files Source Type", () => {
     expect(result).toHaveTextContent("From address did not match your configured addresses");
     expect(result).toHaveTextContent("No plain, HTML, or attachment content");
     expect(result).toHaveTextContent("Message could not be read");
-    expect(result).toHaveTextContent("src_eml_0001");
-    expect(result).toHaveTextContent("data/private/eml/src_eml_0001/import_manifest.jsonl");
     expect(result).toHaveTextContent(/original EML files or archive were not modified/i);
+    const resultDetails = screen.getByTestId("import-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
+    expect(resultDetails).toHaveTextContent("src_eml_0001");
+    expect(resultDetails).toHaveTextContent("data/private/eml/src_eml_0001/import_manifest.jsonl");
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -391,8 +394,8 @@ describe("EML files Source Type", () => {
     expect(previewAlert).toHaveTextContent(
       "Choose a valid .zip archive of .eml files, or choose a folder instead.",
     );
-    expect(screen.getByRole("heading", { name: "Add EML files source" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("EML Export");
+    expect(screen.getByRole("heading", { name: "Add EML files" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("EML Export");
     expect(screen.getByLabelText("EML folder or .zip archive")).toHaveValue(
       "C:\\Mail\\broken.zip",
     );
@@ -451,15 +454,15 @@ describe("EML files Source Type", () => {
     render(<MailSources api={api} picker={picker} />);
     await openEmlImportAgain(user);
     expect(screen.getByText("EML files")).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("EML Export");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("EML Export");
     const pathInput = screen.getByLabelText("EML folder or .zip archive");
     expect(pathInput).toHaveValue("");
     const reimportHeader = screen
       .getByRole("heading", { name: "Import again" })
       .closest("header");
-    expect(reimportHeader).toHaveTextContent(/previous .*eml.*files stay in place/i);
+    expect(reimportHeader).toHaveTextContent(/previous imported mail stays in place/i);
 
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "EML Export Refreshed");
     await user.click(screen.getByRole("button", { name: "Choose .zip file" }));
@@ -499,7 +502,7 @@ describe("EML files Source Type", () => {
     const result = await screen.findByTestId("import-result");
     expect(screen.getByTestId("result-imported")).toHaveTextContent("2");
     expect(result).toHaveTextContent("src_eml_0001");
-    expect(result).toHaveTextContent(/previous converted mail/i);
+    expect(result).toHaveTextContent(/previous imported mail/i);
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -525,6 +528,6 @@ describe("EML files Source Type", () => {
       /Enter the path to your fresh EML folder or \.zip archive\./,
     );
     expect(api.previewSource).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Source name")).toHaveValue("EML Export");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("EML Export");
   });
 });

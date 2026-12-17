@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -147,9 +147,9 @@ async function openOutlookForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
-  await user.click(await screen.findByRole("button", { name: "Add Outlook source" }));
-  await screen.findByRole("heading", { name: "Add Outlook source" });
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
+  await user.click(await screen.findByRole("button", { name: "Add Outlook (classic desktop)" }));
+  await screen.findByRole("heading", { name: "Add Outlook (classic desktop)" });
 }
 
 async function openNewOutlookForm(
@@ -158,11 +158,11 @@ async function openNewOutlookForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
   await user.click(
-    await screen.findByRole("button", { name: "Add Outlook (new for Windows) source" }),
+    await screen.findByRole("button", { name: "Add Outlook (new for Windows)" }),
   );
-  await screen.findByRole("heading", { name: "Add Outlook (new for Windows) source" });
+  await screen.findByRole("heading", { name: "Add Outlook (new for Windows)" });
 }
 
 beforeEach(() => {
@@ -174,7 +174,7 @@ async function fillOutlookForm(
   label = "Work Outlook",
   pstPath = "C:\\Mail\\synthetic_sent.pst",
 ) {
-  const labelInput = screen.getByLabelText("Source name");
+  const labelInput = screen.getByLabelText("Mail import name");
   const pathInput = screen.getByLabelText("Exported PST file");
   await user.clear(labelInput);
   await user.type(labelInput, label);
@@ -202,14 +202,16 @@ async function advanceNewToFolders(
   await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
 }
 
-describe("Mail sources panel", () => {
-  it("shows the empty state and lists added sources with type, id, status, and counts", async () => {
+describe("Your mail panel", () => {
+  it("shows the empty state and lists added mail imports with type, status, counts, and hidden details", async () => {
     const api = makeApi({ getSources: vi.fn().mockResolvedValue(emptyView) });
     const { unmount } = render(<MailSources api={api} picker={makePicker()} />);
+    expect(await screen.findByRole("heading", { name: "Your mail" })).toBeInTheDocument();
+    expect(screen.queryByText(/Mail sources|Private Zone|Safe Zone|Source Type/i)).toBeNull();
     expect(await screen.findByTestId("sources-empty")).toHaveTextContent(
-      /No mail sources yet/i,
+      /No mail imports yet/i,
     );
-    expect(screen.getByRole("button", { name: "Add source" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add mail" })).toBeEnabled();
     unmount();
 
     const withSources = makeApi({
@@ -232,22 +234,45 @@ describe("Mail sources panel", () => {
         problem: null,
       }),
     });
+    const user = userEvent.setup();
     render(<MailSources api={withSources} picker={makePicker()} />);
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Work Outlook");
     expect(list).toHaveTextContent("Outlook (classic desktop)");
-    expect(list).toHaveTextContent("src_outlook_0001");
     expect(list).toHaveTextContent("Imported");
     expect(list).toHaveTextContent("3 imported");
     expect(list).toHaveTextContent("1 skipped");
     expect(list).toHaveTextContent("0 dropped");
-    expect(list).toHaveTextContent("data/private/eml/src_outlook_0001");
     expect(list).toHaveTextContent("New Outlook");
     expect(list).toHaveTextContent("Outlook (new for Windows)");
-    expect(list).toHaveTextContent("src_outlook_new_0001");
     expect(list).toHaveTextContent("Personal Outlook");
-    expect(list).toHaveTextContent("src_outlook_0002");
-    expect(list).toHaveTextContent("Not imported");
+    expect(list).toHaveTextContent("Not imported yet");
+    expect(await screen.findByText("3 mail imports in this folder.")).toBeInTheDocument();
+
+    const listDetails = screen.getByTestId("sources-technical-details");
+    expect(listDetails).not.toHaveAttribute("open");
+    expect(screen.queryByText("data/safe/sources.json")).not.toBeVisible();
+    await user.click(within(listDetails).getByText("Technical details"));
+    expect(listDetails).toHaveAttribute("open");
+    expect(listDetails).toHaveTextContent("data/safe/sources.json");
+
+    const classicDetails = screen.getByTestId("source-details-src_outlook_0001");
+    expect(classicDetails).not.toHaveAttribute("open");
+    await user.click(within(classicDetails).getByText("Show details"));
+    expect(classicDetails).toHaveAttribute("open");
+    expect(classicDetails).toHaveTextContent("src_outlook_0001");
+    expect(classicDetails).toHaveTextContent("data/private/eml/src_outlook_0001");
+    expect(classicDetails).toHaveTextContent("import_manifest.jsonl");
+
+    const newDetails = screen.getByTestId("source-details-src_outlook_new_0001");
+    expect(newDetails).not.toHaveAttribute("open");
+    await user.click(within(newDetails).getByText("Show details"));
+    expect(newDetails).toHaveTextContent("src_outlook_new_0001");
+
+    const personalDetails = screen.getByTestId("source-details-src_outlook_0002");
+    expect(personalDetails).not.toHaveAttribute("open");
+    await user.click(within(personalDetails).getByText("Show details"));
+    expect(personalDetails).toHaveTextContent("src_outlook_0002");
   });
 
   it("shows a problem notice and a load error without breaking the screen", async () => {
@@ -279,9 +304,10 @@ describe("Add source flow", () => {
     const user = userEvent.setup();
     const api = makeApi();
     render(<MailSources api={api} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
 
-    expect(await screen.findByRole("heading", { name: "Add a source" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Add mail" })).toBeInTheDocument();
+    expect(screen.queryByText(/Private Zone|Add a source/i)).toBeNull();
     const cardIds = screen
       .getAllByRole("listitem")
       .map((item) => item.getAttribute("data-testid"));
@@ -299,7 +325,7 @@ describe("Add source flow", () => {
     const classicCard = screen.getByTestId("provider-outlook_pst");
     expect(classicCard).toHaveTextContent("Outlook (classic desktop)");
     expect(classicCard).toHaveTextContent(/Export Sent Items to a \.pst file/i);
-    expect(screen.getByRole("button", { name: "Add Outlook source" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add Outlook (classic desktop)" })).toBeEnabled();
 
     const newCard = screen.getByTestId("provider-outlook_new_pst");
     expect(newCard).toHaveTextContent("Outlook (new for Windows)");
@@ -307,7 +333,7 @@ describe("Add source flow", () => {
     expect(newCard).toHaveTextContent(/Settings → Files → Export → Get started/);
     expect(newCard).toHaveTextContent(/calendar and contacts are not included/i);
     expect(
-      screen.getByRole("button", { name: "Add Outlook (new for Windows) source" }),
+      screen.getByRole("button", { name: "Add Outlook (new for Windows)" }),
     ).toBeEnabled();
 
     const gmailCard = screen.getByTestId("provider-gmail_takeout");
@@ -316,24 +342,24 @@ describe("Add source flow", () => {
     expect(gmailCard).toHaveTextContent(/Takeout → Mail/i);
     expect(gmailCard).toHaveTextContent(/\.mbox, \.zip, or \.tgz archive/i);
     expect(
-      screen.getByRole("button", { name: "Add Gmail / Google Workspace source" }),
+      screen.getByRole("button", { name: "Add Gmail / Google Workspace" }),
     ).toBeEnabled();
     const imapCard = screen.getByTestId("provider-imap");
     expect(imapCard).toHaveTextContent("IMAP (read-only)");
     expect(imapCard).not.toHaveTextContent(/coming later/i);
     expect(
-      screen.getByRole("button", { name: "Add IMAP source" }),
+      screen.getByRole("button", { name: "Add IMAP (read-only)" }),
     ).toBeEnabled();
     const emlCard = screen.getByTestId("provider-eml_files");
     expect(emlCard).not.toHaveTextContent(/coming later/i);
     expect(
-      screen.getByRole("button", { name: "Add EML files source" }),
+      screen.getByRole("button", { name: "Add EML files" }),
     ).toBeEnabled();
     const graphCard = screen.getByTestId("provider-microsoft_graph");
     expect(graphCard).toHaveTextContent("Microsoft 365 / Outlook.com (read-only)");
     expect(graphCard).not.toHaveTextContent(/coming later/i);
     expect(
-      screen.getByRole("button", { name: "Add Microsoft 365 / Outlook.com source" }),
+      screen.getByRole("button", { name: "Add Microsoft 365 / Outlook.com (read-only)" }),
     ).toBeEnabled();
 
     const mboxCard = screen.getByTestId("provider-mbox_file");
@@ -342,14 +368,14 @@ describe("Add source flow", () => {
     expect(mboxCard).not.toHaveTextContent(/coming later/i);
     expect(screen.queryByTestId("provider-coming-mbox_file")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Add MBOX file source" }),
+      screen.getByRole("button", { name: "Add MBOX file" }),
     ).toBeEnabled();
 
     const thunderbirdCard = screen.getByTestId("provider-thunderbird");
     expect(thunderbirdCard).toHaveTextContent("Thunderbird");
     expect(thunderbirdCard).not.toHaveTextContent(/coming later/i);
     expect(
-      screen.getByRole("button", { name: "Add Thunderbird source" }),
+      screen.getByRole("button", { name: "Add Thunderbird" }),
     ).toBeEnabled();
     expect(screen.queryByTestId("provider-coming-thunderbird")).toBeNull();
     for (const provider of providers) {
@@ -358,13 +384,13 @@ describe("Add source flow", () => {
       ).toBeNull();
     }
 
-    await user.click(screen.getByRole("button", { name: "Add Outlook source" }));
+    await user.click(screen.getByRole("button", { name: "Add Outlook (classic desktop)" }));
     expect(
-      await screen.findByRole("heading", { name: "Add Outlook source" }),
+      await screen.findByRole("heading", { name: "Add Outlook (classic desktop)" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Export to a file/i)).toBeInTheDocument();
     expect(screen.getByText(/original .pst file is not modified/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mail import name")).toBeInTheDocument();
     expect(screen.getByLabelText("Exported PST file")).toBeInTheDocument();
   });
 
@@ -385,7 +411,7 @@ describe("Add source flow", () => {
     ).toBeInTheDocument();
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("synthetic_sent.pst");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("1 Sent folder candidate");
     expect(summary).toHaveTextContent("3 messages");
 
@@ -453,8 +479,12 @@ describe("Add source flow", () => {
     expect(result).toHaveTextContent(
       "From address did not match your configured addresses",
     );
-    expect(result).toHaveTextContent("src_outlook_0001");
-    expect(result).toHaveTextContent(
+    const techDetails = screen.getByTestId("import-result-details");
+    expect(techDetails).not.toHaveAttribute("open");
+    await user.click(within(techDetails).getByText("Technical details"));
+    expect(techDetails).toHaveAttribute("open");
+    expect(techDetails).toHaveTextContent("src_outlook_0001");
+    expect(techDetails).toHaveTextContent(
       "data/private/eml/src_outlook_0001/import_manifest.jsonl",
     );
     expect(result).toHaveTextContent(/original .pst file was not modified/i);
@@ -462,10 +492,12 @@ describe("Add source flow", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("Work Outlook");
-    expect(list).toHaveTextContent("src_outlook_0001");
     expect(list).toHaveTextContent("Imported");
     expect(list).toHaveTextContent("3 imported");
     expect(list).toHaveTextContent("1 skipped");
+    const sourceDetails = screen.getByTestId("source-details-src_outlook_0001");
+    await user.click(within(sourceDetails).getByText("Show details"));
+    expect(sourceDetails).toHaveTextContent("src_outlook_0001");
   });
 
   it.each([
@@ -501,7 +533,7 @@ describe("Add source flow", () => {
       expect(alert).toHaveTextContent(errorOutcome.message);
       expect(alert).toHaveTextContent(errorOutcome.hint);
       expect(
-        screen.getByRole("heading", { name: "Add Outlook source" }),
+        screen.getByRole("heading", { name: "Add Outlook (classic desktop)" }),
       ).toBeInTheDocument();
 
       // Retrying with a valid PST recovers into the folder confirmation step.
@@ -534,7 +566,7 @@ describe("Add source flow", () => {
     await openOutlookForm(user, api);
     await user.click(screen.getByRole("button", { name: "Inspect PST" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
-      "Enter a name for this source.",
+      "Enter a name for this mail import.",
     );
     expect(api.previewSource).not.toHaveBeenCalled();
 
@@ -608,7 +640,7 @@ describe("Add source flow", () => {
     // Back from folders, preview again, and confirm: the already-added Source
     // id is retained so the retry does not register a duplicate Source.
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await screen.findByRole("heading", { name: "Add Outlook source" });
+    await screen.findByRole("heading", { name: "Add Outlook (classic desktop)" });
     await user.click(screen.getByRole("button", { name: "Inspect PST" }));
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
     await user.click(
@@ -637,7 +669,7 @@ describe("Add source flow", () => {
         .mockResolvedValueOnce({
           kind: "invalid",
           field: "label",
-          message: "Enter a name for this source.",
+          message: "Enter a name for this mail import.",
         }),
       importSource: vi.fn(),
     });
@@ -649,17 +681,18 @@ describe("Add source flow", () => {
     );
     await user.click(screen.getByRole("button", { name: "Confirm and import" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
-      "Enter a name for this source.",
+      "Enter a name for this mail import.",
     );
     expect(api.importSource).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(
-      await screen.findByRole("heading", { name: "Add Outlook source" }),
+      await screen.findByRole("heading", { name: "Add Outlook (classic desktop)" }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByRole("heading", { name: "Add a source" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Back to sources" }));
+    expect(await screen.findByRole("heading", { name: "Add mail" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to your mail" }));
+    expect(screen.getByRole("heading", { name: "Your mail" })).toBeInTheDocument();
     expect(await screen.findByTestId("sources-empty")).toBeInTheDocument();
   });
 });
@@ -686,10 +719,10 @@ describe("Outlook (new for Windows) source flow", () => {
     expect(instructions).toHaveTextContent(/calendar and contacts are not included/i);
     expect(screen.getByText(/original .pst file is not modified/i)).toBeInTheDocument();
     expect(screen.queryByText(/Export to a file/i)).toBeNull();
-    expect(screen.getByLabelText("Source name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mail import name")).toBeInTheDocument();
     expect(screen.getByLabelText("Exported PST file")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Source name"), "New Outlook");
+    await user.type(screen.getByLabelText("Mail import name"), "New Outlook");
     await user.click(screen.getByRole("button", { name: "Choose file" }));
     const pathInput = screen.getByLabelText("Exported PST file");
     await waitFor(() => expect(pathInput).toHaveValue(pickedPath));
@@ -713,7 +746,7 @@ describe("Outlook (new for Windows) source flow", () => {
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await screen.findByRole("heading", { name: "Add Outlook (new for Windows) source" });
+    await screen.findByRole("heading", { name: "Add Outlook (new for Windows)" });
     const editableInput = screen.getByLabelText("Exported PST file");
     await user.clear(editableInput);
     await user.type(editableInput, manualPath);
@@ -767,7 +800,7 @@ describe("Outlook (new for Windows) source flow", () => {
 
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("synthetic_sent.pst");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("1 Sent folder candidate");
     expect(summary).toHaveTextContent("3 messages");
     const sentRow = screen.getByTestId("folder-row-Sent Items");
@@ -806,8 +839,11 @@ describe("Outlook (new for Windows) source flow", () => {
     expect(result).toHaveTextContent(
       "From address did not match your configured addresses",
     );
-    expect(result).toHaveTextContent("src_outlook_new_0001");
-    expect(result).toHaveTextContent(
+    const techDetails = screen.getByTestId("import-result-details");
+    expect(techDetails).not.toHaveAttribute("open");
+    await user.click(within(techDetails).getByText("Technical details"));
+    expect(techDetails).toHaveTextContent("src_outlook_new_0001");
+    expect(techDetails).toHaveTextContent(
       "data/private/eml/src_outlook_new_0001/import_manifest.jsonl",
     );
     expect(result).toHaveTextContent(/original .pst file was not modified/i);
@@ -816,10 +852,12 @@ describe("Outlook (new for Windows) source flow", () => {
     const list = await screen.findByTestId("source-list");
     expect(list).toHaveTextContent("New Outlook");
     expect(list).toHaveTextContent("Outlook (new for Windows)");
-    expect(list).toHaveTextContent("src_outlook_new_0001");
     expect(list).toHaveTextContent("Imported");
     expect(list).toHaveTextContent("3 imported");
     expect(list).toHaveTextContent("1 skipped");
+    const details = screen.getByTestId("source-details-src_outlook_new_0001");
+    await user.click(within(details).getByText("Show details"));
+    expect(details).toHaveTextContent("src_outlook_new_0001");
   });
 
   it("shows safe new Outlook preview errors and retries without losing inputs", async () => {
@@ -848,9 +886,9 @@ describe("Outlook (new for Windows) source flow", () => {
     );
     expect(alert).toHaveTextContent("Re-export Sent Items from Outlook classic and try again.");
     expect(
-      screen.getByRole("heading", { name: "Add Outlook (new for Windows) source" }),
+      screen.getByRole("heading", { name: "Add Outlook (new for Windows)" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Source name")).toHaveValue("New Outlook");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("New Outlook");
     expect(screen.getByLabelText("Exported PST file")).toHaveValue("C:\\Mail\\broken.pst");
 
     await user.click(screen.getByRole("button", { name: "Inspect PST" }));
@@ -916,7 +954,7 @@ describe("Add source native picker", () => {
       previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview }),
     });
     await openOutlookForm(user, api, picker);
-    await user.type(screen.getByLabelText("Source name"), "Work Outlook");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Outlook");
 
     await user.click(screen.getByRole("button", { name: "Choose file" }));
     const pathInput = screen.getByLabelText("Exported PST file");
@@ -942,7 +980,7 @@ describe("Add source native picker", () => {
     await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await screen.findByRole("heading", { name: "Add Outlook source" });
+    await screen.findByRole("heading", { name: "Add Outlook (classic desktop)" });
     const editableInput = screen.getByLabelText("Exported PST file");
     await user.clear(editableInput);
     await user.type(editableInput, "E:\\Manual\\Edited.pst");
@@ -1030,14 +1068,14 @@ describe("Add source native picker", () => {
       vi.spyOn(console, method).mockImplementation(() => {}),
     );
     try {
-      await user.type(screen.getByLabelText("Source name"), "Work Outlook");
+      await user.type(screen.getByLabelText("Mail import name"), "Work Outlook");
       await user.click(screen.getByRole("button", { name: "Choose file" }));
       const pathInput = screen.getByLabelText("Exported PST file");
       await waitFor(() => expect(pathInput).toHaveValue(pickedPath));
       await user.click(screen.getByRole("button", { name: "Inspect PST" }));
       await screen.findByRole("heading", { name: "Confirm Sent mail folders" });
       await user.click(screen.getByRole("button", { name: "Back" }));
-      await screen.findByRole("heading", { name: "Add Outlook source" });
+      await screen.findByRole("heading", { name: "Add Outlook (classic desktop)" });
       const editableInput = screen.getByLabelText("Exported PST file");
       await user.clear(editableInput);
       await user.type(editableInput, typedPath);

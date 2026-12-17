@@ -153,9 +153,9 @@ async function openThunderbirdForm(
   picker: SourcePicker = makePicker(),
 ) {
   render(<MailSources api={api} picker={picker} />);
-  await user.click(await screen.findByRole("button", { name: "Add source" }));
-  await user.click(await screen.findByRole("button", { name: "Add Thunderbird source" }));
-  await screen.findByRole("heading", { name: "Add Thunderbird source" });
+  await user.click(await screen.findByRole("button", { name: "Add mail" }));
+  await user.click(await screen.findByRole("button", { name: "Add Thunderbird" }));
+  await screen.findByRole("heading", { name: "Add Thunderbird" });
 }
 
 async function fillThunderbirdForm(
@@ -163,7 +163,7 @@ async function fillThunderbirdForm(
   label = "Work Thunderbird",
   path = PROFILE_PATH,
 ) {
-  await user.type(screen.getByLabelText("Source name"), label);
+  await user.type(screen.getByLabelText("Mail import name"), label);
   await user.type(
     screen.getByLabelText("Thunderbird profile folder, mail folder, or mbox file"),
     path,
@@ -184,18 +184,18 @@ describe("Thunderbird Source Type", () => {
       previewSource: vi.fn().mockResolvedValue({ kind: "ready", preview: thunderbirdPreview }),
     });
     render(<MailSources api={api} picker={picker} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
 
     const card = await screen.findByTestId("provider-thunderbird");
     expect(card).toHaveTextContent("Thunderbird");
     expect(card).not.toHaveTextContent(/coming later/i);
     expect(screen.queryByTestId("provider-coming-thunderbird")).toBeNull();
-    const tileButton = screen.getByRole("button", { name: "Add Thunderbird source" });
+    const tileButton = screen.getByRole("button", { name: "Add Thunderbird" });
     expect(tileButton).toBeEnabled();
     await user.click(tileButton);
 
     expect(
-      await screen.findByRole("heading", { name: "Add Thunderbird source" }),
+      await screen.findByRole("heading", { name: "Add Thunderbird" }),
     ).toBeInTheDocument();
     const instructions = screen
       .getByRole("heading", { name: "Prepare Thunderbird Sent mail" })
@@ -209,7 +209,7 @@ describe("Thunderbird Source Type", () => {
     expect(instructions).toHaveTextContent(/password stores are not opened or decrypted/);
     expect(
       screen
-        .getByRole("heading", { name: "Add Thunderbird source" })
+        .getByRole("heading", { name: "Add Thunderbird" })
         .closest("header"),
     ).toHaveTextContent(/never changes your Thunderbird profile/i);
 
@@ -221,6 +221,13 @@ describe("Thunderbird Source Type", () => {
         PROFILE_PATH,
       ),
     );
+    const profilePathDetails = within(discoveryCard).getByTestId(
+      "thunderbird-profile-details-0",
+    );
+    expect(profilePathDetails).not.toHaveAttribute("open");
+    await user.click(within(profilePathDetails).getByText("Show details"));
+    expect(profilePathDetails).toHaveAttribute("open");
+    expect(profilePathDetails).toHaveTextContent(PROFILE_PATH);
     const firstProfile = within(discoveryCard).getByTestId("thunderbird-profile-0");
     expect(firstProfile).toHaveTextContent("default-release");
     expect(firstProfile).toHaveTextContent("Default profile");
@@ -253,7 +260,7 @@ describe("Thunderbird Source Type", () => {
     // Editable path fallback still drives preview.
     await user.clear(pathInput);
     await user.type(pathInput, "F:\\Manual\\Sent Items");
-    await user.type(screen.getByLabelText("Source name"), "Work Thunderbird");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Thunderbird");
     await user.click(screen.getByRole("button", { name: "Inspect Thunderbird mail" }));
     await waitFor(() =>
       expect(api.previewSource).toHaveBeenCalledWith("thunderbird", {
@@ -272,8 +279,8 @@ describe("Thunderbird Source Type", () => {
       }),
     });
     const { unmount } = render(<MailSources api={emptyApi} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
-    await user.click(await screen.findByRole("button", { name: "Add Thunderbird source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
+    await user.click(await screen.findByRole("button", { name: "Add Thunderbird" }));
     expect(await screen.findByTestId("thunderbird-no-profiles")).toHaveTextContent(
       /No default Thunderbird profiles were found/i,
     );
@@ -289,8 +296,8 @@ describe("Thunderbird Source Type", () => {
       }),
     });
     const second = render(<MailSources api={problemApi} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
-    await user.click(await screen.findByRole("button", { name: "Add Thunderbird source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
+    await user.click(await screen.findByRole("button", { name: "Add Thunderbird" }));
     expect(await screen.findByTestId("thunderbird-discovery-problem")).toHaveTextContent(
       "Some Thunderbird profile folders listed in profiles.ini were not found.",
     );
@@ -300,8 +307,8 @@ describe("Thunderbird Source Type", () => {
       discoverThunderbirdProfiles: vi.fn().mockRejectedValue(new Error("backend unavailable")),
     });
     render(<MailSources api={failingApi} picker={makePicker()} />);
-    await user.click(await screen.findByRole("button", { name: "Add source" }));
-    await user.click(await screen.findByRole("button", { name: "Add Thunderbird source" }));
+    await user.click(await screen.findByRole("button", { name: "Add mail" }));
+    await user.click(await screen.findByRole("button", { name: "Add Thunderbird" }));
     expect(await screen.findByTestId("thunderbird-discovery-error")).toHaveTextContent(
       "Default Thunderbird profiles could not be checked. Browse to a profile folder or mbox below, or type its path.",
     );
@@ -313,7 +320,7 @@ describe("Thunderbird Source Type", () => {
     const picker = makePicker({ pickFile });
     const api = makeApi();
     await openThunderbirdForm(user, api, picker);
-    await user.type(screen.getByLabelText("Source name"), "Work Thunderbird");
+    await user.type(screen.getByLabelText("Mail import name"), "Work Thunderbird");
 
     await user.click(screen.getByRole("button", { name: "Inspect Thunderbird mail" }));
     expect(await screen.findByTestId("source-error")).toHaveTextContent(
@@ -359,7 +366,7 @@ describe("Thunderbird Source Type", () => {
 
     const summary = screen.getByTestId("preview-summary");
     expect(summary).toHaveTextContent("abcdef.default-release");
-    expect(summary).toHaveTextContent("2 configured sending addresses");
+    expect(summary).toHaveTextContent("2 sending addresses");
     expect(summary).toHaveTextContent("5 total messages");
     expect(summary).toHaveTextContent("3 from your addresses");
     expect(summary).toHaveTextContent("2 candidate mbox files");
@@ -413,9 +420,12 @@ describe("Thunderbird Source Type", () => {
     expect(result).toHaveTextContent("Message could not be read: 1");
     expect(result).toHaveTextContent("No plain, HTML, or attachment content: 1");
     expect(result).toHaveTextContent("Mbox files");
-    expect(result).toHaveTextContent("src_thunderbird_0001");
-    expect(result).toHaveTextContent("data/private/eml/src_thunderbird_0001/import_manifest.jsonl");
     expect(result).toHaveTextContent("The original Thunderbird profile was not modified.");
+    const resultDetails = screen.getByTestId("import-result-details");
+    expect(resultDetails).not.toHaveAttribute("open");
+    await user.click(within(resultDetails).getByText("Technical details"));
+    expect(resultDetails).toHaveTextContent("src_thunderbird_0001");
+    expect(resultDetails).toHaveTextContent("data/private/eml/src_thunderbird_0001/import_manifest.jsonl");
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     const list = await screen.findByTestId("source-list");
@@ -439,7 +449,7 @@ describe("Thunderbird Source Type", () => {
       code: "no_sent_candidates" as const,
       title: "No Thunderbird Sent mail candidates found",
       message:
-        "No messages in the Sent-named Thunderbird mbox files matched your configured sending addresses.",
+        "No messages in the Sent-named Thunderbird mbox files matched your sending addresses.",
       hint: "Close Thunderbird, check that the Sent mbox files contain mail from your configured addresses, then try again.",
     },
   ])(
@@ -462,7 +472,7 @@ describe("Thunderbird Source Type", () => {
       expect(alert).toHaveTextContent(previewError.message);
       expect(alert).toHaveTextContent(previewError.hint);
       expect(
-        screen.getByRole("heading", { name: "Add Thunderbird source" }),
+        screen.getByRole("heading", { name: "Add Thunderbird" }),
       ).toBeInTheDocument();
       expect(
         screen.getByLabelText("Thunderbird profile folder, mail folder, or mbox file"),
@@ -557,15 +567,19 @@ describe("Thunderbird Source Type", () => {
     await user.click(within(card).getByRole("button", { name: "Import again" }));
     await screen.findByRole("heading", { name: "Import again" });
     expect(screen.getByText("Thunderbird")).toBeInTheDocument();
-    expect(screen.getByText(/Existing source id/i)).toHaveTextContent("src_thunderbird_0001");
-    expect(screen.getByLabelText("Source name")).toHaveValue("Work Thunderbird");
+    const existingDetails = screen.getByTestId("existing-source-details");
+    expect(existingDetails).not.toHaveAttribute("open");
+    expect(existingDetails).toHaveTextContent("src_thunderbird_0001");
+    await user.click(within(existingDetails).getByText("Show details"));
+    expect(existingDetails).toHaveAttribute("open");
+    expect(screen.getByLabelText("Mail import name")).toHaveValue("Work Thunderbird");
     const pathInput = screen.getByLabelText(
       "Thunderbird profile folder, mail folder, or mbox file",
     );
     expect(pathInput).toHaveValue("");
     expect(
       screen.getByRole("heading", { name: "Import again" }).closest("header"),
-    ).toHaveTextContent(/previous \.eml files stay in place until the new import succeeds/i);
+    ).toHaveTextContent(/previous imported mail stays in place until the new import succeeds/i);
     expect(
       screen.getByRole("heading", { name: "Prepare Thunderbird Sent mail" }).closest("section"),
     ).toHaveTextContent(/Close Thunderbird/);
@@ -581,7 +595,7 @@ describe("Thunderbird Source Type", () => {
 
     await user.click(screen.getByRole("button", { name: "Choose profile or folder" }));
     await waitFor(() => expect(pathInput).toHaveValue(freshPath));
-    const labelInput = screen.getByLabelText("Source name");
+    const labelInput = screen.getByLabelText("Mail import name");
     await user.clear(labelInput);
     await user.type(labelInput, "Work Thunderbird Refreshed");
     await user.click(screen.getByRole("button", { name: "Inspect Thunderbird mail" }));
@@ -614,13 +628,13 @@ describe("Thunderbird Source Type", () => {
     const result = await screen.findByTestId("import-result");
     expect(result).toHaveTextContent("src_thunderbird_0001");
     expect(screen.getByTestId("add-source")).toHaveTextContent(
-      /Import again replaced the converted \.eml files/i,
+      /Import again replaced the imported sent mail for this mail import/i,
     );
     expect(result).toHaveTextContent("1");
     expect(result).toHaveTextContent(
       "From address did not match your configured addresses: 1",
     );
-    expect(result).toHaveTextContent(/previous converted mail was replaced only after/i);
+    expect(result).toHaveTextContent(/previous imported mail was replaced only after/i);
     expect(result).toHaveTextContent("The original Thunderbird profile was not modified.");
 
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -645,7 +659,7 @@ describe("Thunderbird Source Type", () => {
         code: "no_sent_candidates",
         title: "No Thunderbird Sent mail candidates found",
         message:
-          "No messages in the Sent-named Thunderbird mbox files matched your configured sending addresses.",
+          "No messages in the Sent-named Thunderbird mbox files matched your sending addresses.",
         hint: "Close Thunderbird, check that the Sent mbox files contain mail from your configured addresses, then try again.",
       }),
     });

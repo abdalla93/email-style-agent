@@ -34,7 +34,12 @@ export default function SourceErrorAlert({
     >
       {error.title ? <h3>{error.title}</h3> : null}
       <p>{error.message}</p>
-      {error.hint ? <p className="source-error-hint">{error.hint}</p> : null}
+      {error.hint ? (
+        <p className="source-error-hint">
+          <span className="field-label">What to do next</span>
+          {error.hint}
+        </p>
+      ) : null}
     </div>
   );
 }

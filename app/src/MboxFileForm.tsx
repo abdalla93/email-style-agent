@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import DetailsDisclosure from "./DetailsDisclosure";
 import SourceErrorAlert from "./SourceErrorAlert";
 import type { SourceFormStepProps } from "./sourceTypeFlowTypes";
 
@@ -79,29 +80,34 @@ export default function MboxFileForm({
   return (
     <div className="add-source" data-testid="add-source">
       <header className="add-source-head">
-        <p className="eyebrow">MBOX file</p>
-        <h2>{reimporting ? "Import again" : "Add MBOX file source"}</h2>
+        <p className="eyebrow">File export</p>
+        <h2>{reimporting ? "Import again" : "Add MBOX file"}</h2>
         <p>
           {reimporting ? (
             <>
-              Choose fresh <code>.mbox</code> files or a folder for this source. Your previous{" "}
-              <code>.eml</code> files stay in place until the new import succeeds; original{" "}
+              Choose fresh <code>.mbox</code> files or a folder for this mail import. Your
+              previous imported mail stays in place until the new import succeeds; original{" "}
               <code>.mbox</code> files are not modified.
             </>
           ) : (
             <>
               Export Sent mail as standard <code>.mbox</code> files from Apple Mail,
-              Thunderbird, or another mail tool. The App reads the export and writes
-              From-matching messages as <code>.eml</code> copies into the Private Zone.
-              Original <code>.mbox</code> files are not modified.
+              Thunderbird, or another mail tool. The App reads the export and imports messages
+              from your addresses; original <code>.mbox</code> files are not modified.
             </>
           )}
         </p>
         {reimporting && existingSource ? (
-          <p className="setup-hint">
-            Existing source id <code>{existingSource.sourceId}</code> ·{" "}
-            {existingSource.typeLabel}
-          </p>
+          <>
+            <p className="setup-hint">
+              Updating {existingSource.label} · <span>{existingSource.typeLabel}</span>
+            </p>
+            <DetailsDisclosure summary="Show details" testId="existing-source-details">
+              <p>
+                Mail import ID: <code>{existingSource.sourceId}</code>
+              </p>
+            </DetailsDisclosure>
+          </>
         ) : null}
       </header>
 
@@ -127,7 +133,7 @@ export default function MboxFileForm({
 
       <form className="card outlook-form" onSubmit={handleSubmit} noValidate>
         <div className="setup-field">
-          <label htmlFor="source-label">Source name</label>
+          <label htmlFor="source-label">Mail import name</label>
           <input
             id="source-label"
             className="text-input"
@@ -181,7 +187,7 @@ export default function MboxFileForm({
           </div>
           <p className="setup-hint">
             {reimporting
-              ? "Choose fresh .mbox files or a folder to fill this field, or type or paste paths (one per line). The previous converted mail is replaced only after you confirm and the import succeeds."
+              ? "Choose fresh .mbox files or a folder to fill this field, or type or paste paths (one per line). The previous imported mail is replaced only after you confirm and the import succeeds."
               : "Choose one or more .mbox files or a folder to fill this field, or type or paste paths (one per line). Only Sent-named .mbox files are previewed; the original export is left untouched."}
           </p>
         </div>

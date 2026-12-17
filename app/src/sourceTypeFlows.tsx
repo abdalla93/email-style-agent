@@ -107,7 +107,7 @@ function mboxOptions(values: SourceFormValues, _mode?: SourceFlowMode) {
 const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   [OUTLOOK_CLASSIC_SOURCE_TYPE]: {
     id: OUTLOOK_CLASSIC_SOURCE_TYPE,
-    addActionLabel: "Add Outlook source",
+    addActionLabel: "Add Outlook (classic desktop)",
     missingInputMessage: "Enter the path to your exported .pst file.",
     reimportMissingInputMessage: "Enter the path to your fresh exported .pst file.",
     buildOptions: pstOptions,
@@ -116,7 +116,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [OUTLOOK_NEW_SOURCE_TYPE]: {
     id: OUTLOOK_NEW_SOURCE_TYPE,
-    addActionLabel: "Add Outlook (new for Windows) source",
+    addActionLabel: "Add Outlook (new for Windows)",
     missingInputMessage: "Enter the path to your exported .pst file.",
     reimportMissingInputMessage: "Enter the path to your fresh exported .pst file.",
     buildOptions: pstOptions,
@@ -125,7 +125,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [EML_FILES_SOURCE_TYPE]: {
     id: EML_FILES_SOURCE_TYPE,
-    addActionLabel: "Add EML files source",
+    addActionLabel: "Add EML files",
     missingInputMessage: "Enter the path to your EML folder or .zip archive.",
     reimportMissingInputMessage:
       "Enter the path to your fresh EML folder or .zip archive.",
@@ -137,7 +137,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [GMAIL_TAKEOUT_SOURCE_TYPE]: {
     id: GMAIL_TAKEOUT_SOURCE_TYPE,
-    addActionLabel: "Add Gmail / Google Workspace source",
+    addActionLabel: "Add Gmail / Google Workspace",
     missingInputMessage: "Enter or choose a Takeout mail export, archive, or folder.",
     reimportMissingInputMessage:
       "Enter or choose a fresh Takeout mail export, archive, or folder.",
@@ -149,7 +149,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [THUNDERBIRD_SOURCE_TYPE]: {
     id: THUNDERBIRD_SOURCE_TYPE,
-    addActionLabel: "Add Thunderbird source",
+    addActionLabel: "Add Thunderbird",
     missingInputMessage:
       "Enter or choose a Thunderbird profile folder, mail folder, or mbox file.",
     reimportMissingInputMessage:
@@ -164,7 +164,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [MBOX_FILE_SOURCE_TYPE]: {
     id: MBOX_FILE_SOURCE_TYPE,
-    addActionLabel: "Add MBOX file source",
+    addActionLabel: "Add MBOX file",
     missingInputMessage: "Enter or choose one or more .mbox files or a folder.",
     reimportMissingInputMessage:
       "Enter or choose fresh .mbox files or a folder.",
@@ -176,11 +176,11 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [IMAP_SOURCE_TYPE]: {
     id: IMAP_SOURCE_TYPE,
-    addActionLabel: "Add IMAP source",
+    addActionLabel: "Add IMAP (read-only)",
     missingInputMessage:
-      "Enter the mail server settings, username, and app password.",
+      "Enter the mail server settings, username, and mailbox password.",
     reimportMissingInputMessage:
-      "This source needs its saved credentials; enter a new app password to reconnect.",
+      "This mail import needs its saved mailbox password; enter a new mailbox password to reconnect.",
     buildOptions: buildImapOptions,
     FormStep: ImapAddFormStep,
     ReimportStep: ImapReimportFormStep,
@@ -189,11 +189,11 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
   },
   [MICROSOFT_GRAPH_SOURCE_TYPE]: {
     id: MICROSOFT_GRAPH_SOURCE_TYPE,
-    addActionLabel: "Add Microsoft 365 / Outlook.com source",
+    addActionLabel: "Add Microsoft 365 / Outlook.com (read-only)",
     missingInputMessage:
       "Enter a valid Entra application client ID and finish Microsoft sign-in.",
     reimportMissingInputMessage:
-      "This source needs its saved sign-in; sign in with Microsoft again to reconnect.",
+      "This mail import needs its saved sign-in; sign in with Microsoft again to reconnect.",
     buildOptions: buildGraphOptions,
     FormStep: GraphAddFormStep,
     ReimportStep: GraphReimportFormStep,
@@ -201,7 +201,7 @@ const SOURCE_TYPE_FLOWS: Record<string, SourceTypeFlowDefinition> = {
       void api.cancelGraphPreview?.(source.sourceId).catch(() => undefined);
     },
     originalNote:
-      "Microsoft Graph was read with GET requests only; no messages, folders, or flags were changed.",
+      "Microsoft Graph was read read-only; no messages, folders, or flags were changed.",
   },
 };
 
