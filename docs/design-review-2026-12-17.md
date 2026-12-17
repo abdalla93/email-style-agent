@@ -1,6 +1,6 @@
 # Design review — 2026-12-17 (plain-language wording and navigation)
 
-Status: **closed — spec published; awaiting `/to-tickets` and implementation go-ahead.** Decision sheet
+Status: **closed — implemented 2026-12-17; tickets 01–08 done, proof recorded in [docs/device-proof-plain-language.md](device-proof-plain-language.md).** Decision sheet
 for the plain-language UI wording and navigation tree; pairs with [PLAN.md](../PLAN.md),
 [GLOSSARY.md](../GLOSSARY.md), and [ADRs](adr/). Spec:
 [.scratch/plain-language-ui/spec.md](../.scratch/plain-language-ui/spec.md).

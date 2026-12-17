@@ -1,0 +1,220 @@
+{
+    "phase":  "plain-01-flow-progress",
+    "before":  {
+                   "checklist":  [
+                                     {
+                                         "id":  "get-started-step-mail",
+                                         "state":  "todo",
+                                         "next":  "true",
+                                         "heading":  "Add your sent mail",
+                                         "badge":  "Next step",
+                                         "description":  "Import your sent mail from Outlook, Gmail, or another export.",
+                                         "action":  "Add mail"
+                                     },
+                                     {
+                                         "id":  "get-started-step-hidden",
+                                         "state":  "todo",
+                                         "next":  null,
+                                         "heading":  "Check what\u0027s hidden",
+                                         "badge":  "Not done yet",
+                                         "description":  "Run a test on a few emails first, then check what gets hidden and approve processing all your mail.",
+                                         "action":  "Run a test"
+                                     },
+                                     {
+                                         "id":  "get-started-step-search",
+                                         "state":  "todo",
+                                         "next":  null,
+                                         "heading":  "Set up search",
+                                         "badge":  "Not done yet",
+                                         "description":  "Let the App find your past emails to use as writing examples.",
+                                         "action":  "Set up search"
+                                     },
+                                     {
+                                         "id":  "get-started-step-style",
+                                         "state":  "todo",
+                                         "next":  null,
+                                         "heading":  "Learn your writing style",
+                                         "badge":  "Not done yet",
+                                         "description":  "Look at how you write so new drafts sound like you.",
+                                         "action":  "Learn your style"
+                                     },
+                                     {
+                                         "id":  "get-started-step-firstEmail",
+                                         "state":  "todo",
+                                         "next":  null,
+                                         "heading":  "Write your first email",
+                                         "badge":  "Not done yet",
+                                         "description":  "Try a draft and see how it sounds in your voice.",
+                                         "action":  "Start a draft"
+                                     }
+                                 ]
+               },
+    "yourMail":  {
+                     "h1":  "Your mail",
+                     "lede":  "Add the sent mail you want the App to learn from. One mail import is one mail account or export. File exports stay on this PC; a connected mailbox (read-only) is only read when you add one. Your mailbox password or Microsoft sign-in stays in Windows Credential Manager, every email records which mail import it came from, and original exports are never modified.",
+                     "emptyState":  "No mail imports yet\n\nAdd mail to bring in your sent email. File exports stay on this PC; a connected mailbox (read-only) only connects when you add one.\n\nAdd mail"
+                 },
+    "catalog":  [
+                    {
+                        "title":  "Outlook (classic desktop)",
+                        "action":  "Add Outlook (classic desktop)"
+                    },
+                    {
+                        "title":  "Outlook (new for Windows)",
+                        "action":  "Add Outlook (new for Windows)"
+                    },
+                    {
+                        "title":  "Gmail / Google Workspace",
+                        "action":  "Add Gmail / Google Workspace"
+                    },
+                    {
+                        "title":  "MBOX file",
+                        "action":  "Add MBOX file"
+                    },
+                    {
+                        "title":  "EML files",
+                        "action":  "Add EML files"
+                    },
+                    {
+                        "title":  "Thunderbird",
+                        "action":  "Add Thunderbird"
+                    },
+                    {
+                        "title":  "IMAP (read-only)",
+                        "action":  "Add IMAP (read-only)"
+                    },
+                    {
+                        "title":  "Microsoft 365 / Outlook.com (read-only)",
+                        "action":  "Add Microsoft 365 / Outlook.com (read-only)"
+                    }
+                ],
+    "mailForm":  {
+                     "heading":  "Add Outlook (classic desktop)",
+                     "pathLabel":  "Exported PST file"
+                 },
+    "preview":  "synthetic_sent.pst · 2 sending addresses · 1 Sent folder candidate · 3 messages match your addresses.",
+    "importGate":  {
+                       "importDisabledBeforeConfirm":  true,
+                       "confirmCheckedBefore":  false
+                   },
+    "importResult":  {
+                         "imported":  "3",
+                         "skipped":  "1",
+                         "dropped":  "0",
+                         "text":  "IMPORT COMPLETE\n\nSynthetic proof mail\nIMPORTED\n3\nSKIPPED\n1\nDROPPED\n0\n\nSKIPPED\n\nFrom address did not match your configured addresses: 1\nFOLDERS\nSent Items\nTechnical details\n\nThe original .pst file was not modified."
+                     },
+    "mailDetailsAfterImport":  null,
+    "pilot":  {
+                  "h1":  "Try a few emails",
+                  "lede":  "Try the App on up to 50 random sent emails first. It removes quoted history and signatures, hides personal details like names, amounts, and dates, checks for anything left behind, and saves a few hidden copies for you to review. Original mail stays on this PC and is never shown here or sent to the AI.",
+                  "buttonLabel":  "Run on a few emails",
+                  "report":  "TEST RUN\n\nTest run summary\nReady for review\nEmails kept\n1\nEmails tested\n3\nFlagged as suspicious\n0\nPrivacy check hits\n0\n\nLANGUAGES\n\nEnglish\n1\nArabic\n0\nMixed\n0\nDate range\n2026-01-05\nEmails in test run\n3 of up to 50\nTechnical details\n\nBUILT-IN CHECKS\n\nApp checks\nPassed\nPassed\n282\nFailed\n0\nSkipped\n0\nTotal\n282\n\nChecks before the test run: 282 passed, 0 failed, 0 skipped.\n\nFILTERED OUT\n\nEmails left out\n\n2 emails were left out because they were not usable sent mail.\n\nTechnical details\n\nHIDING PERSONAL DETAILS\n\nPrivacy check\nClean\nPrivacy check passed with 0 matches\nChecked 1 hidden file for left-behind email addresses, phone numbers and IDs, amounts, dates, and names.\nTechnical details\n\nHIDDEN COPIES\n\nHidden emails to review\n1 email\n\nThese are copies with personal details hidden. Original mail stays on this PC and is never shown here or sent to the AI.\n\nHidden email\nEnglish\nSUBJECT\nSynthetic plain sent message\nGREETING\nHello \u003cPERSON_1\u003e,\nBODY\nThis is the synthetic plain-text sent message used by the PST adapter tests.\nIt has no attachment and no HTML body.\nSIGN-OFF\nBest,\nTechnical details",
+                  "technicalDetails":  {
+                                           "summary":  "Technical details",
+                                           "open":  false,
+                                           "textBefore":  "Technical details"
+                                       },
+                  "summaryHeading":  "Test run summary"
+              },
+    "review":  {
+                   "h1":  "Check what\u0027s hidden",
+                   "lede":  "Compare your original emails with copies where personal details are hidden, add any names that should be hidden, and approve processing all your mail when the privacy check is clean. Original mail is shown here on this PC only and is never sent to the AI.",
+                   "actionNoteBefore":  "Review step 1: Check hidden details",
+                   "approveButton":  "Approve and process all mail",
+                   "passedNote":  "Review step 1 passed and recorded at 2026-12-17T12:38:17Z.\n\nTechnical details",
+                   "fullRun":  "REVIEW STEP 1 COMPLETE\n\nAll mail processed\nPrivacy check clean\nEmails kept\n1\nEmails for learning\n1\nHeld-back emails\n0\nHeld-back threads\n0\nTotal threads\n1\nThreads for learning\n1\nHeld-back share\n10%\nTechnical details"
+               },
+    "afterProgress":  {
+                          "h1":  "Get started",
+                          "checklist":  [
+                                            {
+                                                "id":  "get-started-step-mail",
+                                                "state":  "done",
+                                                "next":  null,
+                                                "heading":  "Add your sent mail",
+                                                "badge":  "Done",
+                                                "description":  "Import your sent mail from Outlook, Gmail, or another export.",
+                                                "action":  "Add mail"
+                                            },
+                                            {
+                                                "id":  "get-started-step-hidden",
+                                                "state":  "done",
+                                                "next":  null,
+                                                "heading":  "Check what\u0027s hidden",
+                                                "badge":  "Done",
+                                                "description":  "Hidden details are checked and all your mail is approved for drafting.",
+                                                "action":  "Review hidden details"
+                                            },
+                                            {
+                                                "id":  "get-started-step-search",
+                                                "state":  "todo",
+                                                "next":  "true",
+                                                "heading":  "Set up search",
+                                                "badge":  "Next step",
+                                                "description":  "Let the App find your past emails to use as writing examples.",
+                                                "action":  "Set up search"
+                                            },
+                                            {
+                                                "id":  "get-started-step-style",
+                                                "state":  "todo",
+                                                "next":  null,
+                                                "heading":  "Learn your writing style",
+                                                "badge":  "Not done yet",
+                                                "description":  "Look at how you write so new drafts sound like you.",
+                                                "action":  "Learn your style"
+                                            },
+                                            {
+                                                "id":  "get-started-step-firstEmail",
+                                                "state":  "todo",
+                                                "next":  null,
+                                                "heading":  "Write your first email",
+                                                "badge":  "Not done yet",
+                                                "description":  "Try a draft and see how it sounds in your voice.",
+                                                "action":  "Start a draft"
+                                            }
+                                        ]
+                      },
+    "writeEmail":  {
+                       "h1":  "Write an email",
+                       "lede":  "Pick the email type, language, relationship, and what the email should say. Personal details are hidden on this PC before the AI sees anything, and you get three Options checked for style and facts.",
+                       "text":  "Write an email\n\nPick the email type, language, relationship, and what the email should say. Personal details are hidden on this PC before the AI sees anything, and you get three Options checked for style and facts.\n\nDRAFTS\n\nSaved drafts\n0\n\nNo saved Drafts yet. Generate one to save it here.\n\nNEW DRAFT\n\nEmail details\nEmail type\nPayment / invoice\nScheduling / meeting\nFollow-up / status\nRequest / information\nAcknowledgement / thanks\nGeneral\nLanguage\nEnglish\nArabic\nMixed\nRelationship\nWhat should the email say?\nSend context as typed\nOff by default: personal details in what you type are hidden on this PC before the AI sees anything, and real details stay on this PC. Turn on only when you want the exact text you type sent to the AI and saved with the Draft.\n\nSUGGESTED ANSWERS\n\nSuggested answers for missing details\n\nUp to 5 suggested answers for details the email does not include yet, shown in at most 3 questions. Visible answers show how often they were used; hidden answers stay as hidden details and are never reused for another relationship. Every question also accepts your own answer.\n\nFind suggested answers\n\nEnter a relationship and what the email should say to look up suggested answers",
+                       "oldStageJargon":  false,
+                       "persistencePathCopy":  false
+                   },
+    "reply":  {
+                  "h1":  "Reply to an email",
+                  "lede":  "Paste or drop an incoming email. It stays on this PC, and personal details are hidden before the AI sees a preview. You can then draft a reply with three checked Options.",
+                  "text":  "Reply to an email\n\nPaste or drop an incoming email. It stays on this PC, and personal details are hidden before the AI sees a preview. You can then draft a reply with three checked Options.\n\nHIDING PERSONAL DETAILS\n\nPaste or import an email\nIncoming email\n\nDrag and drop a .txt or .eml file here, or import one below. Nothing is shared with the AI until you choose Hide personal details and analyze.\n\nImport a .txt or .eml file\nHide personal details and analyze\n\nDRAFTS\n\nSaved reply drafts\n0\n\nNo saved reply drafts yet. Analyze an incoming email and choose Draft reply to save one here.\n\nNEW DRAFT\n\nDraft a reply\n\nHide personal details and analyze an incoming email first, then choose Draft reply. Three Options are written in the incoming language by default and checked for style match, facts, and every question before they appear.\n\nSTART HERE\n\nNo reply Draft yet\n\nChoose Draft reply after analyzi",
+                  "oldStageJargon":  false
+              },
+    "settings":  {
+                     "eyebrow":  "SETTINGS",
+                     "h1":  "AI service",
+                     "lede":  "Choose the AI service that writes your emails. The free built-in service works out of the box, and NVIDIA NIM is available as a fallback if the free service is unavailable.",
+                     "cardMainText":  "OpenCode Free — DeepSeek V4.1 Flash\nDefault\nFree\n\nFree built-in AI service. Writes text only and needs no API key.\n\nTest free model\n\nChecks that the free AI service can write a short reply.\n\nShow details",
+                     "details":  {
+                                     "summary":  "Show details",
+                                     "open":  false,
+                                     "textBefore":  "Show details"
+                                 },
+                     "detailsOpenText":  "Show details\nPROVIDER\nOpenCode\nMODEL\nopencode/deepseek-v4.1-flash-free\nRUNTIME\nOpenCode CLI\nAGENT\nemail-writer · deny-all tools\nPRICE\n$0 while free (limited time)\nCONTEXT\n200K context · zero-retention provider\n\nRuns the OpenCode CLI with the writer-only agent and sends one prompt: Reply with exactly: OK",
+                     "profilesHeading":  "Choose your AI service",
+                     "serviceDetails":  {
+                                            "summary":  "Show details",
+                                            "open":  false,
+                                            "textBefore":  "Show details"
+                                        }
+                 },
+    "aiInstructions":  {
+                           "h1":  "AI instructions",
+                           "eyebrow":  "ADVANCED",
+                           "editorEyebrow":  "ADVANCED",
+                           "text":  "ADVANCED\n\nAI instructions\n\nThese templates tell the AI how to help at each step. App defaults are built into Email Style Agent. Save an override to customize a template for this folder; Reset returns to the App default. The same resolved sources generate AGENTS.md, opencode.json, and .opencode/commands/.\n\nSETUP FLOW\n\nSetup\nApp default\n\nGuides the first-run Setup stages and Checkpoint questions without touching Private Zone data.\n\nProvenance: App default — built into Email Style Agent\n\nVARIABLES\n{{language}}\n{{setup_stage}}\n{{safe_zone_context}}\n{{request}}\n\nTemplate for Setup\nSave override\nReset to App default\n\nANALYSIS FLOW\n\nAnalysis\nApp default\n\nQualitative Style Profile, recipient categor"
+                       },
+    "troubleshooting":  {
+                            "h1":  "Troubleshooting",
+                            "eyebrow":  "ADVANCED",
+                            "lede":  "Checks that the app\u0027s bundled helpers are complete and working: it runs the bundled Python test suite and a smoke roundtrip through the embedded interpreter against your folder. No system Python, runtime pip, or network access is used.",
+                            "hasBundleDetail":  true
+                        }
+}

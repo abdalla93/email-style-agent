@@ -6,11 +6,15 @@
 
 **Decision refs:** Q42, Q44, Q47, Q48
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Settings screen title/copy use plain wording ("AI service", free/NIM choices explained plainly) with no retired pipeline jargon on the main view.
-- [ ] Technical facts (provider/model/runtime/agent/price/context, endpoint details, usage token lists) are hidden behind "Show details" and reveal on toggle; technical detail remains available.
-- [ ] Free/NIM connection tests, masked API key entry/replace/clear, explicit switching, one-click fallback, saved-key status, and all error states behave identically; no secret is rendered.
-- [ ] AI instructions screen keeps prompt templates, override save/reset, generated-files summary, and conflict/error behavior with updated user-facing wording where glossary UI labels apply; canonical technical terms are permitted on this Advanced screen.
-- [ ] Troubleshooting screen keeps full pipeline test/bundle/smoke detail and behavior under plain title/description; zone names are permitted here.
-- [ ] Vitest tests cover Settings plain copy + disclosure reveal, AI instructions screen, Troubleshooting copy, and unchanged behaviors; fast gate passes.
+- [x] Settings screen title/copy use plain wording ("AI service", free/NIM choices explained plainly) with no retired pipeline jargon on the main view.
+- [x] Technical facts (provider/model/runtime/agent/price/context, endpoint details, usage token lists) are hidden behind "Show details" and reveal on toggle; technical detail remains available.
+- [x] Free/NIM connection tests, masked API key entry/replace/clear, explicit switching, one-click fallback, saved-key status, and all error states behave identically; no secret is rendered.
+- [x] AI instructions screen keeps prompt templates, override save/reset, generated-files summary, and conflict/error behavior with updated user-facing wording where glossary UI labels apply; canonical technical terms are permitted on this Advanced screen.
+- [x] Troubleshooting screen keeps full pipeline test/bundle/smoke detail and behavior under plain title/description; zone names are permitted here.
+- [x] Vitest tests cover Settings plain copy + disclosure reveal, AI instructions screen, Troubleshooting copy, and unchanged behaviors; fast gate passes.
+
+## Comments
+
+Closed 2026-12-17. Implemented in 456008a with review fixes in 9ea3e79: Settings presents plain AI service cards/tests/switching with provider/model/runtime/agent/price/context, endpoint notes, and test reply/cost facts behind shared DetailsDisclosure; failure technical detail uses the shared disclosure; AI instructions and Troubleshooting live under Advanced and keep full technical canonical detail/templates/controls. Masked key entry/clearing, secret non-disclosure, connection tests, and switching behavior unchanged. Tests, build, lint, final gate and real proof (Settings details toggle + Advanced screens) green.

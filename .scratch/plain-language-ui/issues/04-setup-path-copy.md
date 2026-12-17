@@ -6,11 +6,15 @@
 
 **Decision refs:** Q42, Q44, Q47, Q48
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] First-run wizard uses plain step headings/descriptions and UI labels; its folder tree is collapsed behind "What gets created"; location/names/addresses/review steps, validation, sync-root block, exact override phrase, resume behavior, and completion stay unchanged.
-- [ ] Your mail screen and Add mail flows use plain titles/copy ("Your mail", "Add mail", mail import/type names, file export, connected mailbox read-only, mailbox password/Microsoft sign-in) and hide registry paths/source IDs/paths behind details; all eight Source Types, original instructions/safeguards, picker/path fallback, preview/confirm, import, Import again, credential, and error behavior stay unchanged.
-- [ ] Try a few emails uses plain summary wording with drop-reason codes/test IDs/private paths under "Technical details"; run action, report, samples, and error states stay unchanged.
-- [ ] Check what's hidden uses plain review wording ("Hidden detail", "Names to check", "Privacy check", "Review step 1: Check hidden details") across side-by-side, names, and review-step panels; gates, add/re-run, approval, and full-run behavior stay unchanged.
-- [ ] No main-screen "Stage N"/"Private Zone"/"Safe Zone" headlines or retired labels remain in these screens; Arabic/RTL content rendering stays intact.
-- [ ] Vitest suites updated/added for these screens and fast gate passes.
+- [x] First-run wizard uses plain step headings/descriptions and UI labels; its folder tree is collapsed behind "What gets created"; location/names/addresses/review steps, validation, sync-root block, exact override phrase, resume behavior, and completion stay unchanged.
+- [x] Your mail screen and Add mail flows use plain titles/copy ("Your mail", "Add mail", mail import/type names, file export, connected mailbox read-only, mailbox password/Microsoft sign-in) and hide registry paths/source IDs/paths behind details; all eight Source Types, original instructions/safeguards, picker/path fallback, preview/confirm, import, Import again, credential, and error behavior stay unchanged.
+- [x] Try a few emails uses plain summary wording with drop-reason codes/test IDs/private paths under "Technical details"; run action, report, samples, and error states stay unchanged.
+- [x] Check what's hidden uses plain review wording ("Hidden detail", "Names to check", "Privacy check", "Review step 1: Check hidden details") across side-by-side, names, and review-step panels; gates, add/re-run, approval, and full-run behavior stay unchanged.
+- [x] No main-screen "Stage N"/"Private Zone"/"Safe Zone" headlines or retired labels remain in these screens; Arabic/RTL content rendering stays intact.
+- [x] Vitest suites updated/added for these screens and fast gate passes.
+
+## Comments
+
+Closed 2026-12-17. Implemented in f0bd6c7 with review fixes in 9ea3e79: plain wizard headings and What gets created disclosure; Your mail/Add mail copy with registry/path/ID detail moved on demand and all eight Source Type descriptions aligned in the Rust catalog (frontend override removed); Try a few emails plain summary with report codes/test details under Technical details; Check what's hidden plain review wording/panels. Forms, pickers, path fallback, sync-root guard/exact override phrase, confirmation gate, import/Import again, credentials, name checks, and approval/full-run gates unchanged. Suites and real proof (synthetic PST import + checks/full run) green.

@@ -1,6 +1,6 @@
 # Plain-language wording, descriptions, and navigation
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Date:** 2026-12-17
 
@@ -435,3 +435,23 @@ rendering. The brand stays "Email Style Agent" for this pass.
 - Decision references for tickets use Q38–Q50 from `docs/design-review-2026-12-17.md`.
 - Manual follow-ups after closure: user visual review of the simplified app; optional plain
   language pass on the portable guide; flow-merging round only if requested.
+
+## Closure
+
+Closed 2026-12-17 on branch `t3/simplify-app-wording-navigation` (base `a23a998`).
+Tickets 01–08 are done: implementation in `ea892c3`, `ff300fa`, `456008a`,
+`f0bd6c7`, `fb33e30`, `124d686`, `982cdc1`; two-axis review fixes in
+`9ea3e79`; closure proof/evidence under [`docs/device-proof/`](../../docs/device-proof/)
+with the write-up in [`docs/device-proof-plain-language.md`](../../docs/device-proof-plain-language.md).
+The final fast verification gate (`scripts/check.ps1 -Quiet`) passes on the
+integrated branch. The real Windows Tauri/WebView2 model-free proof used
+synthetic fixtures only and recorded grouped navigation, the Get started
+landing and partial progression (2/5 steps done, Set up search marked next),
+Add mail/import, Try a few emails, Check what's hidden approval/full run, plain
+writing screens, Settings details disclosure, AI instructions, and
+Troubleshooting. No live model calls were made: live Draft/Reply generation and
+model-backed screens, the full "You're ready" state in the real App, real mail
+accounts/exports, and further visual/product review are recorded as
+unverified/manual follow-ups. Out-of-scope items remain: flow merging, Arabic
+UI chrome translation, brand rename, and a plain-language rewrite of the
+portable user guide.

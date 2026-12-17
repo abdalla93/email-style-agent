@@ -6,9 +6,13 @@
 
 **Decision refs:** Q38, Q40, Q42, Q48
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] User-visible failure presentations from pilot, review/checkpoint, index, analysis, email types, recipients, answer bank, draft, reply, learning/lessons, sources, and AI service/profile workflows use the approved UI labels or plain sentences rather than retired pipeline/zone jargon.
-- [ ] Prompt templates, learning notes/provenance, generated compatibility artifacts, and developer-only text keep canonical terminology as before.
-- [ ] Error codes, wire payloads, schemas, commands, and workflow behavior are unchanged.
-- [ ] Rust contract tests asserting reworded strings are updated; code/structure/secret-safety assertions stay intact; Rust unit + contract suites and the fast gate pass.
+- [x] User-visible failure presentations from pilot, review/checkpoint, index, analysis, email types, recipients, answer bank, draft, reply, learning/lessons, sources, and AI service/profile workflows use the approved UI labels or plain sentences rather than retired pipeline/zone jargon.
+- [x] Prompt templates, learning notes/provenance, generated compatibility artifacts, and developer-only text keep canonical terminology as before.
+- [x] Error codes, wire payloads, schemas, commands, and workflow behavior are unchanged.
+- [x] Rust contract tests asserting reworded strings are updated; code/structure/secret-safety assertions stay intact; Rust unit + contract suites and the fast gate pass.
+
+## Comments
+
+Closed 2026-12-17. Implemented in ff300fa with review fixes in 9ea3e79: human-readable failure/profile strings aligned to approved UI labels and plain privacy sentences across pilot, review, index, analysis, email types, recipients, saved answers, draft/reply, learning, sources, and AI service errors; error codes, payload shapes, commands, schemas, and behavior unchanged. Internal prompts/learning notes/compatibility artifacts/developer comments kept canonical. `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, full `cargo test`, and final `scripts/check.ps1 -Quiet` gate green.

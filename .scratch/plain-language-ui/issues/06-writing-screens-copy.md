@@ -6,10 +6,14 @@
 
 **Decision refs:** Q42, Q44, Q47, Q48
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Write an email screen uses plain title/lede/form copy and approved UI labels (Email details, Saved drafts, Style match, Facts check, Hidden detail, Suggested answers, Show real details); persistence/file-path copy is removed from the main view; generate/fix/check/saved-draft/error behavior unchanged.
-- [ ] Reply to an email screen plus reply components use plain wording for incoming email, privacy preview, suggested answers, question coverage, checks, restore, and errors; intake/generation/suggestions/coverage/error behavior unchanged.
-- [ ] Suggestion picker and restore dialog use approved UI labels and plain descriptions; privacy/secret/clipboard/no-leak invariants, provenance, and actions unchanged.
-- [ ] Remove "Stage N"/zone headline jargon and retired labels from these screens; Arabic/RTL content rendering preserved.
-- [ ] Vitest suites updated/added for these screens and shared dialogs; fast gate passes.
+- [x] Write an email screen uses plain title/lede/form copy and approved UI labels (Email details, Saved drafts, Style match, Facts check, Hidden detail, Suggested answers, Show real details); persistence/file-path copy is removed from the main view; generate/fix/check/saved-draft/error behavior unchanged.
+- [x] Reply to an email screen plus reply components use plain wording for incoming email, privacy preview, suggested answers, question coverage, checks, restore, and errors; intake/generation/suggestions/coverage/error behavior unchanged.
+- [x] Suggestion picker and restore dialog use approved UI labels and plain descriptions; privacy/secret/clipboard/no-leak invariants, provenance, and actions unchanged.
+- [x] Remove "Stage N"/zone headline jargon and retired labels from these screens; Arabic/RTL content rendering preserved.
+- [x] Vitest suites updated/added for these screens and shared dialogs; fast gate passes.
+
+## Comments
+
+Closed 2026-12-17. Implemented in 124d686 with review fixes in 9ea3e79: plain Write an email / Reply to an email screens, Reply draft panels/views, suggestion picker and restore dialog; approved Email details, Style match, Facts check, Hidden detail, Show real details, Suggested answers wording; draft/reply IDs moved behind Show details and persistence-path copy removed; checks, suggestion, restore/clipboard, learning hooks, RTL and error behavior unchanged. Shared `plainLabels.ts`; provider switch copy fixed. Tests, build, lint, final gate and device proof (both writing screens) green.

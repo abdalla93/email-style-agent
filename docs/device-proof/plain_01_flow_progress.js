@@ -31,10 +31,10 @@ function captureChecklist() {
     id: el.getAttribute("data-testid"),
     state: el.getAttribute("data-state"),
     next: el.getAttribute("data-next"),
-    heading: el.querySelector("h3")?.innerText ?? null,
-    badge: el.querySelector(".get-started-step-badge")?.innerText ?? null,
-    description: san(el.querySelector(".get-started-step-desc")?.innerText ?? null),
-    action: el.querySelector("button")?.innerText ?? null,
+    heading: el.querySelector("h3")?.textContent ?? null,
+    badge: el.querySelector(".get-started-step-badge")?.textContent ?? null,
+    description: san(el.querySelector(".get-started-step-desc")?.textContent ?? null),
+    action: el.querySelector("button")?.textContent ?? null,
   }));
 }
 async function settledChecklist() {

@@ -1,0 +1,115 @@
+{
+    "phase":  "plain-00-setup",
+    "freshSetup":  true,
+    "detectedOs":  "Windows",
+    "namesHeading":  "Your names",
+    "addressesHeading":  "Your addresses",
+    "reviewHeading":  "Review and create your folder",
+    "reviewPath":  "\u003cworkspace\u003e",
+    "folderTree":  {
+                       "present":  true,
+                       "openBefore":  false,
+                       "visibleBefore":  null,
+                       "openAfter":  true,
+                       "visibleAfter":  "What gets created\nStays on this PC\n\nYour mail, real details, and review files. The AI never sees these files.\n\ndata/private/raw\nraw mail exports\ndata/private/eml\nsent mail copies\ndata/private/maps\nhidden detail maps\ndata/private/facts.json\nreal details, kept here only\ndata/private/inbox\nincoming mail for replies\ndata/private/restored\nrestored drafts\ndata/private/review\nreview material\ndata/private/edits\nraw edit copies\nSafe to share with the AI\n\nMail with personal details hidden, plus search and learning files.\n\ndata/safe\nhidden-detail mail, search index, stats\nYour writing and settings\n\nWriting style, drafts, feedback, checks, and AI instructions.\n\nprofile\nsetup info and learned writing style\ndrafts\nsaved drafts\nfeedback\nhidden-detail feedback pairs\ntests\ntest emails\nprompts\noptional AI instruction overrides"
+                   },
+    "completeHeading":  "Your folder is ready",
+    "completePath":  "\u003cworkspace\u003e",
+    "landing":  {
+                    "h1":  "Get started",
+                    "eyebrow":  "GET STARTED",
+                    "lede":  "Follow these five steps once. After that, writing an email is one click.",
+                    "folderLabel":  "YOUR FOLDER",
+                    "folderPath":  "\u003cworkspace\u003e"
+                },
+    "sidebar":  {
+                    "labels":  [
+                                   "WRITE",
+                                   "YOUR WRITING",
+                                   "SET UP",
+                                   "ADVANCED"
+                               ],
+                    "buttons":  [
+                                    "Get started",
+                                    "Write an email",
+                                    "Reply to an email",
+                                    "Writing style",
+                                    "Email types",
+                                    "People you email",
+                                    "Saved answers",
+                                    "What I\u0027ve learned",
+                                    "Your mail",
+                                    "Try a few emails",
+                                    "Check what\u0027s hidden",
+                                    "Search",
+                                    "Troubleshooting",
+                                    "AI instructions",
+                                    "Settings"
+                                ],
+                    "current":  [
+                                    "Get started"
+                                ]
+                },
+    "checklist":  [
+                      {
+                          "id":  "get-started-step-mail",
+                          "state":  "todo",
+                          "next":  "true",
+                          "heading":  "Add your sent mail",
+                          "badge":  "Next step",
+                          "description":  "Import your sent mail from Outlook, Gmail, or another export.",
+                          "action":  "Add mail"
+                      },
+                      {
+                          "id":  "get-started-step-hidden",
+                          "state":  "todo",
+                          "next":  null,
+                          "heading":  "Check what\u0027s hidden",
+                          "badge":  "Not done yet",
+                          "description":  "Run a test on a few emails first, then check what gets hidden and approve processing all your mail.",
+                          "action":  "Run a test"
+                      },
+                      {
+                          "id":  "get-started-step-search",
+                          "state":  "todo",
+                          "next":  null,
+                          "heading":  "Set up search",
+                          "badge":  "Not done yet",
+                          "description":  "Let the App find your past emails to use as writing examples.",
+                          "action":  "Set up search"
+                      },
+                      {
+                          "id":  "get-started-step-style",
+                          "state":  "todo",
+                          "next":  null,
+                          "heading":  "Learn your writing style",
+                          "badge":  "Not done yet",
+                          "description":  "Look at how you write so new drafts sound like you.",
+                          "action":  "Learn your style"
+                      },
+                      {
+                          "id":  "get-started-step-firstEmail",
+                          "state":  "todo",
+                          "next":  null,
+                          "heading":  "Write your first email",
+                          "badge":  "Not done yet",
+                          "description":  "Try a draft and see how it sounds in your voice.",
+                          "action":  "Start a draft"
+                      }
+                  ],
+    "optionalCards":  [
+                          {
+                              "title":  "Email types",
+                              "action":  "Open email types"
+                          },
+                          {
+                              "title":  "People you email",
+                              "action":  "Open people you email"
+                          },
+                          {
+                              "title":  "Saved answers",
+                              "action":  "Open saved answers"
+                          }
+                      ],
+    "oldDashboardPlaceholderPresent":  false
+}
