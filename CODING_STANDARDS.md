@@ -14,7 +14,7 @@ Mechanical rules live in tooling (`scripts/check.ps1`, `cargo fmt`/clippy, Vites
 
 - **Single source for the gate.** The verification-gate description lives in `docs/DEVELOPMENT.md` and the `scripts/check.ps1` help. `AGENTS.md`, `docs/agents/ticket-runner-brief.md`, and `.githooks/pre-commit` point to it instead of restating the step list.
 - **Product vs developer docs.** The root `README.md` is the end-user product page; build, test, and packaging details live in `docs/DEVELOPMENT.md`.
-- **Vocabulary.** Use `GLOSSARY.md` terms in UI copy, identifiers, and tests; check `_Avoid_` lines before naming a concept.
+- **Vocabulary.** Use `GLOSSARY.md` canonical terms in identifiers, tests, and docs, and each term's `_UI label_` in UI copy; `_Avoid_` words may appear inside UI labels only.
 
 ## Tooling hygiene
 

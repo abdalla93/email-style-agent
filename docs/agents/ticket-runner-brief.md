@@ -1,7 +1,7 @@
 # Ticket runner brief
 
 Common rules for anyone implementing, reviewing, or resuming a ticket in this repo. Per-ticket scope and acceptance
-criteria live in the ticket file; product decisions live in `PLAN.md`, `GLOSSARY.md`, `docs/design-review-2026-12-14.md`,
+criteria live in the ticket file; product decisions live in `PLAN.md`, `GLOSSARY.md`, `docs/design-review-*.md`,
 and `docs/adr/`. Don't restate those in prompts or reports — point at them.
 
 Before writing a spec or ticket breakdown, or dispatching parallel tickets, apply
@@ -42,10 +42,11 @@ composition, automated checks vs the single final device-proof ticket, and per-w
 ## Decisions and vocabulary
 - Decision refs use design-review Q-numbers (`Q1`–`Q24`) plus ADR numbers (`ADR 0001`–`0004`); there is no D-number
   registry. New tickets cite the Q/ADR refs they implement.
-- Before writing UI copy or identifiers, check `GLOSSARY.md` `_Avoid_` lines. Stable wire/storage names may keep legacy
-  terms when renaming them would break contracts; user-facing copy must use the glossary term. The narrow check in
-  `scripts/lint-vocabulary.mjs` catches the known Checkpoint/Lesson drift; extend its explicit patterns when a new
-  mechanical convention appears rather than adding prose rules.
+- Before writing UI copy or identifiers, check `GLOSSARY.md` `_UI label_` and `_Avoid_` lines. Canonical terms govern
+  identifiers, tests, and docs; user-facing UI copy uses each term's `_UI label_` where present, and `_Avoid_` words may
+  appear inside UI labels only (design review 2026-12-17 Q38–Q50). Stable wire/storage names may keep legacy terms when
+  renaming them would break contracts. The narrow check in `scripts/lint-vocabulary.mjs` enforces the UI-label
+  conventions; extend its explicit patterns when a new mechanical convention appears rather than adding prose rules.
 
 ## Reporting
 - Report only: branch, worktree path, commit SHA, tests/checks run with results, anything unverified or blocked (with the
